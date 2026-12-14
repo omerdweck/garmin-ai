@@ -53,22 +53,33 @@ def find_user_by_chat(session: Session, chat_id: int) -> Optional[User]:
     return session.exec(select(User).where(User.telegram_chat_id == chat_id)).first()
 
 
-def resolve_state(session: Session, chat_id: int) -> tuple[AccountState, Optional[User]]:
-    """Single source of truth for 'what is this person allowed to do right now'."""
-    user = find_user_by_chat(session, chat_id)
-    if user is None:
-        return AccountState.UNKNOWN, None
+def state_of(session: Session, user: User) -> AccountState:
+    """
+    Single source of truth for 'what is this person allowed to do right now'.
 
+    Takes the user, not a Telegram chat id: whether someone is active is a
+    fact about them, not about the door they came in through. Background
+    work (summaries, coach messages) asks this for every user, including
+    ones who only use the website and have no chat id at all.
+    """
     if user.terms_accepted_at is None:
-        return AccountState.NEEDS_TERMS, user
+        return AccountState.NEEDS_TERMS
 
     account = get_account(session, user.id)
     if account is None:
-        return AccountState.NEEDS_LINK, user
+        return AccountState.NEEDS_LINK
     if account.disconnected_at is not None:
-        return AccountState.DISCONNECTED, user
+        return AccountState.DISCONNECTED
 
-    return AccountState.ACTIVE, user
+    return AccountState.ACTIVE
+
+
+def resolve_state(session: Session, chat_id: int) -> tuple[AccountState, Optional[User]]:
+    """The bot's way in: the same answer as state_of, found by Telegram chat id."""
+    user = find_user_by_chat(session, chat_id)
+    if user is None:
+        return AccountState.UNKNOWN, None
+    return state_of(session, user), user
 
 
 def disconnect(session: Session, user_id: int) -> None:
