@@ -16,6 +16,16 @@ from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
+# Where a message was written. One conversation, many doors: the coach reads
+# every row regardless of channel (that is what lets a conversation started
+# in Telegram continue on the website), so this is only ever used to show
+# the user where a message came from - never to filter what the coach sees.
+CHANNEL_TELEGRAM = "telegram"
+CHANNEL_WEB = "web"
+# The coach's unprompted messages (post-workout notes, alerts): nobody asked
+# in any channel, and they are delivered to every channel the user has.
+CHANNEL_SYSTEM = "system"
+
 
 class ChatMessage(SQLModel, table=True):
     __tablename__ = "chat_message"
@@ -27,5 +37,9 @@ class ChatMessage(SQLModel, table=True):
     # rows can be handed to the API without translation.
     role: str
     content: str
+
+    # server_default: every row written before this column existed came from
+    # the bot, so "telegram" is the truth for them, not just a placeholder.
+    channel: str = Field(default=CHANNEL_TELEGRAM, sa_column_kwargs={"server_default": CHANNEL_TELEGRAM})
 
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)

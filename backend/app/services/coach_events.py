@@ -29,7 +29,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from app.core import clock
 from app.core.config import settings
 from app.core.telegram_client import send_telegram_message
-from app.models.chat_message import ChatMessage
+from app.models.chat_message import CHANNEL_SYSTEM, ChatMessage
 from app.models.coach_event import (
     KIND_ANOMALY,
     KIND_POST_WORKOUT,
@@ -201,7 +201,7 @@ def deliver(session: Session, event_id: int) -> str:
 
     # Into the history as the coach's own words, so "why?" right after it
     # is answered by a coach that knows what it just said.
-    session.add(ChatMessage(user_id=user.id, role="assistant", content=text))
+    session.add(ChatMessage(user_id=user.id, role="assistant", content=text, channel=CHANNEL_SYSTEM))
     # And onto the Mini App's notifications screen, in the same commit as the
     # status: a notification for a message that was never marked sent would
     # be followed by a second one when the retry sends it again.

@@ -42,7 +42,7 @@ from app.core.claude_prompts import (
 from app.core.config import settings
 from app.models.activity import SOURCE_MANUAL, Activity
 from app.services.activity_numbers import mm_ss, pace_seconds, timer_seconds, watch_time
-from app.models.chat_message import ChatMessage
+from app.models.chat_message import CHANNEL_TELEGRAM, ChatMessage
 from app.models.daily_metric import DailyMetric
 from app.models.meal_plan import MEAL_SLOTS, MealOption, MealPlan
 from app.models.personal_record import PersonalRecord
@@ -1159,12 +1159,16 @@ def _text_of(response) -> str:
     return "".join(block.text for block in response.content if block.type == "text").strip()
 
 
-def _store_message(session: Session, user_id: int, role: str, content: str) -> None:
-    session.add(ChatMessage(user_id=user_id, role=role, content=content))
+def _store_message(
+    session: Session, user_id: int, role: str, content: str, channel: str = CHANNEL_TELEGRAM
+) -> None:
+    session.add(ChatMessage(user_id=user_id, role=role, content=content, channel=channel))
     session.commit()
 
 
-def chat_with_coach(session: Session, user: User, user_message: str) -> tuple[str, set[str]]:
+def chat_with_coach(
+    session: Session, user: User, user_message: str, channel: str = CHANNEL_TELEGRAM
+) -> tuple[str, set[str]]:
     """
     One conversational turn: replays recent history, lets Claude call data
     tools as needed, persists both sides, and returns the reply text plus the
@@ -1176,6 +1180,9 @@ def chat_with_coach(session: Session, user: User, user_message: str) -> tuple[st
     """
     tools_used: set[str] = set()
     client = _client()
+    # `channel` only labels the two stored rows. The history replayed below
+    # is every channel's, on purpose: that is what lets a conversation begun
+    # in Telegram continue on the website, and the other way round.
 
     history = _load_history(session, user.id)
 
@@ -1268,8 +1275,8 @@ def chat_with_coach(session: Session, user: User, user_message: str) -> tuple[st
     # Store the user's original text, not the date-prefixed version sent to
     # the API - the prefix is transport detail, and replaying old dates as
     # if current would confuse later turns.
-    _store_message(session, user.id, "user", user_message)
-    _store_message(session, user.id, "assistant", reply)
+    _store_message(session, user.id, "user", user_message, channel)
+    _store_message(session, user.id, "assistant", reply, channel)
 
     return reply, tools_used
 
