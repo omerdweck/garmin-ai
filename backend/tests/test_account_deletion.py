@@ -26,6 +26,7 @@ from app.models.garmin_handoff import GarminTokenHandoff
 from app.models.push_subscription import PushSubscription
 from app.models.training_plan import TrainingPlan
 from app.models.usage_event import UsageEvent
+from app.models.audit_event import AuditEvent
 from app.models.user import User
 from app.models.web_auth import PURPOSE_RESET_PASSWORD, PURPOSE_VERIFY_EMAIL, AuthToken, WebSession, WebSignup, naive_now
 from app.services.account_lifecycle import _user_owned_tables, delete_user_completely
@@ -49,6 +50,7 @@ def _fill_every_table(session, make_activity, user):
         window_start=date.today(), window_end=date.today(),
     ))
     session.add(UsageEvent(user_id=user.id, kind="chat", model="m"))
+    session.add(AuditEvent(user_id=user.id, event="login", ip="1.2.3.4"))
     session.add(CalorieEntry(user_id=user.id, entry_date=date.today(), calories=500))
     session.add(CalorieBurnOverride(user_id=user.id, date=date.today(), calories=2400))
     session.add(PersonalRecord(user_id=user.id, record_type="run_5k", value=1500))

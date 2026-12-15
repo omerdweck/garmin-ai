@@ -29,6 +29,7 @@ from app.bot_texts import (
 from app.bot.web_link import is_web_link, offer_web_link
 from app.core.config import settings
 from app.core.crypto import encrypt
+from app.services import audit
 from app.core.garmin_client import GarminAuthError, GarminRateLimitError, login_to_garmin
 from app.db.session import engine
 from app.models.garmin_account import GarminAccount
@@ -397,6 +398,7 @@ async def do_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             session.add(GarminAccount(user_id=user.id, encrypted_token=encrypt(token_bundle)))
         session.commit()
         user_id = user.id
+        audit.record(session, audit.GARMIN_CONNECTED, user_id=user_id, detail={"via": "telegram"})
 
     # No menu keyboard yet - onboarding has one step left (the summary
     # hour), and the menu is what signals "setup is done".

@@ -48,6 +48,7 @@ from typing import Optional
 from sqlmodel import Session, select, update
 
 from app.core.config import settings
+from app.services import audit
 from app.core.security import (
     hash_password,
     hash_secret_token,
@@ -392,6 +393,7 @@ def undo_link(session: Session, user_id: int) -> bool:
     session.exec(delete(WebSignup).where(WebSignup.user_id == user_id))
     session.commit()
     logger.warning("User %s removed their website login ('that wasn't me')", user_id)
+    audit.record(session, audit.WEB_LOGIN_UNDONE, user_id=user_id)
     return True
 
 
@@ -460,6 +462,7 @@ def accept_web_link(session: Session, start_param: str, chat_id: int) -> tuple[s
     session.commit()
     session.refresh(user)
     logger.info("User %s connected Telegram from the website", user.id)
+    audit.record(session, audit.TELEGRAM_LINKED, user_id=user.id)
     return WEB_LINK_OK, user
 
 
@@ -495,6 +498,11 @@ def log_in(session: Session, email: str, password: str) -> tuple[str, Optional[i
 
     verify_password_or_dummy(password, None)
     return LOGIN_FAILED, None
+
+
+def user_id_for_email(session: Session, email: str) -> Optional[int]:
+    """Whose account a failed login was aimed at - for the security log only."""
+    return session.exec(select(User.id).where(User.email == normalize_email(email))).first()
 
 
 def start_session(session: Session, user_id: int, user_agent: Optional[str]) -> tuple[WebSession, str]:
@@ -533,6 +541,7 @@ def refresh(session: Session, raw: str) -> Optional[tuple[WebSession, str]]:
             replayed.revoked_at = now
             session.add(replayed)
             session.commit()
+            audit.record(session, audit.SESSION_REUSE, user_id=replayed.user_id, detail={"session": replayed.id})
         return None
 
     if web_session.revoked_at is not None or web_session.expires_at < now:
