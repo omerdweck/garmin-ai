@@ -29,8 +29,15 @@
   /* What belongs across the whole page: the hero cards, headings over a
      group of cards, messages, and the loading placeholder of a whole tab. */
   .app > .grid > :is(.hero-card, .section-title, .section-caption, .empty-state, .skeleton, .grid),
-  .app > .grid > .home-hero {
+  .app > .grid > .home-hero,
+  .app > .grid > .card-wide {
     grid-column: 1 / -1;
+  }
+
+  /* The training week: seven days side by side, like a calendar. */
+  .card-wide .pl-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   /* A row of small stats reads better as one line of four than two of two. */

@@ -78,6 +78,10 @@ ALLOWED = [
        notify_post_workout = false, notify_anomalies = false WHERE id = 1""",
     # Connecting Garmin: drop a sealed token in for the worker.
     """INSERT INTO garmin_token_handoff (user_id, sealed_token, created_at) VALUES (1, 'sealed', now())""",
+    # The website's calorie screen reads the tracking state.
+    """SELECT daily_calorie_target, calorie_reminder_hour_1, calorie_reminder_hour_2, calorie_reminder_hour_3
+       FROM "user" WHERE id = 1""",
+    "SELECT calories FROM calorie_burn_override",
 ]
 
 FORBIDDEN = [
@@ -103,6 +107,13 @@ FORBIDDEN = [
     "DELETE FROM coach_note",
     "UPDATE garmin_account SET disconnected_at = now()",
     """DELETE FROM "user" WHERE id = 1""",
+    # Calories, workouts and manual activities are changed by the worker.
+    """UPDATE "user" SET daily_calorie_target = 2000""",
+    """INSERT INTO calorie_entry (user_id, entry_date, calories, created_at) VALUES (1, now(), 300, now())""",
+    "DELETE FROM calorie_entry",
+    """INSERT INTO calorie_burn_override (user_id, date, calories, created_at) VALUES (1, now(), 2000, now())""",
+    "UPDATE workout SET scheduled_for = now()",
+    """INSERT INTO activity (user_id, source, activity_type, start_time) VALUES (1, 'manual', 'running', now())""",
     # And no deleting anything else.
     "DELETE FROM web_session",
     "DELETE FROM activity",

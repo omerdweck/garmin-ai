@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { CaloriesCard } from "../components/CaloriesCard";
 import { GlassSegmented } from "../components/GlassSegmented";
 import { Icon } from "../components/icons";
 import { LoadGauge, type LoadBalanceData } from "../components/LoadBalance";
@@ -378,6 +379,7 @@ export function Today({ name }: { name: string }) {
         {data ? <TodayWorkout data={data} /> : <div className="skeleton" style={{ height: 200, borderRadius: 22 }} />}
         {data ? <ActivityRingsCard rings={data.activity_rings} /> : <div className="skeleton" style={{ height: 320, borderRadius: 22 }} />}
         {data && <LoadBalanceCard data={data.load_balance} />}
+        <CaloriesCard />
       </div>
     </>
   );
