@@ -104,7 +104,7 @@ def test_approval_creates_the_user_with_the_signup_password(session):
     assert user.email == "dana@example.com" and user.is_active and user.telegram_chat_id is None
     assert user.terms_accepted_at is not None
     assert session.exec(select(WebSignup)).one().status == SIGNUP_APPROVED
-    assert web_auth.log_in(session, "dana@example.com", PASSWORD) == (web_auth.LOGIN_OK, user)
+    assert web_auth.log_in(session, "dana@example.com", PASSWORD) == (web_auth.LOGIN_OK, user.id)
 
 
 def test_rejection_creates_nobody(session):

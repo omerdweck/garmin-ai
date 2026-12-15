@@ -110,8 +110,11 @@ def format_pending_requests(session: Session) -> str:
     Telegram notification, and notifications get swiped away - without this
     a missed one means someone waits forever with no way to ask again.
     """
+    from app.services.web_auth import pending_signups
+
     requests = pending_requests(session)
-    if not requests:
+    web_requests = pending_signups(session)
+    if not requests and not web_requests:
         return _rtl("אין בקשות ממתינות ✓")
 
     lines = [_rtl("🙋 *בקשות ממתינות*"), ""]
@@ -119,12 +122,25 @@ def format_pending_requests(session: Session) -> str:
         handle = f"@{r.telegram_username}" if r.telegram_username else "אין שם משתמש"
         lines.append(_rtl(f"*{r.display_name or 'לא צוין'}* · {handle}"))
         lines.append(_rtl(f"   מזהה: `{r.telegram_chat_id}` · {r.requested_at.strftime('%d/%m %H:%M')}"))
-    lines += [
-        "",
-        _rtl("`/admin approve <chat_id>` · `/admin reject <chat_id>`"),
-        _rtl("⚠️ השם והיוזר נבחרים על ידי המבקש - אשר רק אם אתה מזהה."),
-    ]
+    if requests:
+        lines += ["", _rtl("`/admin approve <chat_id>` · `/admin reject <chat_id>`")]
+
+    if web_requests:
+        lines += ["", _rtl("🌐 *מהאתר*")]
+        for s in web_requests:
+            # Inside a code span: the name and address are the requester's own
+            # text, and Markdown characters in them must not change the message.
+            lines.append(_rtl(f"`{_code_safe(s.display_name)}` · `{_code_safe(s.email)}`"))
+            lines.append(_rtl(f"   מזהה בקשה: `{s.id}` · {s.requested_at.strftime('%d/%m %H:%M')}"))
+        lines += ["", _rtl("`/admin webapprove <id>` · `/admin webreject <id>`")]
+
+    lines += ["", _rtl("⚠️ השם והיוזר נבחרים על ידי המבקש - אשר רק אם אתה מזהה.")]
     return "\n".join(lines)
+
+
+def _code_safe(text: str) -> str:
+    """A backtick would end the code span early; nothing else is special inside one."""
+    return text.replace("`", "'")
 
 
 def set_user_limit(session: Session, user_id: int, limit: int) -> str:

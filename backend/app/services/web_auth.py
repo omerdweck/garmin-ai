@@ -20,6 +20,11 @@ Two rules run through all of it:
     is only ever told to the address itself, by email.
   - Secrets are stored as hashes. A copy of the database holds no working
     link, session or password.
+
+Everything except decide_signup runs in the public API process, as the
+web_rw database role, which may read only some columns of `user` (see the
+web_rw_role migration). So those functions name their columns and never
+load a whole User row - a whole-row load would be refused by the database.
 """
 
 import logging
@@ -27,7 +32,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session, select, update
 
 from app.core.config import settings
 from app.core.security import (
@@ -226,18 +231,21 @@ LOGIN_FAILED = "failed"
 LOGIN_PENDING = "pending"  # right password, but the owner hasn't approved yet
 
 
-def log_in(session: Session, email: str, password: str) -> tuple[str, Optional[User]]:
+def log_in(session: Session, email: str, password: str) -> tuple[str, Optional[int]]:
     """
-    One bcrypt check whatever happens, so the time taken doesn't say whether
-    the address exists. "Pending" is told only after the password matched:
-    it reveals nothing to someone who doesn't already know the password.
+    (outcome, user id). One bcrypt check whatever happens, so the time taken
+    doesn't say whether the address exists. "Pending" is told only after the
+    password matched: it reveals nothing to someone who doesn't already know
+    the password.
     """
     email = normalize_email(email)
-    user = session.exec(select(User).where(User.email == email)).first()
+    user = session.exec(
+        select(User.id, User.hashed_password, User.is_active).where(User.email == email)
+    ).first()
 
     if user is not None:
         if verify_password_or_dummy(password, user.hashed_password) and user.is_active:
-            return LOGIN_OK, user
+            return LOGIN_OK, user.id
         return LOGIN_FAILED, None
 
     signup = session.exec(select(WebSignup).where(WebSignup.email == email)).first()
@@ -345,7 +353,7 @@ def _user_still_allowed(session: Session, user_id: int) -> bool:
 
 def request_reset(session: Session, email: str) -> Optional[str]:
     """A reset link for a member's address; None for any other address (nothing is sent)."""
-    user = session.exec(select(User).where(User.email == normalize_email(email))).first()
+    user = session.exec(select(User.id, User.is_active).where(User.email == normalize_email(email))).first()
     if user is None or not user.is_active:
         return None
     raw = _issue_token(
@@ -355,23 +363,22 @@ def request_reset(session: Session, email: str) -> Optional[str]:
     return raw
 
 
-def reset_password(session: Session, raw_token: str, new_password: str) -> Optional[User]:
+def reset_password(session: Session, raw_token: str, new_password: str) -> Optional[int]:
     """
     Sets the new password and ends every session: whoever knew the old
     password may still be logged in somewhere, and a reset is exactly when
-    that should stop. None for a bad, used or expired link.
+    that should stop. Returns the user id; None for a bad, used or expired
+    link.
     """
     token = _redeem_token(session, PURPOSE_RESET_PASSWORD, raw_token)
     if token is None or token.user_id is None:
         session.rollback()
         return None
-    user = session.get(User, token.user_id)
-    if user is None or not user.is_active:
+    user_id = token.user_id
+    if not _user_still_allowed(session, user_id):
         session.rollback()
         return None
-    user.hashed_password = hash_password(new_password)
-    session.add(user)
+    session.exec(update(User).where(User.id == user_id).values(hashed_password=hash_password(new_password)))
     session.commit()
-    end_all_sessions(session, user.id)
-    session.refresh(user)
-    return user
+    end_all_sessions(session, user_id)
+    return user_id

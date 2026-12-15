@@ -27,6 +27,9 @@ from app.services.signup_control import (
 )
 # Aliased: activity_view exports a type_label too, and a bare import of both
 # silently left whichever came last in force.
+from app.bot.web_signups import queue_email
+from app.services import web_emails
+from app.services.web_auth import decide_signup
 from app.services.account_lifecycle import (
     delete_user_completely,
 )
@@ -53,6 +56,7 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     # Collected inside the session and sent after it closes: a Telegram call
     # is network I/O and has no business inside a database transaction.
     pending_notifications: list[tuple[int, bool]] = []
+    web_emails_to_send: list = []
 
     with Session(engine) as session:
         if not args:
@@ -79,6 +83,26 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 else:
                     text = f"{'✅ אושר' if approved else '❌ נדחה'}: {target}"
                     pending_notifications.append((target, approved))
+
+        elif args[0] in ("webapprove", "webreject") and len(args) == 2:
+            # A website signup - the same decision as the buttons on its request.
+            try:
+                signup_id = int(args[1])
+            except ValueError:
+                text = "❌ שימוש: `/admin webapprove <id>`"
+            else:
+                approved = args[0] == "webapprove"
+                decision = decide_signup(session, signup_id, approved)
+                if decision is None:
+                    text = f"❌ אין בקשה ממתינה מהאתר עם מזהה {signup_id}"
+                elif decision.full:
+                    text = f"⚠️ אין מקום: הגעת ל־{settings.max_users} משתמשים. הבקשה נשארת ממתינה."
+                else:
+                    email, name = decision.signup.email, decision.signup.display_name
+                    text = f"{'✅ אושר' if approved else '❌ נדחה'} (אתר): {signup_id}"
+                    web_emails_to_send.append(
+                        web_emails.signup_approved(email, name) if approved else web_emails.signup_rejected(email, name)
+                    )
 
         elif args[0] == "limit" and len(args) == 3:
             try:
@@ -117,6 +141,7 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "`/admin requests` - בקשות הצטרפות ממתינות\n"
                 "`/admin approve <chat_id>` - אישור בקשה\n"
                 "`/admin reject <chat_id>` - דחיית בקשה\n"
+                "`/admin webapprove <id>` / `webreject <id>` - בקשה מהאתר\n"
                 "`/admin limit <id> <n>` - מכסה יומית (0 = חסימה)\n"
                 "`/admin delete <id>` - מחיקה מלאה"
             )
@@ -133,3 +158,6 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         except Exception:
             logger.warning("Could not notify chat %s of decision", target, exc_info=True)
+
+    for message in web_emails_to_send:
+        queue_email(message)
