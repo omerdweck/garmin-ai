@@ -71,6 +71,8 @@ ALLOWED = [
     "DELETE FROM push_subscription WHERE user_id = 1",
     # The chat screen shows the conversation - reading only.
     "SELECT id, role, content, channel, created_at FROM chat_message WHERE user_id = 1",
+    # Connecting Garmin: drop a sealed token in for the worker.
+    """INSERT INTO garmin_token_handoff (user_id, sealed_token, created_at) VALUES (1, 'sealed', now())""",
 ]
 
 FORBIDDEN = [
@@ -81,6 +83,11 @@ FORBIDDEN = [
     """UPDATE "user" SET telegram_chat_id = 5""",  # only the bot joins a chat to an account
     # The secrets that stay out of the public process.
     "SELECT encrypted_token FROM garmin_account",
+    "UPDATE garmin_account SET encrypted_token = 'x'",
+    # ...and can't read back, change or remove a token it handed over.
+    "SELECT sealed_token FROM garmin_token_handoff",
+    "UPDATE garmin_token_handoff SET user_id = 1",
+    "DELETE FROM garmin_token_handoff",
     # The conversation is written only by the worker that runs the coach.
     """INSERT INTO chat_message (user_id, role, content, channel, created_at)
        VALUES (1, 'assistant', 'x', 'web', now())""",

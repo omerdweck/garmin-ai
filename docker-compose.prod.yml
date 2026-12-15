@@ -100,6 +100,10 @@ services:
       POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?set WEB_DB_PASSWORD in .env - see the web_rw_role migration}
       # The coach answers in the worker; the public process never needs the key.
       ANTHROPIC_API_KEY: ""
+      # Nor any key that can read a stored Garmin token: it seals new tokens
+      # with GARMIN_HANDOFF_PUBLIC_KEY and only the worker can open them.
+      FERNET_KEY: ""
+      GARMIN_HANDOFF_PRIVATE_KEY: ""
     depends_on:
       - db
       - redis

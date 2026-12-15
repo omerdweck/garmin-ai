@@ -78,10 +78,11 @@ class CardRequest(BaseModel):
 @router.get("/history")
 def history(
     before: Optional[int] = Query(default=None, ge=1),
+    after: Optional[int] = Query(default=None, ge=0),
     user_id: int = Depends(get_miniapp_user_id),
     session: Session = Depends(get_session),
 ) -> dict:
-    return web_chat.history(session, user_id, before_id=before)
+    return web_chat.history(session, user_id, before_id=before, after_id=after)
 
 
 @router.get("/cards")

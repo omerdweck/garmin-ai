@@ -217,6 +217,8 @@ export type JobResult = { ok: boolean; reply?: string; message?: string; tools?:
 export const chat = {
   history: (before?: number) =>
     apiGet<{ messages: ChatMessage[]; more: boolean }>(`/api/chat/history${before ? `?before=${before}` : ""}`),
+  /** Lines written since `after` - in Telegram, or by the coach on its own. */
+  newer: (after: number) => apiGet<{ messages: ChatMessage[]; more: boolean }>(`/api/chat/history?after=${after}`),
   cards: () => apiGet<{ cards: ChatCard[] }>("/api/chat/cards"),
   send: (text: string) => apiPost<{ job: string }>("/api/chat/send", { text }),
   act: (action: CardAction, extra: { workout_id?: number; day?: string; proposal_id?: string } = {}) =>
@@ -241,4 +243,39 @@ export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<Jo
     }
   }
   return { ok: false, message: "זה לוקח יותר מדי זמן. רענן את הדף בעוד רגע - התשובה תופיע בשיחה." };
+}
+
+// --- connecting Garmin from the website ----------------------------------------
+
+/**
+ * Logs in to Garmin through our server (it never stores the password) and
+ * leaves the token for the worker. The API's own Hebrew message on failure.
+ */
+export async function connectGarmin(email: string, password: string, summaryHour: number | null): Promise<void> {
+  const send = () =>
+    fetch("/api/garmin/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...SAME_SITE },
+      body: JSON.stringify({ email, password, summary_hour: summaryHour }),
+    });
+  let res = await send();
+  if (res.status === 401 && (await refreshWebSession())) res = await send();
+  if (res.status === 401) throw new LoggedOutError();
+  if (res.ok) return;
+  const data = await res.json().catch(() => ({}));
+  throw new ApiError(res.status, describe(res.status, data.detail));
+}
+
+/** After connectGarmin: true once the worker has stored the token, false if it took too long. */
+export async function waitForGarmin(timeoutMs = 90_000): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 1500));
+    try {
+      if ((await webMe()).garmin_linked) return true;
+    } catch {
+      // A blip; keep waiting.
+    }
+  }
+  return false;
 }
