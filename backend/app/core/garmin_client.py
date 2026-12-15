@@ -58,6 +58,8 @@ __all__ = [
     "get_day_heart_rate",
     "get_day_stress",
     "get_day_steps",
+    "get_day_totals",
+    "get_day_sleep",
 ]
 
 
@@ -424,3 +426,13 @@ def get_day_stress(session: Garmin, date: str) -> dict:
 def get_day_steps(session: Garmin, date: str) -> list[dict]:
     """date is 'YYYY-MM-DD'. Steps in 15-minute buckets: [{'startGMT', 'endGMT', 'steps', ...}]."""
     return _write(session.get_steps_data, date)
+
+
+def get_day_totals(session: Garmin, date: str) -> dict:
+    """get_daily_summary, with errors translated like the reads above."""
+    return _write(session.get_stats, date) or {}
+
+
+def get_day_sleep(session: Garmin, date: str) -> dict:
+    """get_sleep_data, with errors translated like the reads above."""
+    return _write(session.get_sleep_data, date) or {}

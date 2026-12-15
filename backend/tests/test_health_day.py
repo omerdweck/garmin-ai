@@ -1,7 +1,8 @@
 """
-The health tab's day view: reading Garmin's minute-by-minute answers, the
-24-hour window, the cache that spares Garmin repeat visits, and the route
-that answers from the cache or hands the fetch to the worker.
+The health tab's day view: reading Garmin's answers (minute data, the day's
+totals and the night's sleep), the calendar-day window, the cache that
+spares Garmin repeat visits, and the route that answers from the cache or
+hands the fetch to the worker.
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -54,6 +55,29 @@ def _garmin_day(day: date, bpm=60, stress=30, battery=80):
     return heart, stress_payload, steps
 
 
+def _totals(day: date):
+    return {
+        "totalSteps": 9876, "dailyStepGoal": 8000, "totalDistanceMeters": 7400.0,
+        "totalKilocalories": 2500, "activeKilocalories": 600, "floorsAscended": 7.0,
+        "moderateIntensityMinutes": 20, "vigorousIntensityMinutes": 15,
+        "restingHeartRate": 51, "minHeartRate": 45, "maxHeartRate": 162,
+        "averageStressLevel": 28, "bodyBatteryHighestValue": 90, "bodyBatteryLowestValue": 20,
+    }
+
+
+def _night(day: date):
+    bed = datetime(day.year, day.month, day.day, tzinfo=timezone.utc) - timedelta(hours=1, minutes=30)  # 22:30 "local"
+    return {
+        "dailySleepDTO": {
+            "sleepTimeSeconds": 7 * 3600, "deepSleepSeconds": 5400, "lightSleepSeconds": 12600,
+            "remSleepSeconds": 7200, "awakeSleepSeconds": 1200,
+            "sleepStartTimestampLocal": int(bed.timestamp() * 1000),
+            "sleepEndTimestampLocal": int((bed + timedelta(hours=7, minutes=20)).timestamp() * 1000),
+            "sleepScores": {"overall": {"value": 81, "qualifierKey": "GOOD"}},
+        },
+    }
+
+
 @pytest.fixture(autouse=True)
 def clean_cache():
     for key in _redis().scan_iter("health-day:*"):
@@ -72,24 +96,32 @@ def garmin():
     def answer(kind):
         def call(_session, iso):
             calls.append((kind, iso))
-            return _garmin_day(date.fromisoformat(iso))[["hr", "stress", "steps"].index(kind)]
+            day = date.fromisoformat(iso)
+            if kind == "totals":
+                return _totals(day)
+            if kind == "sleep":
+                return _night(day)
+            return _garmin_day(day)[["hr", "stress", "steps"].index(kind)]
         return call
 
     with patch("app.services.health_day.resume_garmin_session", return_value=object()), \
          patch("app.services.health_day.decrypt", return_value="token"), \
          patch("app.services.health_day.get_day_heart_rate", side_effect=answer("hr")), \
          patch("app.services.health_day.get_day_stress", side_effect=answer("stress")), \
-         patch("app.services.health_day.get_day_steps", side_effect=answer("steps")):
+         patch("app.services.health_day.get_day_steps", side_effect=answer("steps")), \
+         patch("app.services.health_day.get_day_totals", side_effect=answer("totals")), \
+         patch("app.services.health_day.get_day_sleep", side_effect=answer("sleep")):
         yield calls
 
 
-def test_the_window_is_the_last_24_hours_or_a_whole_day():
-    start, end, days = health_day.window(0, NOW)
-    assert end - start == 24 * 60 * MIN and end == _ms(NOW)
-    assert days == [date(2026, 12, 14), date(2026, 12, 15)]
-    start, end, days = health_day.window(2, NOW)
-    assert days == [date(2026, 12, 13)]
+def test_the_window_is_a_calendar_day():
+    start, end, day = health_day.window(0, NOW)
+    assert day == date(2026, 12, 15) and end - start == 24 * 60 * MIN
     assert datetime.fromtimestamp(start / 1000, clock.LOCAL_TZ).hour == 0
+    assert health_day.window(2, NOW)[2] == date(2026, 12, 13)
+    # Just after midnight in Israel it's already the next day, though not in UTC.
+    late = datetime(2026, 12, 15, 22, 30, tzinfo=timezone.utc)
+    assert health_day.window(0, late)[2] == date(2026, 12, 16)
 
 
 def test_garmins_answers_are_read_by_their_descriptors():
@@ -107,21 +139,37 @@ def test_garmins_answers_are_read_by_their_descriptors():
 
 def test_garbage_from_garmin_is_skipped_not_fatal():
     parsed = health_day.parse_day({"heartRateValues": [["x", 1], [1], None]}, None, [{"startGMT": "bad"}, "?"])
-    assert parsed == {"hr": [], "stress": [], "battery": [], "steps": [], "resting": None}
+    assert parsed["hr"] == parsed["stress"] == parsed["battery"] == parsed["steps"] == []
+    assert parsed["resting"] is None and parsed["sleep"] is None
+    assert set(parsed["summary"].values()) == {None}
 
 
-def test_the_last_24_hours_cover_two_days_and_add_up(session, make_user, garmin):
+def test_a_day_has_its_totals_its_night_and_its_curves(session, make_user, garmin):
     user = make_user()
     view = health_day.load(session, user.id, 0, NOW)
-    assert sorted({iso for _, iso in garmin}) == ["2026-12-14", "2026-12-15"]
-    assert view["start"] <= view["hr"]["points"][0][0] and view["hr"]["points"][-1][0] < view["end"]
-    assert len(view["hr"]["points"]) == 48  # one every 30 minutes for 24 hours
-    assert view["hr"]["min"] == view["hr"]["max"] == 60 and view["hr"]["resting"] == 52
-    assert view["stress"]["avg"] == 30
-    assert view["battery"]["high"] == 80 and view["battery"]["low"] == 75
-    assert view["battery"]["charged"] > 0 and view["battery"]["drained"] > 0
-    assert view["steps"]["total"] == 96 * 100
-    assert view["empty"] is False
+    assert sorted({iso for _, iso in garmin}) == ["2026-12-15"]
+    assert {kind for kind, _ in garmin} == {"hr", "stress", "steps", "totals", "sleep"}
+    s = view["summary"]
+    assert s["steps"] == 9876 and s["step_goal"] == 8000 and s["calories"] == 2500
+    assert s["intensity_minutes"] == 20 + 2 * 15
+    assert s["avg_hr"] == 60 and s["resting_hr"] == 51 and s["max_hr"] == 162
+    assert s["avg_stress"] == 28 and s["battery_high"] == 90
+    assert s["battery_charged"] > 0 and s["battery_drained"] > 0
+    night = view["sleep"]
+    assert night["minutes"] == 420 and night["deep"] == 90 and night["score"] == 81
+    assert night["bed"] == "22:30" and night["wake"] == "05:50"
+    assert len(view["hr"]) == 48 and view["start"] <= view["hr"][0][0] < view["hr"][-1][0] < view["end"]
+    assert view["last_reading_at"] is not None and view["empty"] is False
+
+
+def test_a_day_without_a_night_or_totals_still_shows(session, make_user, garmin):
+    user = make_user()
+    with patch("app.services.health_day.get_day_sleep", return_value={}), \
+         patch("app.services.health_day.get_day_totals", return_value={}):
+        view = health_day.load(session, user.id, 1, NOW)
+    assert view["sleep"] is None
+    assert view["summary"]["steps"] == 96 * 100  # falls back to the step buckets
+    assert view["summary"]["max_hr"] == 60
 
 
 def test_a_cached_day_costs_garmin_nothing(session, make_user, garmin):
@@ -129,8 +177,10 @@ def test_a_cached_day_costs_garmin_nothing(session, make_user, garmin):
     health_day.load(session, user.id, 0, NOW)
     first = len(garmin)
     assert health_day.from_cache(user.id, 0, NOW) is not None
-    health_day.load(session, user.id, 1, NOW)  # yesterday: already cached as part of the 24 hours
+    health_day.load(session, user.id, 0, NOW)
     assert len(garmin) == first
+    health_day.load(session, user.id, 1, NOW)  # another day is its own fetch
+    assert len(garmin) == 2 * first
 
 
 def test_someone_elses_cache_is_not_shared(session, make_user, garmin):
@@ -186,7 +236,7 @@ def test_the_route_answers_from_cache_or_starts_a_job(client, session, make_user
 
     health_day.load(session, user.id, 0)  # what the worker does
     ready = client.get("/api/health-day?offset=0", headers=_headers(user)).json()
-    assert ready["day"]["hr"]["points"]
+    assert ready["day"]["hr"] and ready["day"]["summary"]["steps"]
 
 
 def test_the_route_refuses_far_days_and_strangers(client, make_user):
@@ -198,7 +248,7 @@ def test_the_route_refuses_far_days_and_strangers(client, make_user):
 def test_sync_now_drops_todays_copy(client, session, make_user, garmin):
     user = make_user()
     health_day.load(session, user.id, 0)
-    assert _redis().exists(f"health-day:{user.id}:{clock.today().isoformat()}")
+    assert _redis().exists(health_day._key(user.id, clock.today()))
     with patch("app.services.app_sync.request_sync", return_value="queued"):
         client.post("/api/sync", headers=_headers(user))
-    assert not _redis().exists(f"health-day:{user.id}:{clock.today().isoformat()}")
+    assert not _redis().exists(health_day._key(user.id, clock.today()))

@@ -1153,3 +1153,30 @@ button {
   grid-column: 1 / -1;
   margin: 0 4px;
 }
+
+/* The day view's totals: two columns on a phone, four on a wide screen. */
+.day-wide {
+  grid-column: 1 / -1;
+}
+.pair.day-totals {
+  row-gap: 14px;
+}
+@media (min-width: 900px) {
+  .pair.day-totals {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Last night's stages as one bar, longest stage widest. */
+.stage-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  gap: 2px;
+  margin: 4px 0 10px;
+}
+.stage-bar i {
+  display: block;
+  min-width: 4px;
+}

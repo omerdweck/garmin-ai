@@ -118,11 +118,10 @@ const DAY_MAX_OFFSET = 6;
 const DAY_KEY = "health-day-view";
 
 function dayLabel(offset: number): string {
-  if (offset === 0) return "24 השעות האחרונות";
   const d = new Date();
   d.setDate(d.getDate() - offset);
   const name = d.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
-  return offset === 1 ? `אתמול · ${name}` : name;
+  return offset === 0 ? `היום · ${name}` : offset === 1 ? `אתמול · ${name}` : name;
 }
 
 /** The tab's own day / not-day switch, remembered like the shared range is. */
