@@ -216,7 +216,7 @@ function Overview({ attempt, retry }: { attempt: number; retry(): void }) {
         <ul className="admin-list">
           {r.newest.map((u) => (
             <li key={u.id}>
-              <span>{u.name || `משתמש #${u.id}`}</span>
+              <span>{u.name}</span>
               <span className="muted">{[u.telegram && "בוט", u.web && "אתר"].filter(Boolean).join(" · ")} · {ago(u.joined)}</span>
             </li>
           ))}
@@ -231,6 +231,7 @@ function Overview({ attempt, retry }: { attempt: number; retry(): void }) {
 type UserRow = {
   id: number;
   name: string;
+  username: string | null;
   email: string | null;
   telegram: boolean;
   web: boolean;
@@ -258,7 +259,11 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
     if (state.status !== "ready") return [];
     const q = query.trim().toLowerCase();
     const picked = state.data.users.filter(
-      (u) => !q || u.name.toLowerCase().includes(q) || (u.email ?? "").toLowerCase().includes(q) || String(u.id) === q,
+      (u) =>
+        !q ||
+        u.name.toLowerCase().includes(q) ||
+        (u.username ?? "").toLowerCase().includes(q.replace(/^@/, "")) ||
+        (u.email ?? "").toLowerCase().includes(q),
     );
     const value = (u: UserRow): string | number => {
       const v = u[sort.key];
@@ -292,7 +297,7 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
       <input
         className="admin-search"
         type="search"
-        placeholder="חיפוש לפי שם, אימייל או מספר"
+        placeholder="חיפוש לפי שם, @משתמש או אימייל"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -317,10 +322,11 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
               <tr key={u.id} className={u.active ? "" : "inactive"}>
                 <td>
                   <div className="admin-user">
-                    <strong>{u.name || `#${u.id}`}</strong>
+                    <strong>{u.name}</strong>
                     {u.admin && <span className="admin-badge">אדמין</span>}
                     {!u.active && <span className="admin-badge warn">חסום</span>}
                   </div>
+                  {u.username && !u.name.startsWith("@") && <div className="muted small" dir="ltr">@{u.username}</div>}
                   {u.email && <div className="muted small" dir="ltr">{u.email}</div>}
                 </td>
                 <td>
@@ -495,7 +501,7 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
           <tbody>
             {r.top_users.map((u) => (
               <tr key={u.id}>
-                <td>{u.name || `#${u.id}`}</td>
+                <td>{u.name}</td>
                 <td className="num">{compact(u.tokens)}</td>
                 <td className="num">{usd(u.cost)}</td>
                 <td className="num muted">{num(u.calls)} קריאות</td>
