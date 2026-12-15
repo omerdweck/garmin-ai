@@ -1048,6 +1048,21 @@ def web_account_task(user_id: int, action: str, note_id: int | None = None) -> d
 
 
 @celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def health_day_task(user_id: int, offset: int) -> dict:
+    """The health tab's day view: reads from Garmin whatever the cache lacks."""
+    from app.services import health_day
+
+    with Session(engine) as session:
+        try:
+            return {"ok": True, "day": health_day.load(session, user_id, offset)}
+        except health_day.HealthDayError as exc:
+            return {"ok": False, "message": str(exc)}
+        except Exception:
+            logger.exception("Health day %s failed for user %s", offset, user_id)
+            return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
 def web_planner_task(user_id: int, action: str, params: dict | None = None) -> dict:
     """The website's schedule, calorie and manual-workout changes."""
     from app.services import web_planner

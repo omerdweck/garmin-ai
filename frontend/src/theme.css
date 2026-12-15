@@ -1147,3 +1147,9 @@ button {
     gap: 6px;
   }
 }
+
+/* The health tab's day view: when the last reading is from. */
+.day-note {
+  grid-column: 1 / -1;
+  margin: 0 4px;
+}
