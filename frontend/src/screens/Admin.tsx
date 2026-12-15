@@ -12,14 +12,14 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiGet, LoggedOutError, waitForJob } from "../api";
+import { apiGet, apiPost, LoggedOutError, waitForJob } from "../api";
 import { base, Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
 import { GlassSegmented } from "../components/GlassSegmented";
 import { Card, Stat } from "../components/ui";
 import "./admin.css";
 
-type Section = "overview" | "users" | "ai" | "activity";
+export type Section = "overview" | "users" | "ai" | "activity" | "server" | "issues";
 type Days = 7 | 30 | 90;
 
 const SECTIONS: readonly { key: Section; label: string }[] = [
@@ -27,6 +27,8 @@ const SECTIONS: readonly { key: Section; label: string }[] = [
   { key: "users", label: "משתמשים" },
   { key: "ai", label: "AI" },
   { key: "activity", label: "עומס" },
+  { key: "server", label: "שרת" },
+  { key: "issues", label: "תקלות" },
 ];
 const RANGES: { key: `${Days}`; label: string }[] = [
   { key: "7", label: "7 ימים" },
@@ -108,8 +110,8 @@ function Loading() {
 
 // --- the page ---------------------------------------------------------------------
 
-export function Admin() {
-  const [section, setSection] = useState<Section>("overview");
+export function Admin({ initial = "overview" }: { initial?: Section }) {
+  const [section, setSection] = useState<Section>(initial);
   const [days, setDays] = useState<Days>(30);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
@@ -134,10 +136,12 @@ export function Admin() {
         )}
         <button className="admin-refresh" onClick={retry}>רענן</button>
       </div>
-      {section === "overview" && <Overview attempt={attempt} retry={retry} />}
+      {section === "overview" && <Overview attempt={attempt} retry={retry} open={setSection} />}
       {section === "users" && <Users days={days} attempt={attempt} retry={retry} />}
       {section === "ai" && <Ai days={days} attempt={attempt} retry={retry} />}
       {section === "activity" && <Activity days={days} attempt={attempt} retry={retry} />}
+      {section === "server" && <Server days={days} attempt={attempt} retry={retry} />}
+      {section === "issues" && <Issues days={days} attempt={attempt} retry={retry} />}
     </main>
   );
 }
@@ -160,9 +164,10 @@ type OverviewReport = {
   cost: { today: number; month: number; budget: number };
   days: { date: string; active: number; messages: number; tokens: number; cost: number }[];
   newest: { id: number; name: string; joined: string | null; telegram: boolean; web: boolean }[];
+  issues: { open: number; critical: number };
 };
 
-function Overview({ attempt, retry }: { attempt: number; retry(): void }) {
+function Overview({ attempt, retry, open }: { attempt: number; retry(): void; open(s: Section): void }) {
   const state = useReport<OverviewReport>("overview", 30, attempt);
   const trend = useCallback(
     (p: Palette): ChartOption => {
@@ -208,6 +213,14 @@ function Overview({ attempt, retry }: { attempt: number; retry(): void }) {
         label="עלות AI החודש"
         value={usd(r.cost.month)}
         sub={`${Math.round(budgetShare * 100)}% מתקציב של ${usd(r.cost.budget)} · היום ${usd(r.cost.today)}`}
+      />
+      <Stat
+        icon="alert"
+        tone={r.issues.critical ? "var(--bad)" : r.issues.open ? "var(--warn)" : "var(--good)"}
+        label="תקלות פתוחות"
+        value={num(r.issues.open)}
+        sub={r.issues.critical ? `${r.issues.critical} קריטיות שלא אושרו` : r.issues.open ? "אזהרות בלבד" : "הכל תקין"}
+        onClick={() => open("issues")}
       />
       <Card className="admin-wide" title="14 הימים האחרונים" caption="עמודות: משתמשים פעילים והודעות למאמן בכל יום. קו: טוקנים (ציר ימני).">
         <Chart build={trend} height={240} />
@@ -651,6 +664,224 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
       </Card>
       <Card title="מאיפה הבקשות מגיעות" caption="בקשות ליום: הבוט בטלגרם, המיני־אפ בתוך טלגרם, והאתר.">
         <Chart build={channels} height={230} />
+      </Card>
+    </div>
+  );
+}
+
+// --- server -----------------------------------------------------------------------
+
+type ServerNow = {
+  at: string;
+  stale: boolean;
+  load1: number;
+  cpu_count: number;
+  mem_used_pct: number;
+  disk_used_pct: number;
+  services_up: number;
+  services_total: number;
+  site_ok: boolean;
+  error_lines: number;
+  backup_age_h: number | null;
+  commit: string | null;
+};
+type ServerReport = {
+  now: ServerNow | null;
+  points: { t: string; load_pct: number; mem: number; disk: number; services_down: number; site_ok: boolean; errors: number; backup_age_h: number | null }[];
+};
+
+const clock = (iso: string, withDate: boolean) =>
+  new Date(iso).toLocaleString("he-IL", withDate ? { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+
+function Server({ days, attempt, retry }: { days: Days; attempt: number; retry(): void }) {
+  const state = useReport<ServerReport>("server", days, attempt);
+  const usage = useCallback(
+    (p: Palette): ChartOption => {
+      if (state.status !== "ready") return {};
+      const pts = state.data.points;
+      const line = (name: string, data: number[], color: string) => ({
+        name, type: "line" as const, data, symbol: "none", smooth: true, lineStyle: { color, width: 2 }, itemStyle: { color },
+      });
+      return {
+        ...base(p),
+        legend: { top: 0, textStyle: { color: p.muted } },
+        grid: { left: 36, right: 16, top: 34, bottom: 24 },
+        xAxis: { type: "category", data: pts.map((x) => clock(x.t, true)), axisLine: { lineStyle: { color: p.line } } },
+        yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: "{value}%" }, splitLine: { lineStyle: { color: p.line } } },
+        series: [
+          line("מעבד", pts.map((x) => x.load_pct), p.sport.running),
+          line("זיכרון", pts.map((x) => x.mem), p.sport.strength),
+          line("דיסק", pts.map((x) => x.disk), p.sport.swimming),
+        ],
+      };
+    },
+    [state],
+  );
+  const trouble = useCallback(
+    (p: Palette): ChartOption => {
+      if (state.status !== "ready") return {};
+      const pts = state.data.points;
+      return {
+        ...base(p),
+        legend: { top: 0, textStyle: { color: p.muted } },
+        grid: { left: 36, right: 16, top: 34, bottom: 24 },
+        xAxis: { type: "category", data: pts.map((x) => clock(x.t, true)), axisLine: { lineStyle: { color: p.line } } },
+        yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
+        series: [
+          { name: "שגיאות בלוגים", type: "bar", stack: "t", data: pts.map((x) => x.errors), itemStyle: { color: p.sport.other } },
+          { name: "שירותים למטה", type: "bar", stack: "t", data: pts.map((x) => x.services_down), itemStyle: { color: p.sport.cycling } },
+          { name: "האתר לא ענה", type: "bar", stack: "t", data: pts.map((x) => (x.site_ok ? 0 : 1)), itemStyle: { color: p.sport.strength } },
+        ],
+      };
+    },
+    [state],
+  );
+  if (state.status === "loading") return <Loading />;
+  if (state.status === "error") return <Failed message={state.message} retry={retry} />;
+  const n = state.data.now;
+  if (!n) return <Card title="אין עדיין מדידות" caption="בדיקת השרת שומרת מדידה כל 10 דקות. המדידה הראשונה תופיע אחרי הריצה הבאה." />;
+  const loadPct = Math.round((n.load1 * 100) / Math.max(n.cpu_count, 1));
+  const tone = (v: number, warn: number, bad: number) => (v >= bad ? "var(--bad)" : v >= warn ? "var(--warn)" : "var(--good)");
+  return (
+    <div className="admin-grid">
+      <Stat icon="gauge" tone={tone(loadPct, 70, 100)} label="עומס מעבד" value={`${loadPct}%`} sub={`${n.load1} על ${n.cpu_count} ליבות`} />
+      <Stat icon="bars" tone={tone(n.mem_used_pct, 80, 92)} label="זיכרון בשימוש" value={`${Math.round(n.mem_used_pct)}%`} />
+      <Stat icon="drop" tone={tone(n.disk_used_pct, 85, 90)} label="דיסק בשימוש" value={`${Math.round(n.disk_used_pct)}%`} />
+      <Stat
+        icon="check"
+        tone={n.services_up === n.services_total && n.site_ok ? "var(--good)" : "var(--bad)"}
+        label="שירותים"
+        value={`${n.services_up}/${n.services_total}`}
+        sub={n.site_ok ? "האתר עונה" : "האתר לא עונה"}
+      />
+      <Stat
+        icon="download"
+        tone={n.backup_age_h === null || n.backup_age_h >= 26 ? "var(--bad)" : "var(--good)"}
+        label="גיבוי אחרון"
+        value={n.backup_age_h === null ? "אין" : String(n.backup_age_h)}
+        unit={n.backup_age_h === null ? undefined : "שעות"}
+        sub="מוצפן, כל לילה ב־03:30"
+      />
+      <Stat
+        icon="clock"
+        tone={n.stale ? "var(--bad)" : "var(--muted)"}
+        label="מדידה אחרונה"
+        value={clock(n.at, false)}
+        sub={`${n.stale ? "ישנה: בדיקת השרת לא דיווחה" : `גרסה ${n.commit ?? "—"}`} · ${n.error_lines} שגיאות ב־10 דק'`}
+      />
+      <Card className="admin-wide" title="מעבד, זיכרון ודיסק" caption={days === 7 ? "מדידה כל 10 דקות." : "ממוצע לכל שעה."}>
+        <Chart build={usage} height={260} />
+      </Card>
+      <Card className="admin-wide" title="תקלות לאורך הזמן" caption="שגיאות בלוגים, שירותים שלא רצו, ופעמים שהאתר לא ענה.">
+        <Chart build={trouble} height={200} />
+      </Card>
+    </div>
+  );
+}
+
+// --- issues ------------------------------------------------------------------------
+
+type Incident = {
+  id: number;
+  source: "app" | "server";
+  key: string;
+  severity: "critical" | "warning";
+  text: string;
+  label: string;
+  opened_at: string;
+  last_seen_at: string;
+  resolved_at: string | null;
+  acknowledged_at: string | null;
+  minutes: number;
+};
+type IssuesReport = { open: Incident[]; resolved: Incident[]; counts: { resolved: number; median_minutes: number | null } };
+
+function duration(minutes: number): string {
+  if (minutes < 60) return `${minutes} דק'`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 6) / 10} שע'`;
+  return `${Math.round(minutes / 1440)} ימים`;
+}
+
+function Issues({ days, attempt, retry }: { days: Days; attempt: number; retry(): void }) {
+  const state = useReport<IssuesReport>("issues", days, attempt);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const acknowledge = async (id: number) => {
+    setBusy(id);
+    setProblem(null);
+    try {
+      const { job } = await apiPost<{ job: string }>(`/api/admin/incidents/${id}/ack`);
+      await waitForJob(job, 30_000);
+      retry();
+    } catch (err) {
+      if (err instanceof LoggedOutError) window.location.reload();
+      else setProblem("לא הצלחתי לסמן. נסה שוב.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (state.status === "loading") return <Loading />;
+  if (state.status === "error") return <Failed message={state.message} retry={retry} />;
+  const r = state.data;
+  return (
+    <div className="admin-grid">
+      <Card
+        className="admin-wide"
+        title={r.open.length ? `פתוחות (${r.open.length})` : "אין תקלות פתוחות"}
+        caption="תקלה קריטית נשלחת לטלפון כשהיא נפתחת, שוב כל 12 שעות עד שמסמנים שראית, וכשהיא נפתרת. אזהרה מחכה כאן."
+      >
+        {problem && <p className="admin-error" role="alert">{problem}</p>}
+        {r.open.length === 0 ? (
+          <p className="muted">✅ כל הבדיקות עוברות.</p>
+        ) : (
+          <ul className="admin-incidents">
+            {r.open.map((i) => (
+              <li key={i.id} className={i.severity}>
+                <div className="admin-incident-head">
+                  <span className={`admin-badge ${i.severity === "critical" ? "bad" : "warn"}`}>{i.severity === "critical" ? "קריטי" : "אזהרה"}</span>
+                  <strong>{i.label}</strong>
+                  <span className="muted small">{i.source === "server" ? "שרת" : "אפליקציה"} · נפתחה {ago(i.opened_at)} · נבדקה {ago(i.last_seen_at)}</span>
+                </div>
+                <p>{i.text}</p>
+                {i.severity === "critical" &&
+                  (i.acknowledged_at ? (
+                    <span className="muted small">✓ סימנת שראית {ago(i.acknowledged_at)}. לא תגיע תזכורת.</span>
+                  ) : (
+                    <button className="admin-refresh" disabled={busy === i.id} onClick={() => acknowledge(i.id)}>
+                      {busy === i.id ? "מסמן…" : "ראיתי, בלי תזכורות"}
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card
+        className="admin-wide"
+        title={`נפתרו (${r.counts.resolved})`}
+        caption={r.counts.median_minutes !== null ? `זמן חציוני עד שנפתרה: ${duration(r.counts.median_minutes)}.` : "לא נפתרו תקלות בטווח הזה."}
+      >
+        {r.resolved.length > 0 && (
+          <div className="admin-table-wrap">
+            <table className="admin-table compact">
+              <thead>
+                <tr><th>מה</th><th>פרטים</th><th>נפתחה</th><th>נמשכה</th></tr>
+              </thead>
+              <tbody>
+                {r.resolved.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      <span className={`admin-badge ${i.severity === "critical" ? "bad" : "warn"}`}>{i.label}</span>
+                    </td>
+                    <td className="small">{i.text}</td>
+                    <td className="small muted">{clock(i.opened_at, true)}</td>
+                    <td className="num">{duration(i.minutes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );

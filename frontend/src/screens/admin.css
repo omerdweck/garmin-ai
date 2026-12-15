@@ -168,3 +168,44 @@
     inset-inline-start: max(32px, calc((100vw - 1320px) / 2 + 32px));
   }
 }
+
+.admin-badge.bad {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: var(--bad);
+}
+
+.admin-incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.admin-incidents li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border-inline-start: 4px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 6%, transparent);
+}
+.admin-incidents li.critical {
+  border-inline-start-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 6%, transparent);
+}
+.admin-incidents p {
+  margin: 6px 0 8px;
+}
+.admin-incident-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-incidents .muted {
+  color: var(--muted);
+}
+.admin-incidents .small {
+  font-size: 12px;
+}
+.admin-error {
+  color: var(--bad);
+}

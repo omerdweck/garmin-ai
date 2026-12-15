@@ -799,7 +799,7 @@ def adopt_garmin_handoff_task(user_id: int) -> None:
     same two syncs the bot starts after linking.
     """
     from app.services import garmin_handoff
-    from app.services.admin_view import format_new_user_alert
+    from app.services.admin_view import new_member_notice
 
     with Session(engine) as session:
         adopted = garmin_handoff.adopt(session, user_id)
@@ -813,16 +813,13 @@ def adopt_garmin_handoff_task(user_id: int) -> None:
             kind=notification_kinds.KIND_ACCOUNT,
             source_key=f"garmin_web_link:{datetime.now(timezone.utc).isoformat(timespec='minutes')}",
         )
-        alert = format_new_user_alert(session, user) if adopted.first_link else None
+        alert = new_member_notice(session, user) if adopted.first_link else None
 
     sync_one_user_task.delay(user_id)
     backfill_user_history_task.delay(user_id)
 
-    if alert and settings.is_admin_configured:
-        try:
-            send_telegram_message(settings.admin_chat_id, alert)
-        except Exception:
-            logger.warning("Could not notify admin of new user %s", user_id, exc_info=True)
+    if alert:
+        admin_notice_task.delay(alert, "users")
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
@@ -1077,7 +1074,8 @@ def web_planner_task(user_id: int, action: str, params: dict | None = None) -> d
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def prune_audit_log() -> None:
-    """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py); hourly activity about a year."""
+    """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py); hourly activity about a
+    year; server samples and closed incidents per services/incidents.py."""
     from app.services import audit
 
     with Session(engine) as session:
@@ -1086,8 +1084,11 @@ def prune_audit_log() -> None:
         logger.info("Pruned %s old audit events", removed)
     from app.services import activity
 
+    from app.services import incidents
+
     with Session(engine) as session:
         activity.prune(session)
+        incidents.prune(session)
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
@@ -1117,13 +1118,30 @@ def flush_activity_task() -> None:
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def health_check_task() -> None:
-    """Every 15 minutes: the app's own health, to the owner (services/health.py)."""
-    from app.services import health
+    """Every 15 minutes: the app's own health, as incidents on the owner's dashboard (services/health.py)."""
+    from app.services import admin_reports, health
     from app.services.sync_lock import _redis
 
-    def send(text: str) -> None:
-        if settings.is_admin_configured:
-            send_telegram_message(settings.admin_chat_id, text, markdown=False)
+    with Session(engine) as session:
+        if health.run(session, _redis()):
+            admin_reports.forget("issues")
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def acknowledge_incident_task(incident_id: int) -> dict:
+    """The owner saw an incident on the dashboard: stop the reminders."""
+    from app.services import admin_reports, incidents
 
     with Session(engine) as session:
-        health.run(session, _redis(), send)
+        done = incidents.acknowledge(session, incident_id)
+    admin_reports.forget("issues")
+    return {"ok": done}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_notice_task(text: str, section: str = "overview") -> None:
+    """A heads-up for the owner (a new member, say): to the admins' phones, never to Telegram."""
+    from app.services import incidents
+
+    with Session(engine) as session:
+        incidents.push_admins(session, text, section=section)

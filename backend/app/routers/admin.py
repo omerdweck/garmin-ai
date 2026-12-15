@@ -45,3 +45,13 @@ def report(
     from app.routers.chat import _start  # the shared job owner check and polling
 
     return {"job": _start(admin_id, "app.tasks.admin_report_task", [section, days])}
+
+
+@router.post("/incidents/{incident_id}/ack")
+def acknowledge_incident(incident_id: int, admin_id: int = Depends(require_admin)) -> dict:
+    """Stop the reminders for one open incident. The worker writes it: this process can't touch incidents."""
+    if not rate_limit.hit(f"admin-write:{admin_id}", 60, window_seconds=10 * 60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד רגע.")
+    from app.routers.chat import _start
+
+    return {"job": _start(admin_id, "app.tasks.acknowledge_incident_task", [incident_id])}

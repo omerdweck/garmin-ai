@@ -35,7 +35,7 @@ from app.db.session import engine
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.services.admin_view import (
-    format_new_user_alert,
+    new_member_notice,
 )
 from app.models.join_request import STATUS_PENDING, STATUS_REJECTED
 from app.services.signup_control import (
@@ -53,7 +53,7 @@ from app.services.account_lifecycle import (
     get_account,
     resolve_state,
 )
-from app.tasks import backfill_user_history_task, sync_one_user_task
+from app.tasks import admin_notice_task, backfill_user_history_task, sync_one_user_task
 from app.bot.common import MAIN_KEYBOARD, _find_user, _reconnect_keyboard, _summary_hour_keyboard
 
 logger = logging.getLogger(__name__)
@@ -416,17 +416,20 @@ async def do_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     # Tell the owner immediately. Finding out from the monthly invoice that
     # strangers have been using the bot is exactly the situation the usage
     # tracking exists to prevent, and a ceiling nobody looks at is not a
-    # control. Best-effort: a failed notification must not derail a
-    # successful signup.
-    if settings.is_admin_configured and settings.admin_chat_id != update.effective_chat.id:
+    # control. To the owner's phone and dashboard, not their coaching chat.
+    # Best-effort: a failed notification must not derail a successful signup.
+    if not (settings.is_admin_configured and settings.admin_chat_id == update.effective_chat.id):
         try:
             with Session(engine) as admin_session:
                 new_user = admin_session.get(User, user_id)
-                await context.bot.send_message(
-                    settings.admin_chat_id,
-                    format_new_user_alert(admin_session, new_user),
-                    parse_mode="Markdown",
-                )
+                who = update.effective_user
+                if new_user is not None and who is not None and not new_user.display_name:
+                    new_user.display_name = " ".join(filter(None, [who.first_name, who.last_name])) or None
+                    new_user.telegram_username = who.username
+                    admin_session.add(new_user)
+                    admin_session.commit()
+                notice = new_member_notice(admin_session, new_user)
+            admin_notice_task.delay(notice, "users")
         except Exception:
             logger.warning("Could not notify admin of new user %s", user_id, exc_info=True)
 

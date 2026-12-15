@@ -23,7 +23,7 @@ from sqlmodel import Session
 from app.core import clock
 from app.core.config import settings
 
-SECTIONS = ("overview", "users", "ai", "activity")
+SECTIONS = ("overview", "users", "ai", "activity", "server", "issues")
 RANGES = (7, 30, 90)
 
 # A naive UTC column, read as an Israel wall-clock time.
@@ -171,7 +171,19 @@ def overview(session: Session, now: datetime) -> dict:
         "cost": {"today": round(float(ai[1]), 4), "month": round(float(ai[3]), 4), "budget": settings.ai_monthly_budget_usd},
         "days": [{"date": d.isoformat(), **v} for d, v in per_day.items()],
         "newest": newest,
+        "issues": _open_issue_counts(session),
     }
+
+
+def _open_issue_counts(session: Session) -> dict:
+    row = _one(
+        session,
+        """
+        SELECT count(*), count(*) FILTER (WHERE severity = 'critical' AND acknowledged_at IS NULL)
+        FROM incident WHERE resolved_at IS NULL
+        """,
+    )
+    return {"open": int(row[0]), "critical": int(row[1])}
 
 
 # --- users ---------------------------------------------------------------------
@@ -416,6 +428,117 @@ def activity(session: Session, now: datetime, days: int, redis=None) -> dict:
     }
 
 
+# --- server ----------------------------------------------------------------------
+
+SAMPLE_STALE_MINUTES = 25
+
+
+def server(session: Session, now: datetime, days: int) -> dict:
+    """The host's readings (models/server_sample.py): 10-minute points for a week, hourly averages beyond."""
+    since = _utc_naive(now) - timedelta(days=days)
+    bucket = "at" if days <= 7 else "date_trunc('hour', at)"
+    points = _rows(
+        session,
+        f"""
+        SELECT {bucket} AS t, avg(load1), max(cpu_count), avg(mem_used_pct), avg(disk_used_pct),
+               min(services_up), max(services_total), bool_and(site_ok), sum(error_lines), max(backup_age_h)
+        FROM server_sample WHERE at >= :since GROUP BY 1 ORDER BY 1
+        """,
+        since=since,
+    )
+    newest = _rows(
+        session,
+        """
+        SELECT at, load1, cpu_count, mem_used_pct, disk_used_pct, services_up, services_total,
+               site_ok, error_lines, backup_age_h, commit
+        FROM server_sample ORDER BY at DESC LIMIT 1
+        """,
+    )
+    latest = newest[0] if newest else None  # none yet right after the first deploy
+    now_view = None
+    if latest is not None:
+        age = (_utc_naive(now) - latest[0]).total_seconds() / 60
+        now_view = {
+            "at": latest[0].isoformat() + "Z",
+            "stale": age > SAMPLE_STALE_MINUTES,
+            "load1": round(float(latest[1]), 2),
+            "cpu_count": latest[2],
+            "mem_used_pct": round(float(latest[3]), 1),
+            "disk_used_pct": round(float(latest[4]), 1),
+            "services_up": latest[5],
+            "services_total": latest[6],
+            "site_ok": latest[7],
+            "error_lines": latest[8],
+            "backup_age_h": latest[9],
+            "commit": latest[10],
+        }
+    return {
+        "days": days,
+        "now": now_view,
+        "points": [
+            {
+                "t": r[0].isoformat() + "Z",
+                "load_pct": round(float(r[1]) * 100 / max(int(r[2] or 1), 1), 1),
+                "mem": round(float(r[3]), 1),
+                "disk": round(float(r[4]), 1),
+                "services_down": int(r[6] or 0) - int(r[5] or 0),
+                "site_ok": bool(r[7]),
+                "errors": int(r[8] or 0),
+                "backup_age_h": r[9],
+            }
+            for r in points
+        ],
+    }
+
+
+# --- issues ----------------------------------------------------------------------
+
+ISSUE_LABELS = {
+    "stale_sync": "סנכרון Garmin", "queue": "עומס בתור", "ai_budget": "תקציב AI",
+    "disk": "דיסק", "memory": "זיכרון", "backup": "גיבוי", "backup_failed": "גיבוי",
+    "down": "שירותים", "site": "האתר", "heartbeat": "בדיקת האפליקציה", "errors": "שגיאות בלוגים",
+}
+
+
+def issues(session: Session, now: datetime, days: int) -> dict:
+    """Open incidents first, then what closed in the range, newest first."""
+    since = _utc_naive(now) - timedelta(days=days)
+    rows = _rows(
+        session,
+        """
+        SELECT id, source, key, severity, text, opened_at, last_seen_at, resolved_at, acknowledged_at
+        FROM incident
+        WHERE resolved_at IS NULL OR resolved_at >= :since
+        ORDER BY resolved_at IS NOT NULL, severity = 'warning', opened_at DESC
+        LIMIT 300
+        """,
+        since=since,
+    )
+
+    def iso(stamp):
+        return stamp.isoformat() + "Z" if stamp else None
+
+    out = []
+    for r in rows:
+        end = r[7] or _utc_naive(now)
+        out.append({
+            "id": r[0], "source": r[1], "key": r[2], "severity": r[3], "text": r[4],
+            "label": ISSUE_LABELS.get(r[2].split(":")[0], r[2]),
+            "opened_at": iso(r[5]), "last_seen_at": iso(r[6]), "resolved_at": iso(r[7]),
+            "acknowledged_at": iso(r[8]), "minutes": int((end - r[5]).total_seconds() // 60),
+        })
+    resolved = [i for i in out if i["resolved_at"]]
+    return {
+        "days": days,
+        "open": [i for i in out if not i["resolved_at"]],
+        "resolved": resolved,
+        "counts": {
+            "resolved": len(resolved),
+            "median_minutes": sorted(i["minutes"] for i in resolved)[len(resolved) // 2] if resolved else None,
+        },
+    }
+
+
 def build(session: Session, section: str, days: int, now: Optional[datetime] = None, redis=None) -> dict:
     now = now or datetime.now(timezone.utc)
     if section == "overview":
@@ -426,6 +549,10 @@ def build(session: Session, section: str, days: int, now: Optional[datetime] = N
         return ai(session, now, days)
     if section == "activity":
         return activity(session, now, days, redis)
+    if section == "server":
+        return server(session, now, days)
+    if section == "issues":
+        return issues(session, now, days)
     raise ValueError(f"unknown section {section!r}")
 
 
@@ -457,5 +584,16 @@ def keep(section: str, days: int, report: dict) -> None:
 
     try:
         _redis().set(cache_key(section, days), json.dumps(report, default=str), ex=CACHE_SECONDS)
+    except Exception:
+        pass
+
+
+def forget(*sections: str) -> None:
+    """Drop cached screens after a change, so the next look is fresh. Issues also show on the overview."""
+    from app.services.sync_lock import _redis
+
+    names = set(sections) | ({"overview"} if "issues" in sections else set())
+    try:
+        _redis().delete(*[cache_key(s, d) for s in names for d in RANGES])
     except Exception:
         pass

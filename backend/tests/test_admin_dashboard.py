@@ -126,6 +126,15 @@ def test_the_web_roles_read_the_flag_but_not_the_activity(migrated, admin_db):
                     conn.execute(text("SELECT * FROM activity_hour"))
             finally:
                 trans.rollback()
+        for table in ("incident", "server_sample"):
+            with engine.connect() as conn:
+                trans = conn.begin()
+                try:
+                    conn.execute(text(f"SET LOCAL ROLE {role}"))
+                    with pytest.raises(ProgrammingError):
+                        conn.execute(text(f"SELECT * FROM {table}"))
+                finally:
+                    trans.rollback()
 
 
 # --- activity counters -------------------------------------------------------------

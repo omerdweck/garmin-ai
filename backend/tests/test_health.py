@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel import select
 
 from app.models.garmin_account import GarminAccount
+from app.models.incident import Incident
 from app.models.user import User
 from app.services import health
 
@@ -69,33 +70,35 @@ def test_a_backed_up_queue_is_a_problem():
     assert [p.key for p in health.backed_up_queues(redis)] == ["queue:coach"]
 
 
-def test_alert_once_repeat_after_a_while_then_resolve(session):
+def test_a_problem_is_one_incident_until_it_clears(session):
     _account(session, 1, synced_hours_ago=40)
-    redis, sent = FakeRedis(), []
+    redis, pushed = FakeRedis(), []
 
-    health.run(session, redis, sent.append, now_epoch=NOW)
-    health.run(session, redis, sent.append, now_epoch=NOW + 900)  # 15 minutes later: quiet
-    assert len(sent) == 1 and sent[0].startswith("⚠️")
+    health.run(session, redis, now_epoch=NOW, notify=pushed.append)
+    health.run(session, redis, now_epoch=NOW + 900, notify=pushed.append)
+    [row] = session.exec(select(Incident)).all()
+    assert (row.source, row.key, row.severity, row.resolved_at) == ("app", "stale_sync", "warning", None)
     assert redis.kv[health.HEARTBEAT_KEY] == int(NOW + 900)
-
-    health.run(session, redis, sent.append, now_epoch=NOW + health.REPEAT_HOURS * 3600)
-    assert len(sent) == 2 and sent[1].startswith("🔁")
+    assert pushed == []  # a warning waits on the dashboard
 
     account = session.exec(select(GarminAccount)).one()
-    account.last_sync_at = NOW_DT.replace(tzinfo=None) + timedelta(hours=13)
+    account.last_sync_at = NOW_DT.replace(tzinfo=None) + timedelta(hours=1)
     session.add(account)
     session.commit()
-    health.run(session, redis, sent.append, now_epoch=NOW + 13 * 3600)
-    assert sent[2].startswith("✅ נפתר: סנכרון Garmin")
-    assert redis.hashes[health.STATE_KEY] == {}
+    health.run(session, redis, now_epoch=NOW + 3600, notify=pushed.append)
+    session.refresh(row)
+    assert row.resolved_at is not None and pushed == []
 
 
-def test_a_failed_send_is_retried_next_time(session):
-    _account(session, 1, synced_hours_ago=40)
-    redis = FakeRedis()
+def test_a_used_up_ai_budget_is_critical(session, monkeypatch):
+    from app.core.config import settings
+    from app.services import ai_budget
 
-    def broken(_text):
-        raise RuntimeError("telegram down")
-
-    assert health.run(session, redis, broken, now_epoch=NOW) == []
-    assert len(health.run(session, redis, lambda _t: None, now_epoch=NOW + 900)) == 1
+    monkeypatch.setattr(ai_budget, "system_cost_this_month", lambda _s: 31.0)
+    monkeypatch.setattr(settings, "ai_monthly_budget_usd", 30.0)
+    pushed = []
+    health.run(session, FakeRedis(), now_epoch=NOW, notify=pushed.append)
+    [row] = session.exec(select(Incident)).all()
+    assert row.key == "ai_budget" and row.severity == "critical"
+    assert len(pushed) == 1 and "31.00$" in pushed[0]
+    assert ai_budget.budget_exhausted(session)
