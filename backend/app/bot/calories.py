@@ -212,7 +212,7 @@ async def on_calorie_step(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         if not text:
             await query.edit_message_text(
                 "עוד אין לך תפריט 🍽\n\n"
-                "לחץ 💬 שיחה עם המאמן ובקש שיבנה לך אחד לפי היעד שלך."
+                "כתוב למאמן ובקש שיבנה לך אחד לפי היעד שלך."
             )
             return
         await _reply_text(query, text)

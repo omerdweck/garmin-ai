@@ -603,6 +603,22 @@ TOOLS = [
         },
     },
     {
+        "name": "get_activity_splits",
+        "description": (
+            "The inside of one workout. For a swim: every set the watch recorded (a 4x100 is "
+            "four intervals with the rests between), each interval's time, pace per 100 m, "
+            "heart rate, stroke and SWOLF, the time of every pool length in it, and the time of "
+            "each 100 m swum. For other sports: the per-km (or per-split) times and the laps. "
+            "Use it whenever the athlete asks how a set, a length, an interval or a kilometre "
+            "went. Takes the activity's id from get_recent_activities."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"activity_id": {"type": "integer"}},
+            "required": ["activity_id"],
+        },
+    },
+    {
         "name": "remember",
         "description": (
             "Saves one short fact the athlete told you that matters for future coaching and "
@@ -678,6 +694,8 @@ def _metric_to_dict(metric: DailyMetric) -> dict:
 
 def _activity_to_dict(activity: Activity) -> dict:
     result = {
+        # For get_activity_splits: the way into one workout's sets and laps.
+        "id": activity.id,
         "type": activity.activity_type,
         "name": activity.activity_name,
         # Only sent for manual rows - a "source": "garmin" on every activity
@@ -698,6 +716,40 @@ def _activity_to_dict(activity: Activity) -> dict:
     }
     result["pace_per_km"] = mm_ss(pace_seconds(activity))
     return {key: value for key, value in result.items() if value is not None}
+
+
+def activity_splits(session: Session, user_id: int, activity_id) -> dict:
+    """The tool behind get_activity_splits - only ever the member's own workout."""
+    from app.services.swim_splits import is_swim, swim_breakdown
+
+    activity = session.get(Activity, activity_id) if isinstance(activity_id, int) else None
+    if activity is None or activity.user_id != user_id:
+        return {"error": "No such workout for this athlete. Take the id from get_recent_activities."}
+    if not activity.detail:
+        if activity.garmin_activity_id is None:
+            return {"error": "This workout was entered by hand, so there are no splits."}
+        # Fetched once per workout, in the background; usually ready within a minute.
+        from app.celery_app import celery_app
+
+        celery_app.send_task("app.tasks.fetch_activity_detail_task", args=[activity.id])
+        return {"status": "loading", "message": "The splits are being fetched from Garmin. Ask again in a minute."}
+    if is_swim(activity):
+        return {"workout": _activity_to_dict(activity), "swim": swim_breakdown(activity) or {}}
+    detail = activity.detail
+    return {
+        "workout": _activity_to_dict(activity),
+        "split_meters": detail.get("split_meters"),
+        "splits": [
+            {"n": s["index"], "meters": s["meters"], "time": mm_ss(s["seconds"]), "pace": mm_ss(s["pace"]),
+             "avg_hr": s.get("avg_hr")}
+            for s in detail.get("splits") or []
+        ],
+        "laps": [
+            {"n": lap.get("index"), "meters": lap.get("meters"), "time": mm_ss(lap.get("seconds")),
+             "avg_hr": lap.get("avg_hr")}
+            for lap in detail.get("laps") or []
+        ],
+    }
 
 
 def fetch_daily_metrics(session: Session, user_id: int, days: int) -> list[dict]:
@@ -868,6 +920,9 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
 
     if name == "get_recent_activities":
         return json.dumps(fetch_activities(session, user.id, tool_input.get("limit", 10)), ensure_ascii=False)
+
+    if name == "get_activity_splits":
+        return json.dumps(activity_splits(session, user.id, tool_input.get("activity_id")), ensure_ascii=False)
 
     if name == "get_training_goal":
         return json.dumps({"goal": user.training_goal}, ensure_ascii=False)

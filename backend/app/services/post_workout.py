@@ -140,6 +140,12 @@ def workout_facts(session: Session, activity: Activity, earned: list[dict]) -> d
     for garmin_key, name in EXTRA_FIELDS.items():
         if raw.get(garmin_key) is not None:
             facts[name] = raw[garmin_key]
+    from app.services.swim_splits import swim_breakdown
+
+    swim = swim_breakdown(activity)
+    if swim:
+        # The sets and lengths, so a note on a 4x100 can speak about each 100.
+        facts["swim"] = swim
     return {
         "workout": facts,
         "recent_similar": _recent_similar(session, activity),
