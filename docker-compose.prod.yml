@@ -91,9 +91,13 @@ services:
     build: ./backend
     env_file:
       - .env
+    # web_rw: everything miniapp_ro may read, plus writing the website's
+    # login tables and a password hash - and nothing else. It cannot create
+    # users, approve anyone, read Garmin tokens or delete rows (see the
+    # web_rw_role migration). A break-in here stays a break-in of the login.
     environment:
-      POSTGRES_USER: miniapp_ro
-      POSTGRES_PASSWORD: ${MINIAPP_DB_PASSWORD:?set MINIAPP_DB_PASSWORD in .env - see the miniapp_readonly migration}
+      POSTGRES_USER: web_rw
+      POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?set WEB_DB_PASSWORD in .env - see the web_rw_role migration}
     depends_on:
       - db
       - redis

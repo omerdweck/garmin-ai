@@ -14,8 +14,13 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
-		# No X-Frame-Options DENY: Telegram Web shows Mini Apps inside an
-		# iframe, and DENY would leave a blank box there.
+		# Who may show this page inside a frame: only Telegram Web, which
+		# shows Mini Apps in an iframe. Anyone else framing the login form
+		# could overlay it and trick a visitor into typing a password
+		# (clickjacking). X-Frame-Options can't name an allowed site, so the
+		# CSP directive does it. Telegram's phone and desktop apps open the
+		# page directly, not in a frame, and are unaffected.
+		Content-Security-Policy "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
 		-Server
 	}
 
