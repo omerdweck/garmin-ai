@@ -106,6 +106,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.prune_audit_log",
         "schedule": crontab(hour=3, minute=45),
     },
+    # The admin dashboard's activity counters, Redis -> activity_hour.
+    "flush-activity": {
+        "task": "app.tasks.flush_activity_task",
+        "schedule": crontab(minute="4,19,34,49"),
+    },
     "dispatch-daily-summaries": {
         "task": "app.tasks.dispatch_daily_summaries",
         "schedule": crontab(minute=5),

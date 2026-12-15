@@ -46,6 +46,7 @@ from app.models.garmin_account import GarminAccount
 from app.models.history_import import HistoryImport
 from app.models.user import User
 from app.models.web_auth import WebSignup
+from app.services import activity as activity_counter
 from app.services import activity_page, app_sync, dashboard_stats, health_day, notifications, rate_limit, web_auth, workout_stats
 
 router = APIRouter(prefix="/api", tags=["miniapp"])
@@ -109,6 +110,7 @@ def get_miniapp_user_id(
     is_active = session.exec(select(User.is_active).where(User.id == user_id)).first()
     if not is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="not an active user")
+    activity_counter.record_user(user_id, "miniapp" if credentials is not None else "web")
     return user_id
 
 
@@ -166,6 +168,8 @@ class WebMe(BaseModel):
     display_name: str
     email: Optional[str]
     garmin_linked: bool
+    # Shows the dashboard entry; the admin routes check it again themselves.
+    is_admin: bool = False
 
 
 @router.get("/web/me", response_model=WebMe)
@@ -173,8 +177,10 @@ def web_me(user_id: int = Depends(get_miniapp_user_id), session: Session = Depen
     """Who is logged in to the website: enough for the page's header and its first screen."""
     email = session.exec(select(User.email).where(User.id == user_id)).first()
     name = session.exec(select(WebSignup.display_name).where(WebSignup.user_id == user_id)).first()
+    is_admin = bool(session.exec(select(User.is_admin).where(User.id == user_id)).first())
     return WebMe(
-        user_id=user_id, display_name=name or "", email=email, garmin_linked=_garmin_linked(session, user_id)
+        user_id=user_id, display_name=name or "", email=email, garmin_linked=_garmin_linked(session, user_id),
+        is_admin=is_admin,
     )
 
 

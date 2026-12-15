@@ -1,0 +1,459 @@
+"""
+The numbers behind the owner's dashboard, as plain JSON.
+
+Run in the worker, as the full database user: these reports read every
+member's rows, which the web processes are not allowed to. The web route
+serves a report from a one-minute cache or asks the worker for it
+(routers/admin.py, tasks.admin_report_task).
+
+What is shown is counts and metadata only: how much, when, from where.
+Never what anyone wrote to the coach, and never anyone's health data.
+
+Days are Israel days and hours are Israel hours, like everything else the
+members see; the database keeps UTC.
+"""
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import text
+from sqlmodel import Session
+
+from app.core import clock
+from app.core.config import settings
+
+SECTIONS = ("overview", "users", "ai", "activity")
+RANGES = (7, 30, 90)
+
+# A naive UTC column, read as an Israel wall-clock time.
+_TZ = "Asia/Jerusalem"
+
+
+def _local(column: str) -> str:
+    return f"(({column} AT TIME ZONE 'UTC') AT TIME ZONE '{_TZ}')"
+
+
+def _utc_naive(stamp: datetime) -> datetime:
+    return stamp.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _local_midnight_utc(day: date) -> datetime:
+    """Midnight at the start of an Israel day, as a naive UTC time for comparing with the columns."""
+    return _utc_naive(datetime(day.year, day.month, day.day, tzinfo=clock.LOCAL_TZ))
+
+
+def _days(first: date, last: date) -> list[date]:
+    return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+
+
+def _rows(session: Session, sql: str, **params) -> list:
+    return list(session.exec(text(sql).bindparams(**params)).all())
+
+
+def _one(session: Session, sql: str, **params):
+    return session.exec(text(sql).bindparams(**params)).one()
+
+
+TOKENS = "(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens)"
+
+
+def _names(session: Session) -> dict[int, dict]:
+    """How each member appears in the tables: the website name if there is one, and the channels."""
+    rows = _rows(
+        session,
+        """
+        SELECT u.id, u.email, u.telegram_chat_id, u.is_active, u.is_admin, u.created_at,
+               u.daily_message_limit, s.display_name
+        FROM "user" u LEFT JOIN web_signup s ON s.user_id = u.id
+        """,
+    )
+    return {
+        r[0]: {
+            "id": r[0],
+            "name": r[7] or "",
+            "email": r[1],
+            "telegram": r[2] is not None,
+            "web": r[1] is not None,
+            "active": bool(r[3]),
+            "admin": bool(r[4]),
+            "joined": r[5].replace(tzinfo=timezone.utc).isoformat() if r[5] else None,
+            "daily_limit": r[6] if r[6] is not None else settings.daily_message_limit,
+        }
+        for r in rows
+    }
+
+
+# --- overview ------------------------------------------------------------------
+
+def overview(session: Session, now: datetime) -> dict:
+    today = now.astimezone(clock.LOCAL_TZ).date()
+    today_start = _local_midnight_utc(today)
+    month_start = _local_midnight_utc(today.replace(day=1))
+    now_utc = _utc_naive(now)
+    first = today - timedelta(days=13)
+    since = _local_midnight_utc(first)
+
+    users = _one(
+        session,
+        """
+        SELECT count(*) FILTER (WHERE is_active),
+               count(*) FILTER (WHERE is_active AND created_at >= :week),
+               count(*) FILTER (WHERE is_active AND telegram_chat_id IS NOT NULL),
+               count(*) FILTER (WHERE is_active AND email IS NOT NULL)
+        FROM "user"
+        """,
+        week=now_utc - timedelta(days=7),
+    )
+    garmin = _one(session, "SELECT count(*) FROM garmin_account WHERE disconnected_at IS NULL")
+    active = _one(
+        session,
+        """
+        SELECT count(DISTINCT user_id) FILTER (WHERE hour >= :today),
+               count(DISTINCT user_id) FILTER (WHERE hour >= :d7),
+               count(DISTINCT user_id) FILTER (WHERE hour >= :d30)
+        FROM activity_hour WHERE hour >= :d30
+        """,
+        today=today_start, d7=now_utc - timedelta(days=7), d30=now_utc - timedelta(days=30),
+    )
+    messages_today = _one(
+        session, "SELECT count(*) FROM chat_message WHERE role = 'user' AND created_at >= :t", t=today_start
+    )[0]
+    ai = _one(
+        session,
+        f"""
+        SELECT coalesce(sum({TOKENS}) FILTER (WHERE created_at >= :today), 0),
+               coalesce(sum(cost_usd) FILTER (WHERE created_at >= :today), 0),
+               coalesce(sum({TOKENS}), 0),
+               coalesce(sum(cost_usd), 0)
+        FROM usage_event WHERE created_at >= :month
+        """,
+        today=today_start, month=month_start,
+    )
+
+    # Fourteen days of the four lines the tiles draw under their numbers.
+    per_day: dict[date, dict] = {d: {"active": 0, "messages": 0, "tokens": 0, "cost": 0.0} for d in _days(first, today)}
+    for day, n in _rows(
+        session,
+        f"SELECT {_local('hour')}::date, count(DISTINCT user_id) FROM activity_hour WHERE hour >= :s GROUP BY 1",
+        s=since,
+    ):
+        if day in per_day:
+            per_day[day]["active"] = n
+    for day, n in _rows(
+        session,
+        f"SELECT {_local('created_at')}::date, count(*) FROM chat_message WHERE role = 'user' AND created_at >= :s GROUP BY 1",
+        s=since,
+    ):
+        if day in per_day:
+            per_day[day]["messages"] = n
+    for day, tokens, cost in _rows(
+        session,
+        f"SELECT {_local('created_at')}::date, sum({TOKENS}), coalesce(sum(cost_usd), 0) FROM usage_event WHERE created_at >= :s GROUP BY 1",
+        s=since,
+    ):
+        if day in per_day:
+            per_day[day]["tokens"] = int(tokens or 0)
+            per_day[day]["cost"] = round(float(cost or 0), 4)
+
+    names = _names(session)
+    newest = sorted((u for u in names.values() if u["active"]), key=lambda u: u["joined"] or "", reverse=True)[:5]
+
+    return {
+        "users": {
+            "total": users[0], "new_7d": users[1], "telegram": users[2], "web": users[3], "garmin": garmin[0],
+        },
+        "active": {"today": active[0], "d7": active[1], "d30": active[2]},
+        "messages_today": messages_today,
+        "tokens": {"today": int(ai[0]), "month": int(ai[2])},
+        "cost": {"today": round(float(ai[1]), 4), "month": round(float(ai[3]), 4), "budget": settings.ai_monthly_budget_usd},
+        "days": [{"date": d.isoformat(), **v} for d, v in per_day.items()],
+        "newest": newest,
+    }
+
+
+# --- users ---------------------------------------------------------------------
+
+def users(session: Session, now: datetime, days: int) -> dict:
+    since = _utc_naive(now) - timedelta(days=days)
+    names = _names(session)
+    stats: dict[int, dict] = {
+        uid: {
+            **info,
+            "last_active": None, "requests": 0, "channels_used": [],
+            "messages": 0, "tokens": 0, "cost": 0.0, "calls": 0,
+            "garmin": None,
+        }
+        for uid, info in names.items()
+    }
+
+    for uid, last in _rows(session, "SELECT user_id, max(hour) FROM activity_hour GROUP BY user_id"):
+        if uid in stats and last is not None:
+            stats[uid]["last_active"] = last.replace(tzinfo=timezone.utc).isoformat()
+    for uid, channel, n in _rows(
+        session,
+        "SELECT user_id, channel, sum(requests) FROM activity_hour WHERE hour >= :s GROUP BY user_id, channel",
+        s=since,
+    ):
+        if uid in stats:
+            stats[uid]["requests"] += int(n)
+            stats[uid]["channels_used"].append(channel)
+    for uid, n in _rows(
+        session,
+        "SELECT user_id, count(*) FROM chat_message WHERE role = 'user' AND created_at >= :s GROUP BY user_id",
+        s=since,
+    ):
+        if uid in stats:
+            stats[uid]["messages"] = n
+    for uid, tokens, cost, calls in _rows(
+        session,
+        f"SELECT user_id, sum({TOKENS}), coalesce(sum(cost_usd), 0), count(*) FROM usage_event WHERE created_at >= :s GROUP BY user_id",
+        s=since,
+    ):
+        if uid in stats:
+            stats[uid].update(tokens=int(tokens or 0), cost=round(float(cost or 0), 4), calls=calls)
+    for uid, linked, disconnected, last_sync, error in _rows(
+        session, "SELECT user_id, linked_at, disconnected_at, last_sync_at, last_sync_error FROM garmin_account"
+    ):
+        if uid in stats:
+            stats[uid]["garmin"] = {
+                "linked": disconnected is None,
+                "last_sync": last_sync.replace(tzinfo=timezone.utc).isoformat() if last_sync else None,
+                # The first line only: enough to tell "login expired" from "Garmin was down".
+                "error": (error or "").splitlines()[0][:160] if error else None,
+            }
+
+    rows = sorted(stats.values(), key=lambda u: (u["cost"], u["requests"]), reverse=True)
+    return {"days": days, "users": rows}
+
+
+# --- AI usage ------------------------------------------------------------------
+
+def ai(session: Session, now: datetime, days: int) -> dict:
+    today = now.astimezone(clock.LOCAL_TZ).date()
+    first = today - timedelta(days=days - 1)
+    since = _local_midnight_utc(first)
+
+    kinds: set[str] = set()
+    per_day: dict[date, dict] = {d: {"tokens": defaultdict(int), "cost": 0.0, "calls": 0} for d in _days(first, today)}
+    for day, kind, tokens, cost, calls in _rows(
+        session,
+        f"""
+        SELECT {_local('created_at')}::date, kind, sum({TOKENS}), coalesce(sum(cost_usd), 0), count(*)
+        FROM usage_event WHERE created_at >= :s GROUP BY 1, 2
+        """,
+        s=since,
+    ):
+        if day in per_day:
+            kinds.add(kind)
+            per_day[day]["tokens"][kind] += int(tokens or 0)
+            per_day[day]["cost"] += float(cost or 0)
+            per_day[day]["calls"] += calls
+
+    totals = _one(
+        session,
+        """
+        SELECT coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0),
+               coalesce(sum(cache_read_tokens), 0), coalesce(sum(cache_write_tokens), 0),
+               coalesce(sum(cost_usd), 0), count(*), count(DISTINCT user_id)
+        FROM usage_event WHERE created_at >= :s
+        """,
+        s=since,
+    )
+    by_model = [
+        {"model": m, "tokens": int(t or 0), "cost": round(float(c or 0), 4), "calls": n}
+        for m, t, c, n in _rows(
+            session,
+            f"SELECT model, sum({TOKENS}), coalesce(sum(cost_usd), 0), count(*) FROM usage_event WHERE created_at >= :s GROUP BY model ORDER BY 3 DESC",
+            s=since,
+        )
+    ]
+    by_kind = [
+        {"kind": k, "tokens": int(t or 0), "cost": round(float(c or 0), 4), "calls": n}
+        for k, t, c, n in _rows(
+            session,
+            f"SELECT kind, sum({TOKENS}), coalesce(sum(cost_usd), 0), count(*) FROM usage_event WHERE created_at >= :s GROUP BY kind ORDER BY 3 DESC",
+            s=since,
+        )
+    ]
+    names = _names(session)
+    top = [
+        {"id": uid, "name": names.get(uid, {}).get("name", ""), "tokens": int(t or 0), "cost": round(float(c or 0), 4), "calls": n}
+        for uid, t, c, n in _rows(
+            session,
+            f"""
+            SELECT user_id, sum({TOKENS}), coalesce(sum(cost_usd), 0), count(*)
+            FROM usage_event WHERE created_at >= :s GROUP BY user_id ORDER BY 3 DESC LIMIT 10
+            """,
+            s=since,
+        )
+    ]
+
+    # This calendar month, day by day and added up, against the budget.
+    month_first = today.replace(day=1)
+    month_cost = dict(
+        _rows(
+            session,
+            f"SELECT {_local('created_at')}::date, coalesce(sum(cost_usd), 0) FROM usage_event WHERE created_at >= :s GROUP BY 1",
+            s=_local_midnight_utc(month_first),
+        )
+    )
+    running, month = 0.0, []
+    for d in _days(month_first, today):
+        running += float(month_cost.get(d, 0) or 0)
+        month.append({"date": d.isoformat(), "cost": round(running, 4)})
+
+    input_tokens, output_tokens, cache_read, cache_write = (int(v) for v in totals[:4])
+    prompt = input_tokens + cache_read + cache_write
+    return {
+        "days": days,
+        "kinds": sorted(kinds),
+        "daily": [
+            {"date": d.isoformat(), "tokens": dict(v["tokens"]), "cost": round(v["cost"], 4), "calls": v["calls"]}
+            for d, v in per_day.items()
+        ],
+        "totals": {
+            "input": input_tokens, "output": output_tokens, "cache_read": cache_read, "cache_write": cache_write,
+            "cost": round(float(totals[4]), 4), "calls": totals[5], "users": totals[6],
+            # The share of the prompt that was read from the cache at a tenth of the price.
+            "cache_hit": round(cache_read / prompt, 3) if prompt else None,
+        },
+        "by_model": by_model,
+        "by_kind": by_kind,
+        "top_users": top,
+        "month": {"budget": settings.ai_monthly_budget_usd, "per_member_limit": settings.monthly_cost_limit_usd, "days": month},
+    }
+
+
+# --- activity and load ---------------------------------------------------------
+
+def activity(session: Session, now: datetime, days: int, redis=None) -> dict:
+    today = now.astimezone(clock.LOCAL_TZ).date()
+    first = today - timedelta(days=days - 1)
+    since = _local_midnight_utc(first)
+
+    # Sunday-first, like the calendar in Israel: Postgres' dow is 0 on Sunday.
+    heat = [
+        [int(dow), int(hour), int(n)]
+        for dow, hour, n in _rows(
+            session,
+            f"""
+            SELECT extract(dow FROM {_local('hour')}), extract(hour FROM {_local('hour')}), sum(requests)
+            FROM activity_hour WHERE hour >= :s GROUP BY 1, 2
+            """,
+            s=since,
+        )
+    ]
+
+    # Who was active on which day, from 30 days before the range so the
+    # first days' monthly line is already full.
+    look_from = first - timedelta(days=29)
+    seen: dict[date, set[int]] = defaultdict(set)
+    for day, uid in _rows(
+        session,
+        f"SELECT DISTINCT {_local('hour')}::date, user_id FROM activity_hour WHERE hour >= :s",
+        s=_local_midnight_utc(look_from),
+    ):
+        seen[day].add(uid)
+    channels: dict[date, dict] = defaultdict(lambda: {"bot": 0, "miniapp": 0, "web": 0})
+    for day, channel, n in _rows(
+        session,
+        f"SELECT {_local('hour')}::date, channel, sum(requests) FROM activity_hour WHERE hour >= :s GROUP BY 1, 2",
+        s=since,
+    ):
+        channels[day][channel] = int(n)
+
+    def active_in(last: date, span: int) -> int:
+        members: set[int] = set()
+        for i in range(span):
+            members |= seen.get(last - timedelta(days=i), set())
+        return len(members)
+
+    daily = [
+        {
+            "date": d.isoformat(),
+            "dau": active_in(d, 1), "wau": active_in(d, 7), "mau": active_in(d, 30),
+            **channels[d],
+        }
+        for d in _days(first, today)
+    ]
+
+    queues: dict[str, Optional[int]] = {}
+    throttled = None
+    if redis is not None:
+        from app.services import garmin_throttle
+        from app.services.health import QUEUE_LIMITS
+
+        for queue in QUEUE_LIMITS:
+            try:
+                queues[queue] = int(redis.llen(queue))
+            except Exception:
+                queues[queue] = None
+        try:
+            throttled = bool(garmin_throttle.is_throttled())
+        except Exception:
+            throttled = None
+
+    stale_cutoff = _utc_naive(now) - timedelta(hours=30)
+    sync = _one(
+        session,
+        """
+        SELECT count(*) FILTER (WHERE disconnected_at IS NULL),
+               count(*) FILTER (WHERE disconnected_at IS NULL AND (last_sync_at IS NULL OR last_sync_at < :stale)),
+               count(*) FILTER (WHERE disconnected_at IS NULL AND last_sync_error IS NOT NULL)
+        FROM garmin_account
+        """,
+        stale=stale_cutoff,
+    )
+    return {
+        "days": days,
+        "heatmap": heat,
+        "daily": daily,
+        "queues": queues,
+        "garmin": {"linked": sync[0], "stale": sync[1], "errors": sync[2], "throttled": throttled},
+    }
+
+
+def build(session: Session, section: str, days: int, now: Optional[datetime] = None, redis=None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    if section == "overview":
+        return overview(session, now)
+    if section == "users":
+        return users(session, now, days)
+    if section == "ai":
+        return ai(session, now, days)
+    if section == "activity":
+        return activity(session, now, days, redis)
+    raise ValueError(f"unknown section {section!r}")
+
+
+# --- the one-minute cache the web route reads ----------------------------------
+
+CACHE_SECONDS = 60
+
+
+def cache_key(section: str, days: int) -> str:
+    return f"admin-report:{section}:{days}"
+
+
+def cached(section: str, days: int) -> Optional[dict]:
+    import json
+
+    from app.services.sync_lock import _redis
+
+    try:
+        raw = _redis().get(cache_key(section, days))
+    except Exception:
+        return None
+    return json.loads(raw) if raw else None
+
+
+def keep(section: str, days: int, report: dict) -> None:
+    import json
+
+    from app.services.sync_lock import _redis
+
+    try:
+        _redis().set(cache_key(section, days), json.dumps(report, default=str), ex=CACHE_SECONDS)
+    except Exception:
+        pass

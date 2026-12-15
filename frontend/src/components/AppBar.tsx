@@ -22,6 +22,7 @@ export function AppBar({
   onLogout,
   onTelegram,
   onSettings,
+  onAdmin,
 }: {
   name: string;
   onAlerts(origin: Origin | null): void;
@@ -31,6 +32,8 @@ export function AppBar({
   onTelegram?: () => void;
   /** Website only: the settings page (in Telegram, the bot's ⚙️). */
   onSettings?: () => void;
+  /** Website, admins only: the owner's dashboard. */
+  onAdmin?: () => void;
 }) {
   const unread = useUnread();
   const photo = tg?.initDataUnsafe.user?.photo_url;
@@ -60,6 +63,11 @@ export function AppBar({
       <div className="app-actions">
         {onLogout && <button className="logout-button" onClick={onLogout}>התנתק</button>}
         {onTelegram && <button className="telegram-button" onClick={onTelegram}>טלגרם ✈️</button>}
+        {onAdmin && (
+          <button className="icon-button" onClick={onAdmin} aria-label="לוח ניהול" title="לוח ניהול">
+            <Icon name="gauge" size={20} />
+          </button>
+        )}
         {onSettings && (
           <button className="icon-button" onClick={onSettings} aria-label="הגדרות">
             <Icon name="gear" size={20} />

@@ -21,6 +21,7 @@ const Health = lazy(() => import("./screens/Health").then((m) => ({ default: m.H
 const Goals = lazy(() => import("./screens/Goals").then((m) => ({ default: m.Goals })));
 const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat })));
 const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
 const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));
 
 type Session =
@@ -28,7 +29,7 @@ type Session =
   | { state: "web-auth"; start: WebStart } // a browser with no session: the login screens
   | { state: "not-member" } // Telegram knows them, we don't (403)
   | { state: "error" }
-  | { state: "ready"; name: string; garminLinked: boolean };
+  | { state: "ready"; name: string; garminLinked: boolean; isAdmin?: boolean };
 
 // Read before anything else runs, so an emailed token leaves the address bar at once.
 const webStart: WebStart | null = tg ? null : takeTokenFromUrl();
@@ -39,7 +40,7 @@ function useSession(): [Session, () => void, () => void] {
   const loadWeb = useCallback(() => {
     setSession({ state: "loading" });
     webMe()
-      .then((me) => setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked }))
+      .then((me) => setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked, isAdmin: me.is_admin }))
       .catch((err) => {
         if (err instanceof LoggedOutError) setSession({ state: "web-auth", start: { kind: "login" } });
         else if (err instanceof NotMemberError) setSession({ state: "not-member" });
@@ -249,6 +250,8 @@ export function App() {
   const notificationsOpen = notifications !== null;
   // The website's settings page (the bot has its own under ⚙️).
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The owner's dashboard (website only; the bot keeps /admin).
+  const [adminOpen, setAdminOpen] = useState(false);
   const openNotifications = useCallback((origin: Origin | null) => setNotifications({ origin, closing: false }), []);
   const closeNotifications = useCallback(() => {
     if (reducedMotion()) setNotifications(null);
@@ -257,11 +260,12 @@ export function App() {
   const back = useCallback(() => {
     if (notificationsOpen) closeNotifications();
     else if (settingsOpen) setSettingsOpen(false);
+    else if (adminOpen) setAdminOpen(false);
     else if (activityId !== null) setActivityId(null);
     else setTab("today");
-  }, [activityId, notificationsOpen, settingsOpen, closeNotifications]);
+  }, [activityId, notificationsOpen, settingsOpen, adminOpen, closeNotifications]);
   useTelegramBack(tab, activityId !== null || notificationsOpen, back);
-  useWebBack((activityId !== null ? 1 : 0) + (settingsOpen ? 1 : 0) + (notificationsOpen ? 1 : 0), back);
+  useWebBack((activityId !== null ? 1 : 0) + (settingsOpen ? 1 : 0) + (adminOpen ? 1 : 0) + (notificationsOpen ? 1 : 0), back);
   useScrollLock(notificationsOpen);
 
   // A card that sends the user somewhere can name a spot to scroll to.
@@ -328,6 +332,15 @@ export function App() {
     );
   }
 
+  if (adminOpen && !tg && session.isAdmin) {
+    return (
+      <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
+        <Admin />
+        <WebBackButton />
+      </Suspense>
+    );
+  }
+
   if (settingsOpen && !tg) {
     return (
       <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
@@ -359,7 +372,7 @@ export function App() {
     <NavContext.Provider value={nav}>
     <RangeProvider>
       <main className="app" inert={notificationsOpen}>
-        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} />
+        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
           {tab === "workouts" && <Workouts />}

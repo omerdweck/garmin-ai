@@ -36,6 +36,14 @@ def test_typed_text_reaches_the_form_before_the_coach(handlers):
     assert _callbacks(handlers[-1]) == [on_manual_text]
 
 
+def test_activity_is_counted_in_a_group_of_its_own(handlers):
+    # A group of its own, before -1: in one group only the first match runs.
+    from app.bot.application import _count_activity
+
+    assert min(handlers) == -2
+    assert _callbacks(handlers[-2]) == [_count_activity]
+
+
 def test_the_coach_is_the_last_resort_for_text(handlers):
     main = handlers[0]
     text_handlers = [h for h in main if isinstance(h, MessageHandler)]

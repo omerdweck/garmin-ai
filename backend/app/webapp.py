@@ -15,7 +15,7 @@ tokens, passwords or coach conversations at all.
 from fastapi import FastAPI
 
 from app import models  # noqa: F401 - registers every table, so foreign keys resolve
-from app.routers import chat, miniapp, push, web_auth, web_garmin
+from app.routers import admin, chat, miniapp, push, web_auth, web_garmin
 from app.routers import settings as settings_router
 from app.routers import planner as planner_router
 
@@ -29,6 +29,7 @@ app.include_router(chat.router)
 app.include_router(web_garmin.router)
 app.include_router(settings_router.router)
 app.include_router(planner_router.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")
