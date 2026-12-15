@@ -1,6 +1,8 @@
 """
-The health tab's "day" view: heart rate, stress, Body Battery and steps
-through one day - the last 24 hours, or a whole earlier day.
+The health tab's "day" view: one calendar day (today so far, or an earlier
+day) - the day's totals (steps, calories, heart rate, stress, Body Battery,
+intensity minutes), the night that ended that morning, and heart rate,
+stress, Body Battery and steps through the day.
 
 Minute-by-minute data is read live from Garmin and never stored in the
 database (see DailyMetric's docstring). Each calendar day is kept in Redis
@@ -27,12 +29,15 @@ from app.core.garmin_client import (
     GarminRateLimitError,
     GarminRequestError,
     get_day_heart_rate,
+    get_day_sleep,
     get_day_steps,
     get_day_stress,
+    get_day_totals,
     resume_garmin_session,
 )
 from app.models.garmin_account import GarminAccount
 from app.services import garmin_throttle
+from app.services.sleep_details import extract_sleep_details
 from app.services.sync_lock import _redis
 
 logger = logging.getLogger(__name__)
@@ -51,16 +56,11 @@ class HealthDayError(ValueError):
 # --- which day ----------------------------------------------------------------
 
 
-def window(offset: int, now: datetime) -> tuple[int, int, list[date]]:
-    """(start ms, end ms, the calendar days it touches). 0 = the last 24 hours."""
-    local = now.astimezone(clock.LOCAL_TZ)
-    if offset == 0:
-        end = local
-        start = local - timedelta(hours=24)
-        return _ms(start), _ms(end), [start.date(), end.date()]
-    day = local.date() - timedelta(days=offset)
+def window(offset: int, now: datetime) -> tuple[int, int, date]:
+    """(start ms, end ms, the day): midnight to midnight in Israel. 0 = today."""
+    day = now.astimezone(clock.LOCAL_TZ).date() - timedelta(days=offset)
     start = datetime(day.year, day.month, day.day, tzinfo=clock.LOCAL_TZ)
-    return _ms(start), _ms(start + timedelta(days=1)), [day]
+    return _ms(start), _ms(start + timedelta(days=1)), day
 
 
 def _ms(moment: datetime) -> int:
@@ -100,8 +100,60 @@ def _gmt(text: str) -> Optional[int]:
     return _ms(moment.replace(tzinfo=timezone.utc))
 
 
-def parse_day(heart: dict, stress: dict, steps: list) -> dict:
-    """Garmin's three answers for one day, as [[ms, value], ...] per metric."""
+def _num(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _minutes(seconds):
+    seconds = _num(seconds)
+    return round(seconds / 60) if seconds is not None else None
+
+
+def _summary(summary: dict) -> dict:
+    """The day's totals, from the same daily summary the sync stores."""
+    s = summary or {}
+    moderate, vigorous = _num(s.get("moderateIntensityMinutes")), _num(s.get("vigorousIntensityMinutes"))
+    return {
+        "steps": _num(s.get("totalSteps")),
+        "step_goal": _num(s.get("dailyStepGoal")),
+        "distance_m": _num(s.get("totalDistanceMeters")),
+        "calories": _num(s.get("totalKilocalories")),
+        "active_calories": _num(s.get("activeKilocalories")),
+        "floors": _num(s.get("floorsAscended")),
+        # Garmin's own count: vigorous minutes count double.
+        "intensity_minutes": (moderate or 0) + 2 * (vigorous or 0) if moderate is not None or vigorous is not None else None,
+        "resting_hr": _num(s.get("restingHeartRate")),
+        "min_hr": _num(s.get("minHeartRate")),
+        "max_hr": _num(s.get("maxHeartRate")),
+        "avg_stress": _num(s.get("averageStressLevel")),
+        "battery_high": _num(s.get("bodyBatteryHighestValue")),
+        "battery_low": _num(s.get("bodyBatteryLowestValue")),
+    }
+
+
+def _sleep(sleep: dict) -> Optional[dict]:
+    """The night that ended on this day's morning, or None if none was recorded."""
+    dto = (sleep or {}).get("dailySleepDTO") or {}
+    total = _minutes(dto.get("sleepTimeSeconds"))
+    if not total:
+        return None
+    details = extract_sleep_details(sleep)
+    hhmm = lambda moment: moment.strftime("%H:%M") if moment else None  # noqa: E731
+    return {
+        "minutes": total,
+        "deep": _minutes(dto.get("deepSleepSeconds")) or 0,
+        "light": _minutes(dto.get("lightSleepSeconds")) or 0,
+        "rem": _minutes(dto.get("remSleepSeconds")) or 0,
+        "awake": _minutes(dto.get("awakeSleepSeconds")) or 0,
+        "score": details["sleep_score"],
+        "qualifier": details["sleep_score_qualifier"],
+        "bed": hhmm(details["sleep_start_local"]),
+        "wake": hhmm(details["sleep_end_local"]),
+    }
+
+
+def parse_day(heart: dict, stress: dict, steps: list, summary: Optional[dict] = None, sleep: Optional[dict] = None) -> dict:
+    """Garmin's answers for one day: the totals, the night, and [[ms, value], ...] per metric."""
     heart, stress = heart or {}, stress or {}
     hr = _rows(heart, "heartRateValues", "heartRateValueDescriptors", "heartrate", 1)
     # Negative stress means "couldn't measure" (moving, off the wrist).
@@ -124,6 +176,8 @@ def parse_day(heart: dict, stress: dict, steps: list) -> dict:
         "battery": [list(p) for p in bb],
         "steps": [list(p) for p in walked],
         "resting": resting if isinstance(resting, (int, float)) else None,
+        "summary": _summary(summary),
+        "sleep": _sleep(sleep),
     }
 
 
@@ -131,7 +185,7 @@ def parse_day(heart: dict, stress: dict, steps: list) -> dict:
 
 
 def _key(user_id: int, day: date) -> str:
-    return f"health-day:{user_id}:{day.isoformat()}"
+    return f"health-day:v2:{user_id}:{day.isoformat()}"
 
 
 def _cached(user_id: int, day: date) -> Optional[dict]:
@@ -176,69 +230,73 @@ def _buckets(points: list, start: int, end: int, how: str) -> list[list]:
     return out
 
 
-def build(days: list[dict], start: int, end: int, now_ms: int) -> dict:
-    merged = {k: sorted(p for d in days for p in d[k]) for k in ("hr", "stress", "battery", "steps")}
-    hr = _buckets(merged["hr"], start, end, "mean")
-    stress = _buckets(merged["stress"], start, end, "mean")
-    battery = _buckets(merged["battery"], start, end, "last")
+def build(parsed: dict, start: int, end: int, now_ms: int) -> dict:
+    hr = _buckets(parsed["hr"], start, end, "mean")
+    stress = _buckets(parsed["stress"], start, end, "mean")
+    battery = _buckets(parsed["battery"], start, end, "last")
     # Steps stay in Garmin's 15-minute buckets: they are counts, not readings.
-    steps = [[t, int(v)] for t, v in merged["steps"] if start <= t < end and v > 0]
+    steps = [[t, int(v)] for t, v in parsed["steps"] if start <= t < end and v > 0]
 
-    raw_hr = [v for t, v in merged["hr"] if start <= t < end]
-    raw_stress = [v for t, v in merged["stress"] if start <= t < end]
+    raw_hr = [v for t, v in parsed["hr"] if start <= t < end]
+    raw_stress = [v for t, v in parsed["stress"] if start <= t < end]
     levels = [v for _, v in battery]
     rises = [b - a for a, b in zip(levels, levels[1:])]
-    last_hr = next((p for p in reversed(merged["hr"]) if start <= p[0] < end), None)
-    resting = next((d["resting"] for d in reversed(days) if d.get("resting")), None)
+    last_at = max((p[0] for k in ("hr", "stress", "battery") for p in parsed[k] if start <= p[0] < end), default=None)
+    totals = parsed.get("summary") or {}
+
+    def first(*values):
+        return next((v for v in values if v is not None), None)
 
     return {
         "start": start,
         "end": end,
         "now": now_ms,
-        "hr": {
-            "points": hr,
-            "latest": round(last_hr[1]) if last_hr else None,
-            "latest_at": last_hr[0] if last_hr else None,
-            "min": round(min(raw_hr)) if raw_hr else None,
-            "max": round(max(raw_hr)) if raw_hr else None,
-            "resting": resting,
+        # When the watch last handed Garmin a reading: later readings are
+        # still on the watch until its next sync with Garmin Connect.
+        "last_reading_at": last_at,
+        "summary": {
+            "steps": first(totals.get("steps"), sum(v for _, v in steps) if steps else None),
+            "step_goal": totals.get("step_goal"),
+            "distance_m": totals.get("distance_m"),
+            "calories": totals.get("calories"),
+            "active_calories": totals.get("active_calories"),
+            "floors": totals.get("floors"),
+            "intensity_minutes": totals.get("intensity_minutes"),
+            "avg_hr": round(sum(raw_hr) / len(raw_hr)) if raw_hr else None,
+            "resting_hr": first(totals.get("resting_hr"), parsed.get("resting")),
+            "min_hr": first(totals.get("min_hr"), round(min(raw_hr)) if raw_hr else None),
+            "max_hr": first(totals.get("max_hr"), round(max(raw_hr)) if raw_hr else None),
+            "avg_stress": first(totals.get("avg_stress"), round(sum(raw_stress) / len(raw_stress)) if raw_stress else None),
+            "battery_now": levels[-1] if levels else None,
+            "battery_high": first(totals.get("battery_high"), max(levels) if levels else None),
+            "battery_low": first(totals.get("battery_low"), min(levels) if levels else None),
+            "battery_charged": sum(r for r in rises if r > 0),
+            "battery_drained": -sum(r for r in rises if r < 0),
         },
-        "stress": {
-            "points": stress,
-            "avg": round(sum(raw_stress) / len(raw_stress)) if raw_stress else None,
-            "max": round(max(raw_stress)) if raw_stress else None,
-        },
-        "battery": {
-            "points": battery,
-            "latest": levels[-1] if levels else None,
-            "high": max(levels) if levels else None,
-            "low": min(levels) if levels else None,
-            "charged": sum(r for r in rises if r > 0),
-            "drained": -sum(r for r in rises if r < 0),
-        },
-        "steps": {"points": steps, "total": sum(v for _, v in steps)},
-        "empty": not (hr or stress or battery or steps),
+        "sleep": parsed.get("sleep"),
+        "hr": hr,
+        "stress": stress,
+        "battery": battery,
+        "steps": steps,
+        "empty": not (hr or stress or battery or steps or parsed.get("sleep") or totals.get("steps")),
     }
 
 
 def from_cache(user_id: int, offset: int, now: Optional[datetime] = None) -> Optional[dict]:
     """The view if every day it needs is cached - the website's fast path."""
     now = now or clock.now_utc()
-    start, end, days = window(offset, now)
-    parsed = [_cached(user_id, d) for d in days]
-    if any(p is None for p in parsed):
-        return None
-    return build(parsed, start, end, _ms(now))
+    start, end, day = window(offset, now)
+    parsed = _cached(user_id, day)
+    return build(parsed, start, end, _ms(now)) if parsed is not None else None
 
 
 def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = None) -> dict:
     """(worker) The view, fetching from Garmin whichever days aren't cached."""
     now = now or clock.now_utc()
-    start, end, days = window(offset, now)
-    parsed = {d: _cached(user_id, d) for d in days}
-    missing = [d for d, p in parsed.items() if p is None]
+    start, end, day = window(offset, now)
+    parsed = _cached(user_id, day)
 
-    if missing:
+    if parsed is None:
         account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user_id)).first()
         if account is None or account.disconnected_at is not None:
             raise HealthDayError("כדי לראות את היום צריך חשבון Garmin מחובר.")
@@ -246,12 +304,11 @@ def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = 
             raise HealthDayError("Garmin עמוס כרגע. נסה שוב בעוד כמה דקות.")
         try:
             garmin = resume_garmin_session(decrypt(account.encrypted_token))
-            for day in missing:
-                iso = day.isoformat()
-                parsed[day] = parse_day(
-                    get_day_heart_rate(garmin, iso), get_day_stress(garmin, iso), get_day_steps(garmin, iso)
-                )
-                _keep(user_id, day, parsed[day], now.astimezone(clock.LOCAL_TZ).date())
+            iso = day.isoformat()
+            parsed = parse_day(
+                get_day_heart_rate(garmin, iso), get_day_stress(garmin, iso), get_day_steps(garmin, iso),
+                get_day_totals(garmin, iso), get_day_sleep(garmin, iso),
+            )
         except GarminRateLimitError:
             garmin_throttle.mark_throttled()
             raise HealthDayError("Garmin עמוס כרגע. נסה שוב בעוד כמה דקות.")
@@ -260,5 +317,6 @@ def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = 
         except GarminRequestError:
             logger.warning("Garmin refused a health day read for user %s", user_id, exc_info=True)
             raise HealthDayError("Garmin לא החזיר את הנתונים. נסה שוב בעוד רגע.")
+        _keep(user_id, day, parsed, now.astimezone(clock.LOCAL_TZ).date())
 
-    return build([parsed[d] for d in days], start, end, _ms(now))
+    return build(parsed, start, end, _ms(now))
