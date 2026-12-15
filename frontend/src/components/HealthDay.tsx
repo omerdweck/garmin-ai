@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiGet, LoggedOutError, waitForJob } from "../api";
+import { onRefresh } from "../hooks/useApi";
 import { Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
 import { dayLine, SLEEP_STAGES, type TimePoint } from "../charts/healthCharts";
@@ -57,6 +58,10 @@ function useHealthDay(offset: number) {
     })();
     return () => { live = false; };
   }, [offset, attempt]);
+  // The sync button and pull-to-refresh reload every card through
+  // refreshAll(); without this the day kept the numbers it opened with.
+  // The server drops its cached copy of today when a sync starts.
+  useEffect(() => onRefresh(async () => setAttempt((a) => a + 1)), []);
   return { ...state, retry: () => setAttempt((a) => a + 1) };
 }
 
