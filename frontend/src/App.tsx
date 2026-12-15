@@ -20,6 +20,7 @@ const Workouts = lazy(() => import("./screens/Workouts").then((m) => ({ default:
 const Health = lazy(() => import("./screens/Health").then((m) => ({ default: m.Health })));
 const Goals = lazy(() => import("./screens/Goals").then((m) => ({ default: m.Goals })));
 const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat })));
+const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
 const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));
 
 type Session =
@@ -246,6 +247,8 @@ export function App() {
     () => (launch.notifications ? { origin: null, closing: false } : null),
   );
   const notificationsOpen = notifications !== null;
+  // The website's settings page (the bot has its own under ⚙️).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const openNotifications = useCallback((origin: Origin | null) => setNotifications({ origin, closing: false }), []);
   const closeNotifications = useCallback(() => {
     if (reducedMotion()) setNotifications(null);
@@ -253,11 +256,12 @@ export function App() {
   }, []);
   const back = useCallback(() => {
     if (notificationsOpen) closeNotifications();
+    else if (settingsOpen) setSettingsOpen(false);
     else if (activityId !== null) setActivityId(null);
     else setTab("today");
-  }, [activityId, notificationsOpen, closeNotifications]);
+  }, [activityId, notificationsOpen, settingsOpen, closeNotifications]);
   useTelegramBack(tab, activityId !== null || notificationsOpen, back);
-  useWebBack((activityId !== null ? 1 : 0) + (notificationsOpen ? 1 : 0), back);
+  useWebBack((activityId !== null ? 1 : 0) + (settingsOpen ? 1 : 0) + (notificationsOpen ? 1 : 0), back);
   useScrollLock(notificationsOpen);
 
   // A card that sends the user somewhere can name a spot to scroll to.
@@ -324,6 +328,22 @@ export function App() {
     );
   }
 
+  if (settingsOpen && !tg) {
+    return (
+      <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
+        <Settings
+          onLoggedOut={logOut}
+          onDeleted={() => {
+            window.alert("🗑 החשבון נמחק, וכל המידע הוסר.");
+            setSettingsOpen(false);
+            logOut();
+          }}
+        />
+        <WebBackButton />
+      </Suspense>
+    );
+  }
+
   if (activityId !== null) {
     return (
       <NavContext.Provider value={nav}>
@@ -339,7 +359,7 @@ export function App() {
     <NavContext.Provider value={nav}>
     <RangeProvider>
       <main className="app" inert={notificationsOpen}>
-        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} />
+        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
           {tab === "workouts" && <Workouts />}

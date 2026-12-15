@@ -1,0 +1,108 @@
+.settings-page {
+  padding-bottom: 40px;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  margin-bottom: 14px;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.settings-card h3 {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+
+.settings-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-row > * {
+  flex: 1 1 140px;
+}
+
+.settings-notice {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.settings-facts,
+.settings-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.settings-notes li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.settings-notes button {
+  flex: none;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.settings-secondary {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.settings-secondary:disabled,
+.settings-notes button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-secondary.danger {
+  color: var(--bad);
+}
+
+.auth-primary.danger {
+  background: var(--bad);
+}
+
+.settings-danger {
+  border-color: color-mix(in srgb, var(--bad) 35%, var(--line));
+}
+
+/* Clears the fixed back button, which sits at the start of the line. */
+.settings-header {
+  padding-top: calc(var(--safe-top) + 20px);
+  padding-inline-start: 56px;
+  margin-bottom: 16px;
+}

@@ -279,3 +279,50 @@ export async function waitForGarmin(timeoutMs = 90_000): Promise<boolean> {
   }
   return false;
 }
+
+// --- the settings page -----------------------------------------------------------
+
+export type Settings = {
+  daily_summary_hour: number | null;
+  weekly_summary_day: number | null;
+  weekly_summary_hour: number | null;
+  notify_post_workout: boolean;
+  notify_anomalies: boolean;
+  telegram_linked: boolean;
+  email: string | null;
+  garmin: { linked: boolean; paused: boolean; last_sync_at: string | null };
+};
+export type CoachProfile = { profile: Record<string, unknown>; notes: { id: number; text: string }[] };
+export type SettingsAction = "delete_note" | "clear_notes" | "pause_garmin" | "resume_garmin";
+
+export const settingsApi = {
+  get: () => apiGet<Settings>("/api/settings"),
+  save: (changes: Partial<Settings>) =>
+    request<Settings>("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+    }),
+  profile: () => apiGet<CoachProfile>("/api/settings/profile"),
+  act: (action: SettingsAction, note_id?: number) =>
+    apiPost<{ job: string }>("/api/settings/action", { action, note_id }),
+  /** Throws ApiError with "password" or "confirm" when the API refuses. */
+  deleteAccount: async (password: string, confirm: string) => {
+    const res = await fetch("/api/settings/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...SAME_SITE },
+      body: JSON.stringify({ password, confirm }),
+    });
+    if (res.status === 401) throw new LoggedOutError();
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail;
+      const message =
+        detail === "password" ? "הסיסמה לא נכונה."
+        : detail === "confirm" ? "צריך להקליד את המילה מחק."
+        : res.status === 429 ? "יותר מדי ניסיונות. נסה שוב בעוד שעה."
+        : "לא הצלחתי למחוק. נסה שוב.";
+      throw new ApiError(res.status, message);
+    }
+    return (await res.json()) as { job: string };
+  },
+};
