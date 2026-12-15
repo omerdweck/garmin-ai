@@ -921,7 +921,15 @@ def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False) -
     """`replaced`: the old version of a workout that was just edited - said differently."""
     with Session(engine) as session:
         user = session.get(User, user_id)
-        if user is None or user.telegram_chat_id is None:
+        if user is None:
+            return
+        if user.telegram_chat_id is None:
+            # A website member: nobody to tell in Telegram, but the old
+            # version must still come off the watch.
+            try:
+                workout_service.remove_from_watch(session, user, workout_id)
+            except Exception:
+                logger.exception("Removing workout %s for user %s failed", workout_id, user_id)
             return
         with _workout_errors(user.telegram_chat_id, f"remove {workout_id}"):
             workout_service.remove_from_watch(session, user, workout_id)
@@ -929,3 +937,48 @@ def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False) -
                 user.telegram_chat_id,
                 "🔁 הגרסה הקודמת הוסרה מהשעון." if replaced else "🗑 נמחק מהלו״ז ומהלוח של Garmin.",
             )
+
+
+# --------------------------------------------------------------------------
+# The website's coach chat. The website process only queues these: the
+# answer needs the Anthropic key and the card buttons need Garmin, and
+# neither is in the public process. Each returns what the chat shows; the
+# website reads it back by task id (see routers/chat.py).
+# --------------------------------------------------------------------------
+
+# A turn that waits out the user's previous one (coach_turn's lock) and
+# then runs a long tool-using answer.
+WEB_TURN_SOFT_LIMIT, WEB_TURN_HARD_LIMIT = 240, 270
+# A whole week sent to Garmin one workout at a time, spaced out.
+WEB_CARD_SOFT_LIMIT, WEB_CARD_HARD_LIMIT = 150, 180
+
+
+@celery_app.task(soft_time_limit=WEB_TURN_SOFT_LIMIT, time_limit=WEB_TURN_HARD_LIMIT)
+def web_coach_turn_task(user_id: int, text: str) -> dict:
+    from app.models.chat_message import CHANNEL_WEB
+    from app.services import coach_turn, web_chat
+
+    try:
+        reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WEB)
+    except Exception as exc:  # every failure becomes a line in the chat, never a dead spinner
+        if not isinstance(exc, (coach_turn.CoachBusy, web_chat.QuotaExceeded)):
+            logger.exception("Website coach turn failed for user %s", user_id)
+        return {"ok": False, "message": web_chat.error_message(exc)}
+    return {"ok": True, "reply": reply, "tools": sorted(tools_used)}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def web_card_action_task(
+    user_id: int, action: str, workout_id: int | None, day_iso: str | None, proposal_id: str | None
+) -> dict:
+    from app.services import web_chat
+
+    with Session(engine) as session:
+        try:
+            message = web_chat.act_on_card(session, user_id, action, workout_id, day_iso, proposal_id)
+        except web_chat.CardError as exc:
+            return {"ok": False, "message": str(exc)}
+        except Exception:
+            logger.exception("Website card %s failed for user %s", action, user_id)
+            return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
+    return {"ok": True, "message": message}

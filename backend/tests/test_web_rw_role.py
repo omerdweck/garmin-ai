@@ -69,6 +69,8 @@ ALLOWED = [
        VALUES (1, 'https://fcm.googleapis.com/x', 'k', 'a', now())""",
     "UPDATE push_subscription SET user_id = 1",
     "DELETE FROM push_subscription WHERE user_id = 1",
+    # The chat screen shows the conversation - reading only.
+    "SELECT id, role, content, channel, created_at FROM chat_message WHERE user_id = 1",
 ]
 
 FORBIDDEN = [
@@ -79,7 +81,10 @@ FORBIDDEN = [
     """UPDATE "user" SET telegram_chat_id = 5""",  # only the bot joins a chat to an account
     # The secrets that stay out of the public process.
     "SELECT encrypted_token FROM garmin_account",
-    "SELECT * FROM chat_message",
+    # The conversation is written only by the worker that runs the coach.
+    """INSERT INTO chat_message (user_id, role, content, channel, created_at)
+       VALUES (1, 'assistant', 'x', 'web', now())""",
+    "UPDATE chat_message SET content = 'x'",
     "SELECT * FROM join_request",
     "SELECT * FROM usage_event",
     # And no deleting anything else.

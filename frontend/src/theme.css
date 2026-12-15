@@ -621,7 +621,7 @@ button {
    and a dark circle that slides to the active tab. */
 .tabbar {
   --pad: 6px;
-  --cell: calc((100% - 2 * var(--pad)) / 5);
+  --cell: calc((100% - 2 * var(--pad)) / var(--count, 5));
   --knob: 62px;
   position: fixed;
   inset-inline: 12px;
@@ -632,7 +632,8 @@ button {
   padding: var(--pad);
   border-radius: 999px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* minmax(0, 1fr): six tabs on a phone must shrink, not push the bar wider than the screen. */
+  grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr));
   z-index: 1000;
   background: var(--glass-bg);
   backdrop-filter: blur(22px) saturate(180%);
@@ -664,7 +665,7 @@ button {
 .tabbar-knob::before {
   content: "";
   display: block;
-  width: var(--knob);
+  width: min(var(--knob), 100%);
   height: var(--knob);
   margin-inline: auto;
   border-radius: 50%;
@@ -1121,5 +1122,28 @@ button {
   .icon-button,
   .sync-button {
     background: var(--card);
+  }
+}
+
+/* A phone on the website: the top bar also carries "Telegram" and "log out",
+   and the full wordmark no longer fits beside them. The wordmark gives way
+   first - it must never push the page wider than the screen. */
+@media (max-width: 479px) {
+  .app-bar {
+    gap: 8px;
+  }
+
+  .app-bar .brand {
+    font-size: 18px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .app-bar:has(.logout-button) .brand span {
+    display: none;
+  }
+
+  .app-bar .app-actions {
+    gap: 6px;
   }
 }

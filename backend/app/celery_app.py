@@ -48,6 +48,7 @@ celery_app.conf.task_routes = {
     "app.tasks.send_daily_summary_task": {"queue": COACH_QUEUE},
     "app.tasks.send_weekly_summary_task": {"queue": COACH_QUEUE},
     "app.tasks.deliver_coach_event_task": {"queue": COACH_QUEUE},
+    "app.tasks.web_coach_turn_task": {"queue": COACH_QUEUE},
 }
 
 celery_app.conf.timezone = clock.LOCAL_TZ.key  # "Asia/Jerusalem" - one definition, in clock.py

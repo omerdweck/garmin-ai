@@ -15,7 +15,7 @@ tokens, passwords or coach conversations at all.
 from fastapi import FastAPI
 
 from app import models  # noqa: F401 - registers every table, so foreign keys resolve
-from app.routers import miniapp, push, web_auth
+from app.routers import chat, miniapp, push, web_auth
 
 # docs_url/redoc_url/openapi_url off: an interactive map of every endpoint
 # is useful on a laptop and a gift to anyone probing the public site.
@@ -23,6 +23,7 @@ app = FastAPI(title="Garmin AI - Mini App", docs_url=None, redoc_url=None, opena
 app.include_router(miniapp.router)
 app.include_router(web_auth.router)
 app.include_router(push.router)
+app.include_router(chat.router)
 
 
 @app.get("/api/health")

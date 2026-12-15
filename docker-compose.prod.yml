@@ -98,6 +98,8 @@ services:
     environment:
       POSTGRES_USER: web_rw
       POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?set WEB_DB_PASSWORD in .env - see the web_rw_role migration}
+      # The coach answers in the worker; the public process never needs the key.
+      ANTHROPIC_API_KEY: ""
     depends_on:
       - db
       - redis
