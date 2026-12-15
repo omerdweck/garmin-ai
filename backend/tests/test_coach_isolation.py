@@ -35,6 +35,7 @@ READ_TOOLS = {
     "get_athlete_profile": {},
     "get_health_alerts": {},
     "get_training_schedule": {},
+    "get_activity_splits": {"activity_id": 0},
 }
 
 
@@ -116,3 +117,10 @@ def test_profile_writes_stay_with_their_owner(session, two_users, tool, args):
 
     assert session.exec(select(CoachNote).where(CoachNote.user_id == other.id)).one().text == SECRET
     assert session.exec(select(AthleteProfile).where(AthleteProfile.user_id == other.id)).one().limitations == SECRET
+
+
+def test_splits_of_another_users_workout_are_refused(session, two_users, make_activity):
+    me, other = two_users
+    theirs = make_activity(other, activity_name=SECRET, detail={"laps": [{"meters": 100, "seconds": 90}]})
+    result = _execute_tool(session, me, "get_activity_splits", {"activity_id": theirs.id})
+    assert SECRET not in result and "No such workout" in result
