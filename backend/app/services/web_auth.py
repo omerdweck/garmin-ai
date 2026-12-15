@@ -55,6 +55,7 @@ from app.core.security import (
     new_secret_token,
     verify_password_or_dummy,
 )
+from app.models.passkey import Passkey
 from app.models.user import User
 from app.models.web_auth import (
     PURPOSE_LINK_TELEGRAM,
@@ -391,6 +392,8 @@ def undo_link(session: Session, user_id: int) -> bool:
     session.exec(delete(AuthToken).where(AuthToken.signup_id.in_(signup_ids)))
     session.exec(delete(AuthToken).where(AuthToken.user_id == user_id))
     session.exec(delete(WebSignup).where(WebSignup.user_id == user_id))
+    # A passkey added from that login is a way back in without the password.
+    session.exec(delete(Passkey).where(Passkey.user_id == user_id))
     session.commit()
     logger.warning("User %s removed their website login ('that wasn't me')", user_id)
     audit.record(session, audit.WEB_LOGIN_UNDONE, user_id=user_id)

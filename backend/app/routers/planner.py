@@ -27,7 +27,7 @@ router = APIRouter(tags=["planner"], dependencies=[Depends(require_same_site)])
 ACTIONS_PER_MINUTE = 30
 
 Action = Literal[
-    "workout_move", "workout_send", "workout_delete",
+    "workout_move", "workout_send", "workout_delete", "workout_file",
     "cal_target", "cal_add", "cal_delete", "cal_burn", "cal_burn_average", "cal_reminders",
     "manual_add", "manual_delete",
 ]
@@ -45,6 +45,7 @@ class PlannerAction(BaseModel):
     day_offset: Optional[int] = Field(default=None, ge=0, le=web_planner.MANUAL_DAYS_BACK)
     minutes: Optional[int] = Field(default=None, ge=1, le=24 * 60)
     distance_m: Optional[float] = Field(default=None, gt=0, le=1_000_000)
+    format: Optional[Literal["fit", "zwo", "erg", "mrc"]] = None
 
 
 @router.get("/api/schedule")

@@ -5,6 +5,7 @@ import { useNav } from "../nav";
 import { tg } from "../telegram";
 import { Card, EmptyState, RETRY } from "./ui";
 import "./planner.css";
+import { WorkoutFiles } from "./WorkoutFiles";
 
 /**
  * The training week, Sunday to Saturday - the bot's 🗓 screen. What was done,
@@ -147,6 +148,7 @@ function Planned({ item, pick, open, toggle, onDone }: {
           ) : (
             <button className="pl-btn small danger" disabled={busy} onClick={() => setConfirmDelete(true)}>🗑 מחיקה</button>
           )}
+          <WorkoutFiles id={item.id} files={item.files} onError={(text) => onDone(text, true)} />
           {busy && <span className="pl-tag">⏳ רגע…</span>}
         </div>
       )}

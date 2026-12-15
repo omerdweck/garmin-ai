@@ -38,6 +38,7 @@ from app.services import plan_view
 from app.services import workouts as workout_service
 from app.services.coach_turn import CoachBusy
 from app.services.usage_limits import QuotaExceeded
+from app.services.web_planner import workout_files
 from app.services.workout_schema import estimated_seconds, parse_workout
 from app.services.workout_view import SPORT_LABELS, describe
 
@@ -102,14 +103,17 @@ def _minutes(workout) -> int:
     return round(estimated_seconds(workout) / 60)
 
 
-def _day_choices(today: date) -> list[dict]:
+def day_choices(today: date, count: int = 0) -> list[dict]:
     return [
         {"date": d.isoformat(), "label": plan_view.day_label(d, today)}
-        for d in (today + timedelta(days=i) for i in range(PICKABLE_DAYS))
+        for d in (today + timedelta(days=i) for i in range(count or PICKABLE_DAYS))
     ]
 
 
-def _workout_card_fields(user, row: StoredWorkout) -> Optional[dict]:
+_day_choices = day_choices
+
+
+def _workout_card_fields(user, row: StoredWorkout, ftp: Optional[int] = None) -> Optional[dict]:
     workout, _ = parse_workout(row.spec)
     if workout is None:
         return None  # stored before a rule tightened: the bot will not send it either
@@ -123,6 +127,7 @@ def _workout_card_fields(user, row: StoredWorkout) -> Optional[dict]:
         "day": row.scheduled_for.isoformat() if row.scheduled_for else None,
         "text": describe(workout),
         "can_send": workout_service.can_send_to_watch(user, row.sport),
+        "files": workout_files(user, row, ftp),
     }
 
 
@@ -137,6 +142,7 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
     if found is None:
         return []
     user = SimpleNamespace(id=found.id, telegram_chat_id=found.telegram_chat_id)
+    ftp = workout_service.user_ftp(session, user_id)
     today = clock.today()
     cards: list[dict] = []
 
@@ -163,7 +169,7 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
         .order_by(col(StoredWorkout.id))
     ).all()
     for row in drafts:
-        fields = _workout_card_fields(user, row)
+        fields = _workout_card_fields(user, row, ftp)
         if fields is not None:
             cards.append({"kind": "workout", "key": f"workout:{row.id}", "days": _day_choices(today), **fields})
 
@@ -183,7 +189,7 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
         rows = workout_service.proposal_rows(session, user_id, pid)
         items = []
         for row in rows:
-            fields = _workout_card_fields(user, row)
+            fields = _workout_card_fields(user, row, ftp)
             if fields is not None:
                 items.append({**fields, "status": row.status})
         if any(item["status"] == STATUS_DRAFT for item in items):

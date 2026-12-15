@@ -35,7 +35,7 @@ from app.models.user import User
 from app.models.web_auth import SIGNUP_APPROVED
 from app.routers.miniapp import get_miniapp_user_id
 from app.schemas.user import NormalizedEmail
-from app.services import audit, rate_limit, web_auth, web_emails
+from app.services import audit, passkeys, rate_limit, web_auth, web_emails
 
 logger = logging.getLogger(__name__)
 
@@ -334,3 +334,94 @@ def reset_password(body: ResetRequest, request: Request, session: Session = Depe
     audit.record(session, audit.PASSWORD_RESET, user_id=user_id, ip=_client_ip(request))
     return StatusResponse(status="ok")
 
+
+
+# --- passkeys --------------------------------------------------------------------
+# Face ID, a fingerprint or a security key in place of the password
+# (services/passkeys.py). Adding and removing one needs a login; logging in
+# with one counts against the same per-address limit as a password.
+
+
+class PasskeyFinish(BaseModel):
+    flow: str = Field(max_length=64)
+    # The browser's PublicKeyCredential as JSON; py_webauthn checks every field.
+    credential: dict
+
+
+class PasskeyStart(BaseModel):
+    flow: str
+    options: dict
+
+
+def _passkey_refused(exc: passkeys.PasskeyError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/passkeys")
+def list_passkeys(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> dict:
+    return {"passkeys": passkeys.listing(session, user_id)}
+
+
+@router.post("/passkeys/register/start", response_model=PasskeyStart)
+def passkey_register_start(
+    user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)
+) -> PasskeyStart:
+    _limit(f"passkey-add:{user_id}", 10)
+    try:
+        flow, options = passkeys.registration_options(session, user_id)
+    except passkeys.PasskeyError as exc:
+        raise _passkey_refused(exc)
+    return PasskeyStart(flow=flow, options=options)
+
+
+@router.post("/passkeys/register/finish", response_model=StatusResponse)
+def passkey_register_finish(
+    body: PasskeyFinish,
+    request: Request,
+    user_id: int = Depends(get_miniapp_user_id),
+    session: Session = Depends(get_session),
+) -> StatusResponse:
+    try:
+        passkey = passkeys.register(session, user_id, body.flow, body.credential, request.headers.get("user-agent"))
+    except passkeys.PasskeyError as exc:
+        raise _passkey_refused(exc)
+    audit.record(session, audit.PASSKEY_ADDED, user_id=user_id, ip=_client_ip(request), detail={"name": passkey.name})
+    return StatusResponse(status="ok")
+
+
+@router.post("/passkeys/{passkey_id}/delete", response_model=StatusResponse)
+def passkey_delete(
+    passkey_id: int,
+    request: Request,
+    user_id: int = Depends(get_miniapp_user_id),
+    session: Session = Depends(get_session),
+) -> StatusResponse:
+    if not passkeys.remove(session, user_id, passkey_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such passkey")
+    audit.record(session, audit.PASSKEY_REMOVED, user_id=user_id, ip=_client_ip(request))
+    return StatusResponse(status="ok")
+
+
+@router.post("/passkeys/login/start", response_model=PasskeyStart)
+def passkey_login_start(request: Request) -> PasskeyStart:
+    _limit(f"login-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    flow, options = passkeys.login_options()
+    return PasskeyStart(flow=flow, options=options)
+
+
+@router.post("/passkeys/login/finish", response_model=StatusResponse)
+def passkey_login_finish(
+    body: PasskeyFinish, request: Request, response: Response, session: Session = Depends(get_session)
+) -> StatusResponse:
+    ip = _client_ip(request)
+    try:
+        user_id = passkeys.log_in(session, body.flow, body.credential)
+    except passkeys.PasskeyError as exc:
+        logger.info("Failed passkey login from %s", ip)
+        audit.record(session, audit.LOGIN_FAILED, ip=ip, detail={"via": "passkey"})
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
+    web_session, refresh_token = web_auth.start_session(session, user_id, request.headers.get("user-agent"))
+    _set_session_cookies(response, user_id, web_session.id, refresh_token)
+    logger.info("Website passkey login: user %s, session %s", user_id, web_session.id)
+    audit.record(session, audit.LOGIN_OK, user_id=user_id, ip=ip, detail={"session": web_session.id, "via": "passkey"})
+    return StatusResponse(status="ok")

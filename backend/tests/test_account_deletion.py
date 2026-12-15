@@ -27,6 +27,7 @@ from app.models.push_subscription import PushSubscription
 from app.models.training_plan import TrainingPlan
 from app.models.usage_event import UsageEvent
 from app.models.audit_event import AuditEvent
+from app.models.passkey import Passkey
 from app.models.user import User
 from app.models.web_auth import PURPOSE_RESET_PASSWORD, PURPOSE_VERIFY_EMAIL, AuthToken, WebSession, WebSignup, naive_now
 from app.services.account_lifecycle import _user_owned_tables, delete_user_completely
@@ -69,6 +70,7 @@ def _fill_every_table(session, make_activity, user):
     session.add(PushSubscription(user_id=user.id, endpoint=f"https://fcm.googleapis.com/fcm/send/{user.id}",
                                  p256dh="k" * 40, auth="a" * 16))
     session.add(GarminTokenHandoff(user_id=user.id, sealed_token="sealed"))
+    session.add(Passkey(user_id=user.id, credential_id=f"cred{user.id}".encode(), public_key=b"pk", name="iPhone"))
     session.add(AuthToken(purpose=PURPOSE_RESET_PASSWORD, token_hash=f"p{user.id}", user_id=user.id, expires_at=naive_now()))
     session.commit()
     session.add(AuthToken(purpose=PURPOSE_VERIFY_EMAIL, token_hash=f"v{user.id}", signup_id=signup.id, expires_at=naive_now()))

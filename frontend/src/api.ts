@@ -85,7 +85,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (res.status === 401) throw new LoggedOutError();
   }
   if (res.status === 403) throw new NotMemberError();
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  if (!res.ok) {
+    // A refusal the API worded for the member (Hebrew) is shown as it is.
+    const detail = (await res.json().catch(() => ({}))).detail;
+    if (typeof detail === "string" && /[\u0590-\u05FF]/.test(detail)) throw new ApiError(res.status, detail);
+    throw new Error(`${path}: ${res.status}`);
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -190,6 +195,22 @@ export type ChatMessage = {
 
 export type CardDay = { date: string; label: string };
 
+export type BuilderSport = {
+  key: string;
+  emoji: string;
+  label: string;
+  focus: { key: string; label: string }[];
+  /** Metres, for sports that can be built by distance. */
+  distance: { min: number; max: number } | null;
+};
+export type BuilderOptions = {
+  sports: BuilderSport[];
+  durations: number[];
+  minutes: { min: number; max: number };
+  days: CardDay[];
+};
+export type BuildRequest = { sport: string; mode: "t" | "d"; amount: number; focus: string; day?: string };
+
 export type WorkoutCardItem = {
   id: number;
   name: string;
@@ -199,6 +220,8 @@ export type WorkoutCardItem = {
   day: string | null;
   text: string;
   can_send: boolean;
+  /** Formats it can be downloaded as: "fit" (via Garmin) and trainer files. */
+  files: WorkoutFormat[];
   status?: string;
 };
 
@@ -212,7 +235,15 @@ export type CardAction =
   | "workout_save" | "workout_send" | "workout_discard"
   | "week_all" | "week_keep" | "week_drop";
 
-export type JobResult = { ok: boolean; reply?: string; message?: string; tools?: string[] };
+export type JobResult = {
+  ok: boolean;
+  reply?: string;
+  message?: string;
+  tools?: string[];
+  file?: { name: string; type: string; data: string };
+};
+
+export type WorkoutFormat = "fit" | "zwo" | "erg" | "mrc";
 
 export const chat = {
   history: (before?: number) =>
@@ -220,6 +251,8 @@ export const chat = {
   /** Lines written since `after` - in Telegram, or by the coach on its own. */
   newer: (after: number) => apiGet<{ messages: ChatMessage[]; more: boolean }>(`/api/chat/history?after=${after}`),
   cards: () => apiGet<{ cards: ChatCard[] }>("/api/chat/cards"),
+  builder: () => apiGet<BuilderOptions>("/api/chat/builder"),
+  build: (request: BuildRequest) => apiPost<{ job: string }>("/api/chat/build", request),
   send: (text: string) => apiPost<{ job: string }>("/api/chat/send", { text }),
   act: (action: CardAction, extra: { workout_id?: number; day?: string; proposal_id?: string } = {}) =>
     apiPost<{ job: string }>("/api/chat/card", { action, ...extra }),
@@ -337,6 +370,7 @@ export type PlannedItem = {
   state: "planned" | "done" | "missed";
   on_watch: boolean;
   can_send: boolean;
+  files: WorkoutFormat[];
 };
 export type ScheduleDay = {
   date: string;
@@ -371,7 +405,7 @@ export type ManualData = {
 };
 
 export type PlannerAction =
-  | "workout_move" | "workout_send" | "workout_delete"
+  | "workout_move" | "workout_send" | "workout_delete" | "workout_file"
   | "cal_target" | "cal_add" | "cal_delete" | "cal_burn" | "cal_burn_average" | "cal_reminders"
   | "manual_add" | "manual_delete";
 
@@ -384,4 +418,24 @@ export async function planner(action: PlannerAction, params: Record<string, unkn
     if (err instanceof LoggedOutError) throw err;
     return { ok: false, message: "לא הצלחתי לשמור. בדוק את החיבור ונסה שוב." };
   }
+}
+
+/**
+ * A workout as a file. The worker builds it (a .fit comes from Garmin, so
+ * it can take a few seconds) and returns it in the job result; the browser
+ * saves it from memory, so no file ever sits on the server.
+ */
+export async function downloadWorkout(workoutId: number, format: WorkoutFormat): Promise<JobResult> {
+  const result = await planner("workout_file", { workout_id: workoutId, format });
+  if (!result.ok || !result.file) return result;
+  const bytes = Uint8Array.from(atob(result.file.data), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: result.file.type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = result.file.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return result;
 }

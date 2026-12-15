@@ -41,6 +41,8 @@ GARMIN_CONNECTED = "garmin_connected"
 GARMIN_PAUSED = "garmin_paused"
 GARMIN_RESUMED = "garmin_resumed"
 ACCOUNT_DELETED = "account_deleted"
+PASSKEY_ADDED = "passkey_added"
+PASSKEY_REMOVED = "passkey_removed"
 
 LABELS = {
     LOGIN_OK: "🔓 כניסה לאתר",
@@ -56,6 +58,8 @@ LABELS = {
     GARMIN_PAUSED: "⏸ סנכרון Garmin נעצר",
     GARMIN_RESUMED: "▶️ סנכרון Garmin חזר",
     ACCOUNT_DELETED: "🗑 חשבון נמחק",
+    PASSKEY_ADDED: "🔑 נוסף מפתח גישה",
+    PASSKEY_REMOVED: "🔑 מפתח גישה נמחק",
 }
 
 
