@@ -57,6 +57,12 @@ class Activity(SQLModel, table=True):
     max_heart_rate: Optional[float] = None
     steps: Optional[int] = None
 
+    # How hard a *manual* workout felt, 1-10, as the user rated it when
+    # entering it. Garmin rows leave it None: they have Garmin's own
+    # training load. It is what lets a manual workout count in
+    # Fitness/Fatigue at all - see manual_activity.estimated_load.
+    perceived_effort: Optional[int] = None
+
     raw_json: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
 
     # Per-set breakdown for strength workouts (exercise category, reps,

@@ -32,6 +32,7 @@ from app.services.achievements import (
 )
 from app.services.records import format_value, record_meta
 from app.services.workout_schema import DEFAULT_SECONDS_PER_KM
+from app.services.readiness import LOAD_ZONE_TEXT, load_zone  # noqa: F401  (re-exported)
 from app.services.workout_stats import SPORT_KEYS, dashboard_sport, load_series, period_for
 
 # --- shared -------------------------------------------------------------------
@@ -281,23 +282,7 @@ def activity_rings(session: Session, user_id: int, today_: date, week_done: list
 # Form (Fitness - Fatigue) zones, the cut-offs the workouts tab's Form
 # chart is read with: under -30 high load, -30..-10 building (the
 # productive zone), -10..5 balanced, above 5 fresh.
-LOAD_ZONE_TEXT = {
-    # zone: (the state in a word, what to do about it)
-    "high": ("עומס גבוה", "כדאי יום קל או מנוחה"),
-    "building": ("בונה כושר", "עומס פרודוקטיבי, אפשר להמשיך כמתוכנן"),
-    "balanced": ("מאוזן", "אפשר להעמיס היום"),
-    "fresh": ("רענן", "אפשר להעמיס היום, יום טוב לאימון קשה"),
-}
-
-
-def load_zone(form: float) -> str:
-    if form < -30:
-        return "high"
-    if form < -10:
-        return "building"
-    if form <= 5:
-        return "balanced"
-    return "fresh"
+# Zone edges and words live with the readiness snapshot, which judges by them too.
 
 
 def load_balance(session: Session, user_id: int, today_: date) -> Optional[dict]:

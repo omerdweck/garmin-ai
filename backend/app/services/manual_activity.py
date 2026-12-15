@@ -54,6 +54,47 @@ DISTANCE_CHOICES_KM = [3, 5, 7, 10]
 # is a serious swim, so offering the running ladder would be useless.
 SWIM_CHOICES_M = [500, 1000, 1500, 2000]
 
+# How hard it felt, on the 1-10 perceived-exertion scale, offered as four
+# buttons rather than ten: nobody can tell a 6 from a 7 after the fact, and
+# four words are one tap. The values sit in the middle of each band.
+EFFORT_LEVELS = [
+    (3, "😌 קל"),
+    (5, "🙂 בינוני"),
+    (7, "😤 קשה"),
+    (9, "🥵 מקסימלי"),
+]
+# What a manual workout entered before this question existed counts as.
+DEFAULT_EFFORT = 5
+
+
+def effort_label(effort: Optional[int]) -> str:
+    """The button word closest to a stored effort, so 6 still reads as something."""
+    value = effort or DEFAULT_EFFORT
+    return min(EFFORT_LEVELS, key=lambda level: abs(level[0] - value))[1]
+
+
+def estimated_load(duration_seconds: Optional[float], effort: Optional[int]) -> float:
+    """
+    A training-load figure for a workout Garmin never measured.
+
+    Session-RPE (Foster): duration weighted by how hard it felt. Converted
+    to the same scale as a TSS-style load - an hour at threshold is about
+    100 - so it can be added to Garmin's per-workout load without one
+    swamping the other:
+
+        intensity = 0.5 + 0.05 * effort      (effort 5 -> 0.75, 10 -> 1.0)
+        load      = hours * intensity^2 * 100
+
+    An hour at "moderate" comes to ~56, at "hard" ~72, at "maximal" ~90 -
+    the same order as what Garmin gives a comparable recorded workout. It
+    is an estimate, and every place that shows it says so.
+    """
+    if not duration_seconds or duration_seconds <= 0:
+        return 0.0
+    rpe = min(10, max(1, effort or DEFAULT_EFFORT))
+    intensity = 0.5 + 0.05 * rpe
+    return duration_seconds / 3600 * intensity**2 * 100
+
 
 def parse_duration(text: str) -> Optional[int]:
     """
@@ -145,8 +186,12 @@ def create_manual_activity(
     start_time: datetime,
     duration_minutes: int,
     distance_meters: Optional[float] = None,
+    perceived_effort: Optional[int] = None,
 ) -> Activity:
+    if perceived_effort is not None and not 1 <= perceived_effort <= 10:
+        perceived_effort = None
     activity = Activity(
+        perceived_effort=perceived_effort,
         user_id=user_id,
         garmin_activity_id=None,
         source=SOURCE_MANUAL,
