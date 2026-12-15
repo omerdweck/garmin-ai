@@ -10,12 +10,16 @@ Text is Hebrew, like every other user-facing string; comments stay English.
 """
 
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlmodel import Session, func, select
 
+from app.core import clock
 from app.core.config import settings
+from app.models.audit_event import RETENTION_DAYS
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
+from app.services import audit
 from app.services.signup_control import pending_requests, signup_status
 from app.services.usage_limits import usage_report
 
@@ -167,3 +171,20 @@ def format_new_user_alert(session: Session, user: User) -> str:
             _rtl(f"סה\"כ משתמשים: *{total}*"),
         ]
     )
+
+
+def format_audit(session: Session, user_id: Optional[int] = None, limit: int = 25) -> str:
+    """The latest security events (services/audit.py), newest first."""
+    events = audit.recent(session, limit=limit, user_id=user_id)
+    title = f"🛡 *יומן אבטחה* · משתמש #{user_id}" if user_id is not None else "🛡 *יומן אבטחה*"
+    if not events:
+        return _rtl(f"{title}\n\nאין אירועים.")
+
+    lines = [_rtl(title), ""]
+    for e in events:
+        when = e.at.replace(tzinfo=timezone.utc).astimezone(clock.LOCAL_TZ).strftime("%d/%m %H:%M")
+        who = f" · #{e.user_id}" if e.user_id is not None else ""
+        where = f" · `{e.ip}`" if e.ip else ""
+        lines.append(_rtl(f"{when} {audit.LABELS.get(e.event, e.event)}{who}{where}"))
+    lines += ["", _rtl(f"נשמר {RETENTION_DAYS} יום. `/admin audit <id>` - משתמש אחד")]
+    return "\n".join(lines)

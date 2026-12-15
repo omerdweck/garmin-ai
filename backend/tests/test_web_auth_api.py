@@ -208,6 +208,16 @@ def test_login_attempts_are_limited_per_email(client, admin_db, outbox):
     assert _login(client).status_code == 429
 
 
+def test_signup_emails_to_one_address_are_capped(client, outbox):
+    """Each attempt emails the address typed in: a stranger's inbox must not be floodable."""
+    for _ in range(settings.web_login_attempts_per_email):
+        assert _register(client, email="victim@example.com").status_code == 202
+    assert _register(client, email="victim@example.com").status_code == 429
+    assert outbox.call_count == settings.web_login_attempts_per_email
+    # Another address from the same visitor is still fine.
+    assert _register(client, email="someone-else@example.com").status_code == 202
+
+
 def test_a_successful_login_clears_the_users_own_typos(client, admin_db, outbox):
     _member(client, admin_db, outbox)
     for _ in range(settings.web_login_attempts_per_email - 1):
@@ -596,3 +606,64 @@ def test_connecting_garmin_needs_a_key_and_a_login(client, admin_db, outbox, mon
     with patch("app.routers.web_garmin.login_to_garmin") as login:
         assert _connect(client).status_code == 503
     login.assert_not_called()
+
+
+# --- the security log ------------------------------------------------------------
+
+def _audit(admin_db):
+    from app.models.audit_event import AuditEvent
+
+    admin_db.expire_all()
+    return list(admin_db.exec(select(AuditEvent).order_by(AuditEvent.id)))
+
+
+def test_logins_resets_and_logout_all_are_logged_as_web_rw(client, admin_db, outbox):
+    from app.services import audit
+
+    user_id = _member(client, admin_db, outbox)
+    assert _login(client, password="wrong password!!").status_code == 401
+    assert _login(client).status_code == 200
+    assert client.post("/api/web/auth/logout-all", headers=CSRF).status_code == 200
+    client.post("/api/web/auth/password/forgot", json={"email": "dana@example.com"}, headers=CSRF)
+    token = _token_from(_emails(outbox)[-1][2], "reset")
+    assert client.post(
+        "/api/web/auth/password/reset", json={"token": token, "password": "a brand new password"}, headers=CSRF
+    ).status_code == 200
+
+    events = [(e.event, e.user_id) for e in _audit(admin_db) if e.event != audit.SIGNUP]
+    assert events == [
+        (audit.LOGIN_FAILED, user_id),
+        (audit.LOGIN_OK, user_id),
+        (audit.LOGOUT_ALL, user_id),
+        (audit.PASSWORD_RESET, user_id),
+    ]
+    assert all(e.ip for e in _audit(admin_db))
+
+
+def test_a_failed_login_to_an_unknown_address_stores_no_address(client, admin_db):
+    from app.services import audit
+
+    assert _login(client, email="stranger@example.com").status_code == 401
+    [event] = _audit(admin_db)
+    assert event.event == audit.LOGIN_FAILED and event.user_id is None
+    assert "stranger" not in str(event.detail) and "stranger" not in (event.ip or "")
+
+
+def test_the_website_role_can_write_the_log_but_not_read_or_erase_it(migrated):
+    from sqlalchemy.exc import ProgrammingError
+
+    for statement in ("SELECT * FROM audit_event", "DELETE FROM audit_event", "UPDATE audit_event SET ip = NULL"):
+        with Session(migrated) as s, pytest.raises(ProgrammingError, match="permission denied"):
+            s.exec(text(statement))
+
+
+def test_reusing_a_refresh_token_is_logged(client, admin_db, outbox):
+    from app.services import audit
+
+    user_id = _member(client, admin_db, outbox)
+    _login(client)
+    stolen = client.cookies.get(REFRESH_COOKIE)
+    assert client.post("/api/web/auth/refresh", headers=CSRF).status_code == 200
+    client.cookies.set(REFRESH_COOKIE, stolen, path="/api/web/auth")
+    assert client.post("/api/web/auth/refresh", headers=CSRF).status_code == 401
+    assert (audit.SESSION_REUSE, user_id) in [(e.event, e.user_id) for e in _audit(admin_db)]

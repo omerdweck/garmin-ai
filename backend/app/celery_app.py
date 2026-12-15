@@ -94,6 +94,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.poll_watch_uploads",
         "schedule": crontab(minute="10,40", hour="6-21"),
     },
+    # 03:35, when nothing else runs: the security log keeps 180 days.
+    "prune-audit-log": {
+        "task": "app.tasks.prune_audit_log",
+        "schedule": crontab(hour=3, minute=35),
+    },
     "dispatch-daily-summaries": {
         "task": "app.tasks.dispatch_daily_summaries",
         "schedule": crontab(minute=5),

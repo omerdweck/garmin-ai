@@ -32,6 +32,7 @@ from sqlmodel import Session, SQLModel, delete, select
 import app.models  # noqa: F401
 
 from app.core import clock
+from app.services import audit
 from app.models.garmin_account import GarminAccount
 from app.models.join_request import JoinRequest
 from app.models.user import User
@@ -90,6 +91,7 @@ def disconnect(session: Session, user_id: int) -> None:
         account.disconnected_at = datetime.now(timezone.utc)
         session.add(account)
         session.commit()
+        audit.record(session, audit.GARMIN_PAUSED, user_id=user_id)
 
 
 def reconnect(session: Session, user_id: int) -> bool:
@@ -106,6 +108,7 @@ def reconnect(session: Session, user_id: int) -> bool:
     account.disconnected_at = None
     session.add(account)
     session.commit()
+    audit.record(session, audit.GARMIN_RESUMED, user_id=user_id)
 
     return account.last_sync_at is not None and clock.utc_to_local_date(account.last_sync_at) == clock.today()
 
@@ -166,4 +169,7 @@ def delete_user_completely(session: Session, user_id: int) -> Optional[int]:
         session.delete(user)
 
     session.commit()
+    # No user id: the account is gone, and this row must not tie back to it.
+    if user is not None:
+        audit.record(session, audit.ACCOUNT_DELETED)
     return chat_id

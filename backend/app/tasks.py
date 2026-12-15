@@ -1058,3 +1058,14 @@ def web_planner_task(user_id: int, action: str, params: dict | None = None) -> d
         except Exception:
             logger.exception("Website planner action %s failed for user %s", action, user_id)
             return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def prune_audit_log() -> None:
+    """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py)."""
+    from app.services import audit
+
+    with Session(engine) as session:
+        removed = audit.prune(session)
+    if removed:
+        logger.info("Pruned %s old audit events", removed)

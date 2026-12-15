@@ -35,7 +35,7 @@ from app.models.user import User
 from app.models.web_auth import SIGNUP_APPROVED
 from app.routers.miniapp import get_miniapp_user_id
 from app.schemas.user import NormalizedEmail
-from app.services import rate_limit, web_auth, web_emails
+from app.services import audit, rate_limit, web_auth, web_emails
 
 logger = logging.getLogger(__name__)
 
@@ -161,11 +161,15 @@ def register(body: RegisterRequest, request: Request, session: Session = Depends
     inbox, so this form cannot be used to find out who is registered.
     """
     _limit(f"signup-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    # Every attempt sends an email to the address typed in, so without a cap
+    # per address this form could flood a stranger's inbox from many IPs.
+    _limit(f"signup-email:{body.email}", settings.web_login_attempts_per_email)
     if not body.accept_terms:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="יש לאשר את תנאי השימוש")
     _check_password(body.password)
 
     outcome = web_auth.register(session, body.email, body.password, body.display_name)
+    audit.record(session, audit.SIGNUP, ip=_client_ip(request), detail={"new": bool(outcome.verify_token)})
     if outcome.verify_token:
         _send_email(web_emails.verify_email(body.email, body.display_name, outcome.verify_token))
     else:
@@ -182,6 +186,7 @@ def verify(body: TokenRequest, request: Request, session: Session = Depends(get_
     if signup.status == SIGNUP_APPROVED:
         # A Telegram member's own account: done, no owner involved. They are
         # told in the bot too, with a way to undo it if it wasn't them.
+        audit.record(session, audit.WEB_LOGIN_ADDED, user_id=signup.user_id, ip=_client_ip(request))
         celery_app.send_task("app.tasks.notify_user_of_web_login_task", args=[signup.user_id])
         return StatusResponse(status="linked")
     # The owner is asked in the bot, by the worker: this process has no
@@ -252,6 +257,8 @@ def login(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="pending approval")
     if outcome != web_auth.LOGIN_OK:
         logger.info("Failed website login from %s", ip)
+        # The account it was aimed at, if any - never the address typed in.
+        audit.record(session, audit.LOGIN_FAILED, user_id=web_auth.user_id_for_email(session, body.email), ip=ip)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="wrong email or password")
 
     # The owner's own typos stop counting once they get in. The per-address
@@ -260,6 +267,7 @@ def login(
     web_session, refresh_token = web_auth.start_session(session, user_id, request.headers.get("user-agent"))
     _set_session_cookies(response, user_id, web_session.id, refresh_token)
     logger.info("Website login: user %s, session %s", user_id, web_session.id)
+    audit.record(session, audit.LOGIN_OK, user_id=user_id, ip=ip, detail={"session": web_session.id})
     return StatusResponse(status="ok")
 
 
@@ -280,10 +288,14 @@ def refresh(request: Request, response: Response, session: Session = Depends(get
 
 @router.post("/logout-all", response_model=StatusResponse)
 def logout_everywhere(
-    response: Response, user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)
+    request: Request,
+    response: Response,
+    user_id: int = Depends(get_miniapp_user_id),
+    session: Session = Depends(get_session),
 ) -> StatusResponse:
     """Every browser this person is logged in on, including this one."""
     ended = web_auth.end_all_sessions(session, user_id)
+    audit.record(session, audit.LOGOUT_ALL, user_id=user_id, ip=_client_ip(request), detail={"ended": ended})
     _clear_session_cookies(response)
     logger.info("User %s logged out everywhere (%s sessions)", user_id, ended)
     return StatusResponse(status="ok")
@@ -319,5 +331,6 @@ def reset_password(body: ResetRequest, request: Request, session: Session = Depe
     if user_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid or expired link")
     logger.info("Password reset for user %s - all web sessions ended", user_id)
+    audit.record(session, audit.PASSWORD_RESET, user_id=user_id, ip=_client_ip(request))
     return StatusResponse(status="ok")
 

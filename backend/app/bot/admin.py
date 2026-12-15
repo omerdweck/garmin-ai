@@ -19,6 +19,7 @@ from app.models.user import User
 from app.services.admin_view import (
     format_admin_summary,
     format_admin_users,
+    format_audit,
     format_pending_requests,
     set_user_limit,
 )
@@ -67,6 +68,14 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         elif args[0] == "requests":
             text = format_pending_requests(session)
+
+        elif args[0] == "audit" and len(args) <= 2:
+            # The security log: everyone, or one user by id.
+            try:
+                only = int(args[1]) if len(args) == 2 else None
+            except ValueError:
+                only = None
+            text = format_audit(session, only)
 
         elif args[0] in ("approve", "reject") and len(args) == 2:
             # The same decision the inline buttons make, reachable when the
@@ -139,6 +148,7 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "`/admin` - סיכום\n"
                 "`/admin users` - רשימת משתמשים\n"
                 "`/admin requests` - בקשות הצטרפות ממתינות\n"
+                "`/admin audit [id]` - יומן אבטחה\n"
                 "`/admin approve <chat_id>` - אישור בקשה\n"
                 "`/admin reject <chat_id>` - דחיית בקשה\n"
                 "`/admin webapprove <id>` / `webreject <id>` - בקשה מהאתר\n"

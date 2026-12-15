@@ -22,6 +22,7 @@ from sqlmodel import Session, select
 from app.core import sealed
 from app.core.config import settings
 from app.core.crypto import encrypt
+from app.services import audit
 from app.models.garmin_account import GarminAccount
 from app.models.garmin_handoff import GarminTokenHandoff
 from app.models.user import User
@@ -96,4 +97,5 @@ def adopt(session: Session, user_id: int) -> Optional[Adopted]:
         user.daily_summary_hour = summary_hour
         session.add(user)
     session.commit()
+    audit.record(session, audit.GARMIN_CONNECTED, user_id=user_id, detail={"via": "web", "first": first_link})
     return Adopted(first_link=first_link)

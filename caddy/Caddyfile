@@ -20,7 +20,17 @@
 		# (clickjacking). X-Frame-Options can't name an allowed site, so the
 		# CSP directive does it. Telegram's phone and desktop apps open the
 		# page directly, not in a frame, and are unaffected.
-		Content-Security-Policy "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+		#
+		# The rest of the policy is defence in depth against injected script:
+		# even if some text ever slipped into the page as HTML, the browser
+		# would refuse to run script from anywhere but our own files and
+		# Telegram's Mini App library, and could send data only back to us.
+		#   style 'unsafe-inline': React's style={...} and the map library
+		#     set inline styles; styles cannot run code, so this is safe.
+		#   img: the map tiles (OpenStreetMap, or MapTiler with a key).
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.maptiler.com; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+		# Features this site never uses, switched off for any script on it.
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
 		-Server
 	}
 
