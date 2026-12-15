@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
 import { AppBar } from "./components/AppBar";
+import { Icon } from "./components/icons";
 import { TabBar, type Tab } from "./components/TabBar";
 import { RangeProvider } from "./range";
 import { reducedMotion } from "./hooks/useCountUp";
@@ -9,6 +10,7 @@ import { Records } from "./screens/Records";
 import { Today } from "./screens/Today";
 import { takeTokenFromUrl, WebAuth, type WebStart } from "./screens/WebAuth";
 import { activityFromUrl, NavContext, scrollToFocus, type Nav } from "./nav";
+import { disablePush } from "./push";
 import { tg } from "./telegram";
 
 // The charts library is most of the download (~280 KB). Loaded only when a
@@ -43,7 +45,12 @@ function useSession(): [Session, () => void, () => void] {
   }, []);
 
   const logOut = useCallback(() => {
-    void webAuth.logout().finally(() => setSession({ state: "web-auth", start: { kind: "login" } }));
+    // This browser stops getting the account's notifications first, while
+    // the login that may turn them off still exists (a shared computer).
+    void disablePush()
+      .catch(() => {})
+      .then(() => webAuth.logout())
+      .finally(() => setSession({ state: "web-auth", start: { kind: "login" } }));
   }, []);
 
   useEffect(() => {
@@ -85,6 +92,77 @@ function useTelegramBack(tab: Tab, layered: boolean, back: () => void) {
     tg.BackButton.onClick(back);
     return () => tg?.BackButton.offClick(back);
   }, [tab, layered, back]);
+}
+
+/**
+ * The website has no Telegram back button, so a layered screen (the
+ * notifications, an open workout) closes three ways, as in an app:
+ *  - the back button drawn at the top (WebBackButton below)
+ *  - Escape, on a computer
+ *  - the browser's or the phone's own back - each layer is a history entry,
+ *    so Android's back gesture closes the workout instead of leaving the app.
+ * `depth` is how many layers are open; history follows it.
+ */
+function useWebBack(depth: number, back: () => void) {
+  const backRef = useRef(back);
+  backRef.current = back;
+  const entries = useRef(0);
+  const ignoreNextPop = useRef(false);
+
+  useEffect(() => {
+    if (tg) return;
+    const onPop = () => {
+      if (ignoreNextPop.current) {
+        ignoreNextPop.current = false;
+        return;
+      }
+      if (entries.current > 0) {
+        entries.current -= 1;
+        backRef.current();
+      }
+    };
+    // One back per open layer, even if Escape is pressed twice before the
+    // first one lands - a second history.back() would leave the app.
+    let backing = false;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || backing || entries.current === 0) return;
+      backing = true;
+      window.history.back();
+    };
+    const onPopDone = () => (backing = false);
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("popstate", onPopDone);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("popstate", onPopDone);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tg) return;
+    while (entries.current < depth) {
+      window.history.pushState({ layer: entries.current + 1 }, "");
+      entries.current += 1;
+    }
+    if (entries.current > depth) {
+      // Closed from inside the page (a tapped notification, a link): drop
+      // the history entries it leaves behind, without closing anything else.
+      const extra = entries.current - depth;
+      entries.current = depth;
+      ignoreNextPop.current = true;
+      window.history.go(-extra);
+    }
+  }, [depth]);
+}
+
+function WebBackButton() {
+  return (
+    <button className="web-back" aria-label="חזרה" onClick={() => window.history.back()}>
+      <Icon name="chevronRight" size={22} stroke={2.2} />
+    </button>
+  );
 }
 
 /**
@@ -130,16 +208,41 @@ function LogoutCorner({ onLogout }: { onLogout(): void }) {
   );
 }
 
+/** Where a tapped phone notification asked to land, read once on load; then the URL is cleaned. */
+const launch = (() => {
+  const params = new URLSearchParams(window.location.search);
+  const tabs: Tab[] = ["today", "workouts", "health", "goals", "records"];
+  const tab = params.get("tab") as Tab | null;
+  const result = {
+    tab: tab && tabs.includes(tab) ? tab : null,
+    focus: params.get("focus"),
+    notifications: params.get("open") === "notifications",
+    activity: activityFromUrl(),
+  };
+  // Cleaned so closing the screen it opened, then reloading, doesn't open it again.
+  const once = ["tab", "focus", "open", "source", "activity"];
+  if (once.some((k) => params.has(k))) {
+    once.forEach((k) => params.delete(k));
+    const query = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+  }
+  return result;
+})();
+
 export function App() {
   const [session, loadWeb, logOut] = useSession();
   // Opened from a post-workout message (?activity=123): straight to that workout.
-  const [activityId, setActivityId] = useState<number | null>(activityFromUrl);
-  const [tab, setTab] = useState<Tab>(() => (activityFromUrl() ? "workouts" : "today"));
+  const [activityId, setActivityId] = useState<number | null>(launch.activity);
+  // Or from a phone notification: ?tab=health&focus=metric-x, or
+  // ?open=notifications (push.py's url_for).
+  const [tab, setTab] = useState<Tab>(() => (launch.activity ? "workouts" : launch.tab ?? "today"));
   // The bell's screen. Drawn over the tab rather than instead of it, so
   // closing it leaves the tab - and how far down it was scrolled - as it was.
   // `closing` keeps it on screen for its exit, which runs the entry backwards
   // into the bell it came out of.
-  const [notifications, setNotifications] = useState<{ origin: Origin | null; closing: boolean } | null>(null);
+  const [notifications, setNotifications] = useState<{ origin: Origin | null; closing: boolean } | null>(
+    () => (launch.notifications ? { origin: null, closing: false } : null),
+  );
   const notificationsOpen = notifications !== null;
   const openNotifications = useCallback((origin: Origin | null) => setNotifications({ origin, closing: false }), []);
   const closeNotifications = useCallback(() => {
@@ -152,10 +255,11 @@ export function App() {
     else setTab("today");
   }, [activityId, notificationsOpen, closeNotifications]);
   useTelegramBack(tab, activityId !== null || notificationsOpen, back);
+  useWebBack((activityId !== null ? 1 : 0) + (notificationsOpen ? 1 : 0), back);
   useScrollLock(notificationsOpen);
 
   // A card that sends the user somewhere can name a spot to scroll to.
-  const [focus, setFocus] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(launch.focus);
   const nav = useMemo<Nav>(() => ({
     openTab(next, target) {
       setActivityId(null);
@@ -231,6 +335,7 @@ export function App() {
         <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
           <ActivityPage id={activityId} />
         </Suspense>
+        {!tg && !notificationsOpen && <WebBackButton />}
       </NavContext.Provider>
     );
   }
@@ -257,6 +362,7 @@ export function App() {
           onClosed={() => setNotifications(null)}
         />
       )}
+      {notifications && !notifications.closing && !tg && <WebBackButton />}
     </RangeProvider>
     </NavContext.Provider>
   );

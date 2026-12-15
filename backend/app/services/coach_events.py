@@ -40,7 +40,7 @@ from app.models.coach_event import (
 )
 from app.models.user import User
 from app.services.account_lifecycle import AccountState, state_of
-from app.services import notifications
+from app.services import notifications, push
 from app.services.ai_budget import budget_exhausted
 
 logger = logging.getLogger(__name__)
@@ -208,12 +208,14 @@ def deliver(session: Session, event_id: int) -> str:
     # And onto the Mini App's notifications screen, in the same commit as the
     # status: a notification for a message that was never marked sent would
     # be followed by a second one when the retry sends it again.
-    notifications.record(
-        session, user.id, event.kind, text,
-        notifications.source_key_for_event(event.id), notifications.link_for_event(session, event),
-    )
+    source_key = notifications.source_key_for_event(event.id)
+    link = notifications.link_for_event(session, event)
+    notifications.record(session, user.id, event.kind, text, source_key, link)
     event.status = STATUS_SENT
     event.sent_at = datetime.now(timezone.utc)
     session.add(event)
     session.commit()
+    # After the commit, so the phone never buzzes for a message that was
+    # rolled back; the event is SENT now, so no retry reaches this twice.
+    push.send_to_user(session, user.id, text, link, tag=source_key)
     return "sent"

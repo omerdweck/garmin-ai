@@ -162,3 +162,23 @@
   padding: 12px 20px;
   margin-top: 22px;
 }
+
+/* "The email comes from ..." under every check-your-email message. */
+.sender-hint {
+  display: block;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 14px);
+  background: var(--skeleton);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sender-address {
+  color: var(--text);
+  font-weight: 600;
+  direction: ltr;
+  unicode-bidi: isolate;
+  word-break: break-all;
+}

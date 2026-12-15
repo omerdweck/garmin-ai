@@ -95,13 +95,14 @@ def record(
     *,
     created_at: Optional[datetime] = None,
     read_at: Optional[datetime] = None,
-) -> None:
+) -> bool:
     """
     Adds the notification to the session's transaction; the caller commits.
     ON CONFLICT DO NOTHING, for the same reason as coach_events.record_event:
     a check-then-insert would let two retries both pass the check.
+    Returns whether it is new (False: this message was recorded before).
     """
-    session.execute(
+    result = session.execute(
         insert(Notification)
         .values(
             user_id=user_id,
@@ -114,18 +115,21 @@ def record(
         )
         .on_conflict_do_nothing(constraint="uq_notification_user_source")
     )
+    return bool(result.rowcount)
 
 
 def record_safely(
     session: Session, user_id: int, kind: str, text: str, source_key: str, link: Optional[dict] = None
-) -> None:
-    """record() and commit, for a message that has already gone out. Never raises."""
+) -> bool:
+    """record() and commit, for a message that has already gone out. Never raises; False on failure."""
     try:
-        record(session, user_id, kind, text, source_key, link)
+        new = record(session, user_id, kind, text, source_key, link)
         session.commit()
+        return new
     except Exception:
         session.rollback()
         logger.exception("Could not record a %s notification for user %s", kind, user_id)
+        return False
 
 
 # --- the backfill ------------------------------------------------------------
