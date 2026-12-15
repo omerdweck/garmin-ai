@@ -104,6 +104,7 @@ def _settings_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton("📅 סיכום שבועי", callback_data="weekly:menu")],
             [InlineKeyboardButton("📣 הודעות מהמאמן", callback_data="notify:menu")],
             [InlineKeyboardButton("👤 מה המאמן יודע עליי", callback_data="profile:show")],
+            [InlineKeyboardButton("🌐 כניסה לאתר", callback_data="weblink:new")],
             [InlineKeyboardButton("🔌 ניתוק זמני (הנתונים נשמרים)", callback_data="settings:unlink")],
             [InlineKeyboardButton("🗑 מחיקת המשתמש והנתונים", callback_data="settings:delete")],
         ]

@@ -26,6 +26,7 @@ from app.bot_texts import (
     TERMS_DECLINED,
     WELCOME,
 )
+from app.bot.web_link import is_web_link, offer_web_link
 from app.core.config import settings
 from app.core.crypto import encrypt
 from app.core.garmin_client import GarminAuthError, GarminRateLimitError, login_to_garmin
@@ -87,6 +88,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     much of onboarding actually runs - a returning user should never be
     asked to redo a step they've already completed.
     """
+    # Arrived from the website's "continue in Telegram" (t.me/<bot>?start=w_...):
+    # that question comes before anything else this chat might be asked.
+    if is_web_link(context.args or []):
+        await offer_web_link(update, context.args[0])
+        return ConversationHandler.END
+
     with Session(engine) as session:
         state, _ = resolve_state(session, update.effective_chat.id)
 

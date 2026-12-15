@@ -52,6 +52,22 @@ def verify_email(to: str, display_name: str, token: str) -> Email:
     )
 
 
+def link_verify_email(to: str, display_name: str, token: str) -> Email:
+    """A Telegram member adding a website login: the address proves itself, then the login works."""
+    return Email(
+        to=to,
+        subject="אימות המייל לכניסה לאתר",
+        body=(
+            f"היי {display_name},\n\n"
+            "ביקשת להוסיף כניסה לאתר לחשבון הטלגרם שלך. כדי לסיים, פתח את הקישור:\n"
+            f"{_link('verify', token)}\n\n"
+            f"הקישור תקף ל־{settings.web_verify_link_hours} שעות ועובד פעם אחת. "
+            "מיד אחריו אפשר להתחבר לאתר עם המייל והסיסמה שבחרת, ולראות שם את כל הנתונים ואת השיחה עם המאמן."
+            + SIGNATURE
+        ),
+    )
+
+
 def already_registered(to: str) -> Email:
     """
     Someone tried to sign up with an address we already know. Told only to

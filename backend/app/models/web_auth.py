@@ -35,10 +35,16 @@ SIGNUP_UNVERIFIED = "unverified"  # registered, email link not opened yet
 SIGNUP_PENDING = "pending"  # email verified, waiting for the owner
 SIGNUP_APPROVED = "approved"  # a User row now exists
 SIGNUP_REJECTED = "rejected"
+# An existing (Telegram) member adding a website login to their own account:
+# user_id is set from the start, and verifying the email completes it - no
+# owner approval, the account is already approved.
+SIGNUP_LINKING = "linking"
 
 # auth_token.purpose
 PURPOSE_VERIFY_EMAIL = "verify_email"
 PURPOSE_RESET_PASSWORD = "reset_password"
+PURPOSE_LINK_TELEGRAM = "link_telegram"  # sent by the bot to a member's own chat
+PURPOSE_LINK_WEB = "link_web"  # made by the website for a logged-in member, opened in the bot
 
 
 class WebSignup(SQLModel, table=True):

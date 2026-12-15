@@ -18,16 +18,19 @@ process neither waits on SMTP nor needs to import the worker's code.
 """
 
 import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.celery_app import celery_app
 from app.core.config import settings
 from app.core.security import create_web_token, password_problem
 from app.core.web_cookies import ACCESS_COOKIE, ACCESS_PATH, REFRESH_COOKIE, REFRESH_PATH, require_same_site
 from app.db.session import get_session
+from app.models.user import User
+from app.models.web_auth import SIGNUP_APPROVED
 from app.routers.miniapp import get_miniapp_user_id
 from app.schemas.user import NormalizedEmail
 from app.services import rate_limit, web_auth, web_emails
@@ -108,6 +111,17 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=200)
 
 
+class LinkRequest(BaseModel):
+    token: str = Field(max_length=200)
+    email: NormalizedEmail
+    password: str = Field(max_length=200)
+    display_name: str = Field(min_length=1, max_length=60)
+
+
+class TelegramLinkResponse(BaseModel):
+    url: str
+
+
 class ForgotRequest(BaseModel):
     email: NormalizedEmail
 
@@ -149,10 +163,62 @@ def verify(body: TokenRequest, request: Request, session: Session = Depends(get_
     signup = web_auth.verify_email(session, body.token)
     if signup is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid or expired link")
+    if signup.status == SIGNUP_APPROVED:
+        # A Telegram member's own account: done, no owner involved. They are
+        # told in the bot too, with a way to undo it if it wasn't them.
+        celery_app.send_task("app.tasks.notify_user_of_web_login_task", args=[signup.user_id])
+        return StatusResponse(status="linked")
     # The owner is asked in the bot, by the worker: this process has no
     # Telegram token to spare and no reason to wait for Telegram.
     celery_app.send_task("app.tasks.notify_admin_of_web_signup_task", args=[signup.id])
     return StatusResponse(status="pending")
+
+
+# --- an existing Telegram member adds a website login ------------------------------
+
+LINK_REFUSALS = {
+    web_auth.LINK_BAD_TOKEN: (
+        status.HTTP_400_BAD_REQUEST,
+        "הקישור לא תקף, כבר נוצל או שפג תוקפו. בקש קישור חדש בבוט עם הפקודה /website.",
+    ),
+    web_auth.LINK_EMAIL_TAKEN: (
+        status.HTTP_409_CONFLICT,
+        "הכתובת הזו כבר רשומה לחשבון אחר. בקש קישור חדש בבוט ונסה כתובת אחרת.",
+    ),
+    web_auth.LINK_ALREADY: (
+        status.HTTP_409_CONFLICT,
+        "לחשבון הזה כבר יש כניסה לאתר. התחבר עם המייל והסיסמה, או השתמש ב\"שכחתי סיסמה\".",
+    ),
+}
+
+
+@router.post("/link", response_model=StatusResponse, status_code=status.HTTP_202_ACCEPTED)
+def link_telegram_account(body: LinkRequest, request: Request, session: Session = Depends(get_session)) -> StatusResponse:
+    """The form opened from the bot's /website link (services/web_auth.start_link)."""
+    _limit(f"token-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _check_password(body.password)
+    outcome = web_auth.start_link(session, body.token, body.email, body.password, body.display_name)
+    if outcome.status != web_auth.LINK_OK:
+        code, message = LINK_REFUSALS[outcome.status]
+        raise HTTPException(status_code=code, detail=message)
+    _send_email(web_emails.link_verify_email(body.email, body.display_name, outcome.verify_token))
+    return StatusResponse(status="check_email")
+
+
+@router.post("/telegram-link", response_model=TelegramLinkResponse)
+def telegram_link(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> TelegramLinkResponse:
+    """
+    Where the website's "continue in Telegram" button goes: straight to the
+    bot for a member who already has Telegram, or to the bot with a one-time
+    code that joins this Telegram to the account (bot/web_link.py).
+    """
+    username = settings.telegram_bot_username.lstrip("@")
+    if not username:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="bot not configured")
+    chat_id = session.exec(select(User.telegram_chat_id).where(User.id == user_id)).first()
+    if chat_id is not None:
+        return TelegramLinkResponse(url=f"https://t.me/{username}")
+    return TelegramLinkResponse(url=f"https://t.me/{username}?start={web_auth.telegram_link_token(session, user_id)}")
 
 
 # --- login ---------------------------------------------------------------------

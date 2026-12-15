@@ -31,6 +31,7 @@ from app.bot.coach import enter_chat_mode, exit_chat_mode, on_talk_about_it, sho
 from app.bot.common import LEGACY_BTN_PLAN, LEGACY_BTN_WEEK, BTN_ACTIVITIES, BTN_ADD_ACTIVITY, LEGACY_BTN_BUILD_WORKOUT, BTN_CALORIES, BTN_COACH, BTN_EXIT_CHAT, BTN_METRICS, BTN_PLAN, BTN_RACES, BTN_RECORDS, BTN_SETTINGS, BTN_SYNC, BTN_WEEK
 from app.bot.manual_activity import add_activity_start, on_manual_step, on_manual_text
 from app.bot.metrics import _quick_lookup, on_metric_drilldown, show_metrics, sync_now
+from app.bot.web_link import on_join, on_no, on_undo, website_command
 from app.bot.web_signups import on_web_signup_decision
 from app.bot.onboarding import ASK_EMAIL, ASK_PASSWORD, AWAITING_TERMS, ask_password, cancel, do_link, on_join_decision, on_join_request, on_terms_response, start
 from app.bot.profile import on_profile_action, show_profile
@@ -71,6 +72,7 @@ def build_application() -> Application:
     application.add_handler(CommandHandler("records", _quick_lookup(format_records)))
     application.add_handler(CommandHandler("settings", show_settings))
     application.add_handler(CommandHandler("profile", show_profile))
+    application.add_handler(CommandHandler("website", website_command))
     # Deliberately absent from set_my_commands below - see admin().
     application.add_handler(CommandHandler("admin", admin))
 
@@ -126,6 +128,10 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(on_join_request, pattern=r"^join:request$"))
     application.add_handler(CallbackQueryHandler(on_join_decision, pattern=r"^join_decide:"))
     application.add_handler(CallbackQueryHandler(on_web_signup_decision, pattern=r"^web_signup:"))
+    application.add_handler(CallbackQueryHandler(website_command, pattern=r"^weblink:new$"))
+    application.add_handler(CallbackQueryHandler(on_undo, pattern=r"^weblink:undo$"))
+    application.add_handler(CallbackQueryHandler(on_join, pattern=r"^weblink:join:"))
+    application.add_handler(CallbackQueryHandler(on_no, pattern=r"^weblink:no$"))
     # Ordered narrowest-first: "acttype_menu" would otherwise be swallowed
     # by the broader "acttype:" pattern.
     application.add_handler(CallbackQueryHandler(on_records, pattern=r"^records$"))
@@ -151,6 +157,7 @@ async def _register_commands(application: Application) -> None:
             ("sync", "סנכרון מול גרמין"),
             ("settings", "הגדרות"),
             ("profile", "מה המאמן יודע עליי"),
+            ("website", "כניסה לאתר"),
             ("start", "חיבור חשבון גרמין"),
         ]
     )

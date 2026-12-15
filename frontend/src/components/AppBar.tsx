@@ -20,11 +20,14 @@ export function AppBar({
   name,
   onAlerts,
   onLogout,
+  onTelegram,
 }: {
   name: string;
   onAlerts(origin: Origin | null): void;
   /** Website only: inside Telegram there is nothing to log out of. */
   onLogout?: () => void;
+  /** Website only: continue the same conversation in the bot. */
+  onTelegram?: () => void;
 }) {
   const unread = useUnread();
   const photo = tg?.initDataUnsafe.user?.photo_url;
@@ -53,6 +56,7 @@ export function AppBar({
     <div className="app-bar">
       <div className="app-actions">
         {onLogout && <button className="logout-button" onClick={onLogout}>התנתק</button>}
+        {onTelegram && <button className="telegram-button" onClick={onTelegram}>טלגרם ✈️</button>}
         <span className="avatar" aria-hidden="true">
           {photo ? <img src={photo} alt="" referrerPolicy="no-referrer" /> : initial || <Icon name="heart" size={18} />}
         </span>

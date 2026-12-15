@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { authenticate, LoggedOutError, NotMemberError, webAuth, webMe } from "./api";
+import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
 import { AppBar } from "./components/AppBar";
 import { TabBar, type Tab } from "./components/TabBar";
 import { RangeProvider } from "./range";
@@ -117,6 +117,11 @@ function Message({ title, text }: { title: string; text: string }) {
   );
 }
 
+/** Website only: the bot, joined to this same account (api.ts, openTelegram). */
+function continueInTelegram() {
+  openTelegram().catch(() => window.alert("לא הצלחנו לפתוח את טלגרם כרגע. נסה שוב בעוד רגע."));
+}
+
 function LogoutCorner({ onLogout }: { onLogout(): void }) {
   return (
     <button className="logout-button" style={{ position: "fixed", top: 16, insetInlineEnd: 16 }} onClick={onLogout}>
@@ -203,10 +208,18 @@ export function App() {
   if (!session.garminLinked) {
     return (
       <>
-        <Message
-          title={`שלום ${session.name}`.trim()}
-          text={tg ? "כדי לראות נתונים, חבר את Garmin בבוט." : "החשבון מוכן. חיבור Garmin מהאתר יתווסף בקרוב."}
-        />
+        {tg ? (
+          <Message title={`שלום ${session.name}`.trim()} text="כדי לראות נתונים, חבר את Garmin בבוט." />
+        ) : (
+          <main className="center">
+            <div>
+              <div className="brand"><b>Garmin</b><span>Assistant</span></div>
+              <h1>{`שלום ${session.name}`.trim()}</h1>
+              <p>החשבון מוכן. כדי לראות נתונים, חבר את Garmin דרך הבוט בטלגרם - זה לוקח דקה.</p>
+              <button className="telegram-button large" onClick={continueInTelegram}>המשך בטלגרם ✈️</button>
+            </div>
+          </main>
+        )}
         {!tg && <LogoutCorner onLogout={logOut} />}
       </>
     );
@@ -226,7 +239,7 @@ export function App() {
     <NavContext.Provider value={nav}>
     <RangeProvider>
       <main className="app" inert={notificationsOpen}>
-        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} />
+        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
           {tab === "workouts" && <Workouts />}

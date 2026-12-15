@@ -149,6 +149,28 @@ export const webAuth = {
   verify: (token: string) => authPost("verify", { token }),
   forgot: (email: string) => authPost("password/forgot", { email }),
   reset: (token: string, password: string) => authPost("password/reset", { token, password }),
+  link: (token: string, email: string, password: string, display_name: string) =>
+    authPost("link", { token, email, password, display_name }),
   logout: () => authPost("logout", {}),
   logoutEverywhere: () => authPost("logout-all", {}),
 };
+
+/**
+ * "Continue in Telegram": the bot, plus a one-time code when this account
+ * has no Telegram yet (the bot then asks before joining it).
+ *
+ * A tab is opened at once, inside the click, and pointed at the link when it
+ * arrives: a tab opened after waiting for the server is what popup blockers stop.
+ */
+export async function openTelegram(): Promise<void> {
+  const tab = window.open("about:blank", "_blank");
+  if (tab) tab.opener = null;
+  try {
+    const { url } = await apiPost<{ url: string }>("/api/web/auth/telegram-link");
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}

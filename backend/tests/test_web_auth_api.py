@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.web_cookies import ACCESS_COOKIE, CSRF_HEADER, CSRF_VALUE, REFRESH_COOKIE
 from app.db.session import engine, get_session
 from app.models.user import User
-from app.models.web_auth import WebSignup
+from app.models.web_auth import WebSignup, naive_now
 from app.services import web_auth
 from app.services.sync_lock import _redis
 from app.webapp import app
@@ -328,3 +328,56 @@ def test_the_api_really_connects_as_web_rw(migrated):
     """Guards every test above: they prove nothing if this connection were the superuser."""
     with Session(migrated) as s:
         assert s.exec(text("SELECT current_user")).one()[0] == "web_rw"
+
+
+# --- one account in both places --------------------------------------------------
+
+def test_a_telegram_member_links_the_website_through_the_bots_link(client, admin_db, outbox):
+    user = User(telegram_chat_id=123, is_active=True, terms_accepted_at=naive_now())
+    admin_db.add(user)
+    admin_db.commit()
+    link = web_auth.issue_link_token(admin_db, user.id)
+
+    body = {"token": link, "email": "dana@example.com", "password": PASSWORD, "display_name": "Dana"}
+    assert client.post("/api/web/auth/link", json=body, headers=CSRF).status_code == 202
+    token = _token_from(_emails(outbox)[-1][2], "verify")
+    reply = client.post("/api/web/auth/verify", json={"token": token}, headers=CSRF)
+
+    assert reply.json()["status"] == "linked"
+    assert ("app.tasks.notify_user_of_web_login_task",) == outbox.call_args_list[-1].args
+    assert outbox.call_args_list[-1].kwargs["args"] == [user.id]
+    assert _login(client).status_code == 200
+    assert client.get("/api/web/me").json()["user_id"] == user.id  # the same account, as web_rw
+
+
+def test_the_link_endpoint_says_why_it_refuses(client, admin_db, outbox):
+    admin_db.add(User(email="dana@example.com", hashed_password="x", telegram_chat_id=1, is_active=True))
+    user = User(telegram_chat_id=2, is_active=True, terms_accepted_at=naive_now())
+    admin_db.add(user)
+    admin_db.commit()
+    body = {"email": "dana@example.com", "password": PASSWORD, "display_name": "Dana"}
+
+    taken = client.post("/api/web/auth/link", json={**body, "token": web_auth.issue_link_token(admin_db, user.id)}, headers=CSRF)
+    bad = client.post("/api/web/auth/link", json={**body, "token": "nope"}, headers=CSRF)
+
+    assert taken.status_code == 409 and bad.status_code == 400
+    assert "/website" in bad.json()["detail"]
+
+
+def test_continue_in_telegram(client, admin_db, outbox, monkeypatch):
+    monkeypatch.setattr(settings, "telegram_bot_username", "@garmin_test_bot")
+    user_id = _member(client, admin_db, outbox)
+    _login(client)
+
+    url = client.post("/api/web/auth/telegram-link", headers=CSRF).json()["url"]
+    assert url.startswith("https://t.me/garmin_test_bot?start=w_")
+    code = url.split("start=")[1]
+    assert web_auth.peek_web_link(admin_db, code).id == user_id
+
+    # Once the account has Telegram, the button simply opens the bot.
+    web_auth.accept_web_link(admin_db, code, chat_id=777)
+    assert client.post("/api/web/auth/telegram-link", headers=CSRF).json()["url"] == "https://t.me/garmin_test_bot"
+
+
+def test_continue_in_telegram_needs_a_login(client):
+    assert client.post("/api/web/auth/telegram-link", headers=CSRF).status_code == 401
