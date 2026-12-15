@@ -94,10 +94,17 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.poll_watch_uploads",
         "schedule": crontab(minute="10,40", hour="6-21"),
     },
-    # 03:35, when nothing else runs: the security log keeps 180 days.
+    # Every 15 minutes at 2/17/32/47, clear of the :00 syncs and the
+    # :05/:15/:25 dispatchers: the app's health, to the owner. Its heartbeat
+    # is what the server's own check (scripts/healthcheck.sh) watches.
+    "health-check": {
+        "task": "app.tasks.health_check_task",
+        "schedule": crontab(minute="2,17,32,47"),
+    },
+    # 03:45, after the nightly backup at 03:30: the security log keeps 180 days.
     "prune-audit-log": {
         "task": "app.tasks.prune_audit_log",
-        "schedule": crontab(hour=3, minute=35),
+        "schedule": crontab(hour=3, minute=45),
     },
     "dispatch-daily-summaries": {
         "task": "app.tasks.dispatch_daily_summaries",
