@@ -5,12 +5,15 @@ Served by its own process (app/webapp.py), not by app/main.py, and under
 /api only - Caddy forwards /api/* and nothing else, so the website's paused
 /auth and /garmin routes are not reachable from the internet at all.
 
-Two steps:
-  1. POST /api/auth with Telegram's signed initData. Verified against the
-     bot token (app/core/telegram_webapp.py); a valid launch from an
-     approved user gets a short-lived JWT.
-  2. Every other endpoint takes that JWT as `Authorization: Bearer ...`
-     and runs for that user only.
+Two ways in, to the same endpoints:
+  - Inside Telegram: POST /api/auth with Telegram's signed initData,
+    verified against the bot token (app/core/telegram_webapp.py). A valid
+    launch from an approved user gets a short-lived JWT, sent back as
+    `Authorization: Bearer ...`.
+  - In a browser: the website's session cookie, from /api/web/auth/login
+    (app/routers/web_auth.py). Requests that change something must also
+    carry the cross-site header (app/core/web_cookies.py).
+Either way, every endpoint runs for that one user only.
 
 Status codes, deliberately distinct:
   401 - we don't know it came from Telegram (forged, expired, other bot,
@@ -28,20 +31,22 @@ migration), and a whole-row load would ask for the rest.
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.core import clock
 from app.core.config import settings
-from app.core.security import create_miniapp_token, decode_miniapp_token
+from app.core.security import create_miniapp_token, decode_miniapp_token, decode_web_token
+from app.core.web_cookies import ACCESS_COOKIE, require_same_site
 from app.core.telegram_webapp import InitDataError, validate_init_data
 from app.db.session import get_session
 from app.models.garmin_account import GarminAccount
 from app.models.history_import import HistoryImport
 from app.models.user import User
-from app.services import activity_page, app_sync, dashboard_stats, notifications, workout_stats
+from app.models.web_auth import WebSignup
+from app.services import activity_page, app_sync, dashboard_stats, notifications, web_auth, workout_stats
 
 router = APIRouter(prefix="/api", tags=["miniapp"])
 
@@ -81,6 +86,7 @@ def _garmin_linked(session: Session, user_id: int) -> bool:
 
 
 def get_miniapp_user_id(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
     session: Session = Depends(get_session),
 ) -> int:
@@ -88,14 +94,40 @@ def get_miniapp_user_id(
     The dependency every data endpoint uses. Re-checks the user on each
     request rather than trusting the token alone: an account deleted while
     the page is open must stop answering immediately, not in an hour.
+
+    A Bearer token means the Mini App; otherwise the website's cookie. The
+    header wins when both are present, so a Mini App request is never
+    judged by a cookie it didn't know it was sending.
     """
-    user_id = decode_miniapp_token(credentials.credentials) if credentials else None
+    if credentials is not None:
+        user_id = decode_miniapp_token(credentials.credentials)
+    else:
+        user_id = _web_user_id(request, session)
     if user_id is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or expired token")
     # A single-column select returns the value itself: True, False or None.
     is_active = session.exec(select(User.is_active).where(User.id == user_id)).first()
     if not is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="not an active user")
+    return user_id
+
+
+def _web_user_id(request: Request, session: Session) -> Optional[int]:
+    """
+    The user behind a website cookie, or None. The session is looked up on
+    every request, so logging out elsewhere or a password reset ends it at
+    once rather than when the 15-minute token runs out.
+    """
+    raw = request.cookies.get(ACCESS_COOKIE)
+    decoded = decode_web_token(raw) if raw else None
+    if decoded is None:
+        return None
+    user_id, session_id = decoded
+    if not web_auth.session_is_live(session, session_id, user_id):
+        return None
+    # Only a cookie can be sent by a browser without the page asking, so
+    # only cookie requests need the cross-site check.
+    require_same_site(request)
     return user_id
 
 
@@ -127,6 +159,23 @@ def auth(body: AuthRequest, session: Session = Depends(get_session)) -> AuthResp
 @router.get("/me", response_model=MeResponse)
 def me(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> MeResponse:
     return MeResponse(user_id=user_id, garmin_linked=_garmin_linked(session, user_id))
+
+
+class WebMe(BaseModel):
+    user_id: int
+    display_name: str
+    email: Optional[str]
+    garmin_linked: bool
+
+
+@router.get("/web/me", response_model=WebMe)
+def web_me(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> WebMe:
+    """Who is logged in to the website: enough for the page's header and its first screen."""
+    email = session.exec(select(User.email).where(User.id == user_id)).first()
+    name = session.exec(select(WebSignup.display_name).where(WebSignup.user_id == user_id)).first()
+    return WebMe(
+        user_id=user_id, display_name=name or "", email=email, garmin_linked=_garmin_linked(session, user_id)
+    )
 
 
 class HistoryStatus(BaseModel):

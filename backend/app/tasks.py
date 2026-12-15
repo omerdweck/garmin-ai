@@ -23,6 +23,7 @@ from app.core.claude_client import (
     generate_weekly_summary,
 )
 from app.core.config import settings
+from app.core.email import EmailNotConfiguredError, send_email
 from app.core.crypto import decrypt
 from app.core.garmin_client import (
     GarminAuthError,
@@ -37,6 +38,7 @@ from app.models.garmin_account import GarminAccount
 from app.models import notification as notification_kinds
 from app.models.plan_session import week_index
 from app.models.user import User
+from app.models.web_auth import SIGNUP_PENDING, WebSignup
 from app.services.calorie_tracking import (
     ABANDON_AFTER_DAYS,
     consumed_on,
@@ -726,6 +728,41 @@ def deliver_coach_event_task(self, event_id: int) -> None:
             logger.exception("Coach event %s failed", event_id)
             raise self.retry(exc=exc)
     logger.info("Coach event %s: %s", event_id, outcome)
+
+
+@celery_app.task(bind=True, max_retries=4, default_retry_delay=60, soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def send_email_task(self, to: str, subject: str, body: str) -> None:
+    """
+    The website's emails (services/web_emails.py). Queued by the API process
+    so a page never waits on SMTP, and retried here: a verification or reset
+    link that silently never arrives is a user locked out.
+    """
+    try:
+        send_email(to=to, subject=subject, body=body)
+    except EmailNotConfiguredError:
+        # Retrying cannot conjure credentials. Loud, because a website with
+        # no mail cannot verify anyone.
+        logger.error("Website email not sent - SMTP is not configured (subject: %s)", subject)
+    except Exception as exc:
+        logger.warning("Email send failed (subject: %s) - retrying", subject, exc_info=True)
+        raise self.retry(exc=exc)
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def notify_admin_of_web_signup_task(signup_id: int) -> None:
+    """A website signup just verified its email: ask the owner in the bot, like a bot join request."""
+    from app.bot.web_signups import signup_decision_keyboard, signup_request_text
+    from app.services import web_auth
+
+    if not settings.is_admin_configured:
+        logger.warning("Web signup %s is waiting, but no admin chat is configured to approve it", signup_id)
+        return
+    with Session(engine) as session:
+        signup = session.get(WebSignup, signup_id)
+        if signup is None or signup.status != SIGNUP_PENDING:
+            return
+        text = signup_request_text(signup, waiting=len(web_auth.pending_signups(session)))
+    send_telegram_message(settings.admin_chat_id, text, markdown=False, reply_markup=signup_decision_keyboard(signup_id))
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)

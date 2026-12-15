@@ -1,13 +1,20 @@
 /**
  * Talking to our API (the webapp service behind Caddy, /api/*).
  *
+ * Inside Telegram:
  * 1. authenticate() sends Telegram's signed initData to /api/auth and gets
  *    back a JWT that is valid for an hour.
  * 2. apiGet() / apiPost() send that token with every request. If it has expired
  *    (401), it asks for a new one once and repeats the request.
- *
  * The token lives only in memory, never in localStorage: closing the Mini
  * App throws it away, and a new launch brings fresh initData anyway.
+ *
+ * In a browser (the website):
+ * The login sets two HttpOnly cookies that this code never sees - the
+ * browser sends them by itself. A 401 means the 15-minute one ran out:
+ * one call to /api/web/auth/refresh renews both, then the request is
+ * repeated. Every request carries the X-Requested-With header, which the
+ * API demands of cookie requests that change something.
  */
 
 import { tg } from "./telegram";
@@ -16,6 +23,18 @@ export type AuthResult = { first_name: string; garmin_linked: boolean };
 
 /** Telegram vouches for this person, but they aren't an approved user (403). */
 export class NotMemberError extends Error {}
+
+/** The website session is gone (logged out, expired, or ended elsewhere): show the login screen. */
+export class LoggedOutError extends Error {}
+
+/** The API's own words for a refused request (wrong password, weak password, too many attempts). */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+const SAME_SITE = { "X-Requested-With": "garmin-ai" };
 
 let token: string | null = null;
 
@@ -33,11 +52,26 @@ export async function authenticate(): Promise<AuthResult> {
   return { first_name: body.first_name, garmin_linked: body.garmin_linked };
 }
 
+/** Several requests can hit a 401 at once: they share one refresh, since each refresh retires the token before it. */
+let refreshing: Promise<boolean> | null = null;
+
+function refreshWebSession(): Promise<boolean> {
+  refreshing ??= fetch("/api/web/auth/refresh", { method: "POST", headers: SAME_SITE })
+    .then((res) => res.ok)
+    .catch(() => false)
+    .finally(() => (refreshing = null));
+  return refreshing;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const send = () =>
     fetch(path, {
       ...init,
-      headers: { ...(init.headers as Record<string, string>), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        ...(init.headers as Record<string, string>),
+        ...(tg ? {} : SAME_SITE),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
 
   let res = await send();
@@ -45,6 +79,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     // The hour is up (or the page slept): one fresh login, one retry.
     await authenticate();
     res = await send();
+  } else if (res.status === 401) {
+    if (!(await refreshWebSession())) throw new LoggedOutError();
+    res = await send();
+    if (res.status === 401) throw new LoggedOutError();
   }
   if (res.status === 403) throw new NotMemberError();
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
@@ -63,3 +101,54 @@ export function apiPost<T>(path: string, body: unknown = {}): Promise<T> {
     body: JSON.stringify(body),
   });
 }
+
+// --- the website's login ---------------------------------------------------
+
+export type WebMe = { user_id: number; display_name: string; email: string | null; garmin_linked: boolean };
+
+/** Who is logged in, or LoggedOutError. Called once on load, outside Telegram. */
+export function webMe(): Promise<WebMe> {
+  return apiGet<WebMe>("/api/web/me");
+}
+
+/** The login routes answer with their own errors, which the forms show as they are. */
+async function authPost(path: string, body: unknown): Promise<string> {
+  const res = await fetch(`/api/web/auth/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...SAME_SITE },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, describe(res.status, data.detail));
+  return data.status as string;
+}
+
+/** A message a person can act on. Pydantic's own validation errors arrive as a list. */
+function describe(status: number, detail: unknown): string {
+  if (typeof detail === "string" && /[\u0590-\u05FF]/.test(detail)) return detail; // already Hebrew, from the API
+  switch (status) {
+    case 401:
+      return "מייל או סיסמה שגויים.";
+    case 403:
+      return "הבקשה שלך עדיין ממתינה לאישור.";
+    case 429:
+      return "יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.";
+    case 400:
+      return "הקישור לא תקף או שפג תוקפו.";
+    case 422:
+      return "יש לבדוק את הפרטים שהוזנו.";
+    default:
+      return "משהו השתבש. נסה שוב.";
+  }
+}
+
+export const webAuth = {
+  login: (email: string, password: string) => authPost("login", { email, password }),
+  register: (email: string, password: string, display_name: string, accept_terms: boolean) =>
+    authPost("register", { email, password, display_name, accept_terms }),
+  verify: (token: string) => authPost("verify", { token }),
+  forgot: (email: string) => authPost("password/forgot", { email }),
+  reset: (token: string, password: string) => authPost("password/reset", { token, password }),
+  logout: () => authPost("logout", {}),
+  logoutEverywhere: () => authPost("logout-all", {}),
+};

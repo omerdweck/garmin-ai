@@ -25,6 +25,7 @@ from app.models.plan_session import PlanSession
 from app.models.training_plan import TrainingPlan
 from app.models.usage_event import UsageEvent
 from app.models.user import User
+from app.models.web_auth import PURPOSE_RESET_PASSWORD, PURPOSE_VERIFY_EMAIL, AuthToken, WebSession, WebSignup, naive_now
 from app.services.account_lifecycle import _user_owned_tables, delete_user_completely
 from app.services.signup_control import is_approved
 
@@ -52,6 +53,18 @@ def _fill_every_table(session, make_activity, user):
     session.add(HistoryImport(
         user_id=user.id, newest_date=date.today(), oldest_date=date.today(), next_date=date.today(), days_total=1,
     ))
+
+    # The website login rows, including a verification link that points at
+    # the signup rather than the user - the one the user_id sweep can't see.
+    signup = WebSignup(
+        email=f"u{user.id}@example.com", password_hash="h", display_name="U",
+        terms_accepted_at=naive_now(), user_id=user.id,
+    )
+    session.add(signup)
+    session.add(WebSession(user_id=user.id, refresh_hash=f"r{user.id}", expires_at=naive_now()))
+    session.add(AuthToken(purpose=PURPOSE_RESET_PASSWORD, token_hash=f"p{user.id}", user_id=user.id, expires_at=naive_now()))
+    session.commit()
+    session.add(AuthToken(purpose=PURPOSE_VERIFY_EMAIL, token_hash=f"v{user.id}", signup_id=signup.id, expires_at=naive_now()))
 
     plan = TrainingPlan(user_id=user.id, discipline="running", plan="p")
     meal = MealPlan(user_id=user.id, approach="a", target_calories=2000)

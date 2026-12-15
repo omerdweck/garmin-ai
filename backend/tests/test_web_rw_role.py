@@ -1,0 +1,92 @@
+"""
+What the public API process can and cannot touch in the database.
+
+The grants are the last line of defence: if the website's code has a bug or
+an injection, these decide what an attacker could actually do with it. So
+they are checked against the real migration chain, as the role itself,
+rather than trusted from reading the migration.
+"""
+
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
+
+from app.db.session import engine
+
+BACKEND = Path(__file__).resolve().parent.parent
+
+
+def _reset_schema():
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+
+
+@pytest.fixture(scope="module")
+def migrated():
+    _reset_schema()
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND / "alembic"))
+    command.upgrade(config, "head")
+    with engine.begin() as conn:
+        conn.execute(text("""INSERT INTO "user" (id, is_active, is_admin, created_at) VALUES (1, true, false, now())"""))
+    try:
+        yield
+    finally:
+        _reset_schema()
+
+
+def _as_web_rw(sql: str) -> None:
+    """Runs one statement as web_rw, inside a transaction that is always rolled back."""
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            conn.execute(text("SET LOCAL ROLE web_rw"))
+            conn.execute(text(sql))
+        finally:
+            trans.rollback()
+
+
+ALLOWED = [
+    """INSERT INTO web_signup (email, password_hash, display_name, status, terms_accepted_at, requested_at)
+       VALUES ('a@b.c', 'x', 'A', 'unverified', now(), now())""",
+    """INSERT INTO auth_token (purpose, token_hash, user_id, created_at, expires_at)
+       VALUES ('reset_password', 'h', 1, now(), now())""",
+    """INSERT INTO web_session (user_id, refresh_hash, created_at, last_used_at, expires_at)
+       VALUES (1, 'h', now(), now(), now())""",
+    """SELECT id, email, hashed_password, is_active, terms_accepted_at FROM "user" """,
+    """UPDATE "user" SET hashed_password = 'x' WHERE id = 1""",
+    # Inherited from miniapp_ro: the dashboard keeps working.
+    "SELECT * FROM activity",
+    "SELECT user_id, last_sync_at FROM garmin_account",
+]
+
+FORBIDDEN = [
+    # A User is created only by the owner's approval, in the bot.
+    """INSERT INTO "user" (is_active, is_admin, created_at) VALUES (true, true, now())""",
+    """UPDATE "user" SET is_active = true""",
+    """UPDATE "user" SET is_admin = true""",
+    # The secrets that stay out of the public process.
+    "SELECT encrypted_token FROM garmin_account",
+    "SELECT * FROM chat_message",
+    "SELECT * FROM join_request",
+    "SELECT * FROM usage_event",
+    # And no deleting anything, anywhere.
+    "DELETE FROM web_session",
+    "DELETE FROM activity",
+]
+
+
+@pytest.mark.parametrize("sql", ALLOWED)
+def test_web_rw_can(migrated, sql):
+    _as_web_rw(sql)
+
+
+@pytest.mark.parametrize("sql", FORBIDDEN)
+def test_web_rw_cannot(migrated, sql):
+    with pytest.raises(ProgrammingError, match="permission denied"):
+        _as_web_rw(sql)

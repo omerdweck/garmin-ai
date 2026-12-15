@@ -1,0 +1,311 @@
+/**
+ * The website's way in: login, signup, the email links, password reset.
+ * Shown only outside Telegram - inside it, Telegram vouches for the person.
+ *
+ * Every screen here talks to /api/web/auth (api.ts, webAuth). The answers
+ * that would tell a stranger whether an address is registered (signup,
+ * forgot password) are the same "check your email" for everyone; the
+ * difference is told only to the inbox.
+ */
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ApiError, webAuth } from "../api";
+import "./webauth.css";
+
+export type WebStart =
+  | { kind: "login" }
+  | { kind: "verify"; token: string }
+  | { kind: "reset"; token: string };
+
+type View =
+  | "login"
+  | "register"
+  | "forgot"
+  | "reset"
+  | "verifying"
+  | "check-email"
+  | "verified"
+  | "verify-failed"
+  | "reset-done"
+  | "pending";
+
+const MIN_PASSWORD = 10;
+
+/**
+ * Tokens arrive in the address bar from an email link (?verify=, ?reset=).
+ * Read once and removed at once: left there, they would end up in the
+ * browser's history and in any screenshot of the page.
+ */
+export function takeTokenFromUrl(): WebStart {
+  const url = new URL(window.location.href);
+  const verify = url.searchParams.get("verify");
+  const reset = url.searchParams.get("reset");
+  if (!verify && !reset) return { kind: "login" };
+  url.searchParams.delete("verify");
+  url.searchParams.delete("reset");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return verify ? { kind: "verify", token: verify } : { kind: "reset", token: reset! };
+}
+
+export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): void }) {
+  const [view, setView] = useState<View>(() =>
+    start.kind === "verify" ? "verifying" : start.kind === "reset" ? "reset" : "login",
+  );
+  const token = start.kind === "login" ? "" : start.token;
+
+  // The verification link is used up by opening it: once, even in React's
+  // development double-render.
+  const verified = useRef(false);
+  useEffect(() => {
+    if (start.kind !== "verify" || verified.current) return;
+    verified.current = true;
+    webAuth.verify(token).then(
+      () => setView("verified"),
+      () => setView("verify-failed"),
+    );
+  }, [start.kind, token]);
+
+  switch (view) {
+    case "login":
+      return <Login go={setView} onLoggedIn={onLoggedIn} />;
+    case "register":
+      return <Register go={setView} />;
+    case "forgot":
+      return <Forgot go={setView} />;
+    case "reset":
+      return <Reset token={token} go={setView} />;
+    case "verifying":
+      return <Notice title="מאמת…" />;
+    case "check-email":
+      return (
+        <Notice title="בדוק את המייל 📬" go={setView}>
+          אם הכתובת תקינה, שלחנו אליה מייל עם קישור. לא הגיע תוך כמה דקות? כדאי לבדוק גם בספאם.
+        </Notice>
+      );
+    case "verified":
+      return (
+        <Notice title="המייל אומת ✅" go={setView}>
+          הבקשה שלך עברה לאישור. נשלח לך מייל ברגע שהיא תאושר, ואז אפשר יהיה להתחבר.
+        </Notice>
+      );
+    case "verify-failed":
+      return (
+        <Notice title="הקישור לא תקף" go={setView}>
+          ייתכן שכבר השתמשת בו, או שעברו יותר מ־24 שעות. אפשר להירשם שוב עם אותה כתובת.
+        </Notice>
+      );
+    case "reset-done":
+      return (
+        <Notice title="הסיסמה עודכנה ✅" go={setView}>
+          נותקת מכל המכשירים. אפשר להתחבר עכשיו עם הסיסמה החדשה.
+        </Notice>
+      );
+    case "pending":
+      return (
+        <Notice title="עוד רגע…" go={setView}>
+          הבקשה שלך עדיין ממתינה לאישור. נשלח לך מייל ברגע שהיא תאושר.
+        </Notice>
+      );
+  }
+}
+
+// --- the screens ---------------------------------------------------------------
+
+type Go = (view: View) => void;
+
+function Login({ go, onLoggedIn }: { go: Go; onLoggedIn(): void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const form = useSubmit(async () => {
+    try {
+      await webAuth.login(email, password);
+      onLoggedIn();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) return go("pending");
+      throw err;
+    }
+  });
+
+  return (
+    <Shell title="התחברות">
+      <form onSubmit={form.submit} className="auth-form">
+        <Field label="מייל" type="email" autoComplete="username" value={email} onChange={setEmail} />
+        <Field label="סיסמה" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+        <FormError error={form.error} />
+        <button className="auth-primary" disabled={form.busy}>התחבר</button>
+      </form>
+      <div className="auth-links">
+        <button type="button" onClick={() => go("forgot")}>שכחתי סיסמה</button>
+        <button type="button" onClick={() => go("register")}>אין לך חשבון? הרשמה</button>
+      </div>
+    </Shell>
+  );
+}
+
+function Register({ go }: { go: Go }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [terms, setTerms] = useState(false);
+  const form = useSubmit(async () => {
+    await webAuth.register(email, password, name.trim(), terms);
+    go("check-email");
+  });
+
+  return (
+    <Shell title="הרשמה">
+      <form onSubmit={form.submit} className="auth-form">
+        <Field label="שם" autoComplete="given-name" value={name} onChange={setName} maxLength={60} />
+        <Field label="מייל" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <Field
+          label="סיסמה"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+          minLength={MIN_PASSWORD}
+          hint={`לפחות ${MIN_PASSWORD} תווים`}
+        />
+        <label className="auth-check">
+          <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />
+          <span>קראתי ואני מסכים לתנאי השימוש ולמדיניות הפרטיות</span>
+        </label>
+        <FormError error={form.error} />
+        <button className="auth-primary" disabled={form.busy}>שלח בקשה</button>
+      </form>
+      <p className="auth-note">כל בקשה עוברת אישור ידני לפני שאפשר להתחבר.</p>
+      <div className="auth-links">
+        <button type="button" onClick={() => go("login")}>כבר יש לך חשבון? התחברות</button>
+      </div>
+    </Shell>
+  );
+}
+
+function Forgot({ go }: { go: Go }) {
+  const [email, setEmail] = useState("");
+  const form = useSubmit(async () => {
+    await webAuth.forgot(email);
+    go("check-email");
+  });
+
+  return (
+    <Shell title="איפוס סיסמה">
+      <form onSubmit={form.submit} className="auth-form">
+        <Field label="מייל" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <FormError error={form.error} />
+        <button className="auth-primary" disabled={form.busy}>שלח קישור לאיפוס</button>
+      </form>
+      <div className="auth-links">
+        <button type="button" onClick={() => go("login")}>חזרה להתחברות</button>
+      </div>
+    </Shell>
+  );
+}
+
+function Reset({ token, go }: { token: string; go: Go }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const form = useSubmit(async () => {
+    if (password !== again) throw new ApiError(0, "הסיסמאות לא זהות.");
+    await webAuth.reset(token, password);
+    go("reset-done");
+  });
+
+  return (
+    <Shell title="סיסמה חדשה">
+      <form onSubmit={form.submit} className="auth-form">
+        <Field
+          label="סיסמה חדשה"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+          minLength={MIN_PASSWORD}
+          hint={`לפחות ${MIN_PASSWORD} תווים`}
+        />
+        <Field label="שוב, לאימות" type="password" autoComplete="new-password" value={again} onChange={setAgain} />
+        <FormError error={form.error} />
+        <button className="auth-primary" disabled={form.busy}>עדכן סיסמה</button>
+      </form>
+    </Shell>
+  );
+}
+
+// --- pieces ----------------------------------------------------------------------
+
+function Shell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="auth-page">
+      <div className="brand" aria-label="Garmin Assistant"><b>Garmin</b><span>Assistant</span></div>
+      <section className="card auth-card">
+        <h1>{title}</h1>
+        {children}
+      </section>
+    </main>
+  );
+}
+
+function Notice({ title, go, children }: { title: string; go?: Go; children?: ReactNode }) {
+  return (
+    <Shell title={title}>
+      {children && <p className="auth-text">{children}</p>}
+      {go && (
+        <div className="auth-links">
+          <button type="button" onClick={() => go("login")}>להתחברות</button>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+function Field(props: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  type?: string;
+  autoComplete?: string;
+  minLength?: number;
+  maxLength?: number;
+  hint?: string;
+}) {
+  return (
+    <label className="auth-field">
+      <span>{props.label}</span>
+      <input
+        type={props.type ?? "text"}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        autoComplete={props.autoComplete}
+        minLength={props.minLength}
+        maxLength={props.maxLength ?? 200}
+        dir={props.type === "email" || props.type === "password" ? "ltr" : "auto"}
+        required
+      />
+      {props.hint && <small>{props.hint}</small>}
+    </label>
+  );
+}
+
+function FormError({ error }: { error: string | null }) {
+  return error ? <p className="auth-error" role="alert">{error}</p> : null;
+}
+
+/** A form's submit: one request at a time, and the API's message shown if it says no. */
+function useSubmit(action: () => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, submit };
+}
