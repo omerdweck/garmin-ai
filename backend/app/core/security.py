@@ -8,6 +8,7 @@ the server can verify it wasn't tampered with just by checking the
 signature, with no DB lookup needed.
 """
 
+import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -80,3 +81,72 @@ def generate_verification_token() -> str:
     is built specifically to be unguessable.
     """
     return secrets.token_urlsafe(32)
+
+
+# --- the website -------------------------------------------------------------
+
+# A third audience, for the same reason as the Mini App's: a website token
+# cannot be replayed against anything else signed with secret_key, and the
+# old /auth/login tokens (no audience) cannot open the website.
+WEB_AUDIENCE = "web"
+
+# bcrypt reads only the first 72 bytes of a password. Longer ones are
+# refused rather than silently cut, so two different long passwords can
+# never be the same password. 72 bytes is 72 English letters but only 36
+# Hebrew ones, which is why the limit is in bytes.
+PASSWORD_MIN_CHARS = 10
+PASSWORD_MAX_BYTES = 72
+
+
+def password_problem(password: str) -> Optional[str]:
+    """None for an acceptable password, otherwise what is wrong with it (Hebrew, for the page)."""
+    if len(password) < PASSWORD_MIN_CHARS:
+        return f"הסיסמה צריכה להיות לפחות {PASSWORD_MIN_CHARS} תווים"
+    if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        return "הסיסמה ארוכה מדי"
+    return None
+
+
+# Checked against when the email is unknown, so "no such account" takes as
+# long as "wrong password" and response time doesn't reveal who is registered.
+_DUMMY_HASH = pwd_context.hash("not-a-real-password-just-for-timing")
+
+
+def verify_password_or_dummy(plain_password: str, hashed_password: Optional[str]) -> bool:
+    if hashed_password is None:
+        pwd_context.verify(plain_password, _DUMMY_HASH)
+        return False
+    return verify_password(plain_password, hashed_password)
+
+
+def create_web_token(user_id: int, session_id: int) -> str:
+    """
+    The website's short-lived access token. Carries the session id so a
+    revoked session is refused at once, not when the token runs out.
+    """
+    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.web_access_token_minutes)
+    payload = {"sub": str(user_id), "sid": session_id, "exp": expire, "aud": WEB_AUDIENCE}
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_web_token(token: str) -> Optional[tuple[int, int]]:
+    """(user id, session id) from a valid, unexpired website token; None for anything else."""
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm], audience=WEB_AUDIENCE)
+        return int(payload["sub"]), int(payload["sid"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return None
+
+
+def new_secret_token() -> str:
+    """For links and refresh tokens: 256 random bits, safe in a URL."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_secret_token(token: str) -> str:
+    """
+    What the database keeps instead of the token. SHA-256, not bcrypt: the
+    token is 256 random bits, so there is nothing to brute-force and no
+    need for a slow hash - and a fast one can be looked up by equality.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

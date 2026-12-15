@@ -82,6 +82,24 @@ class Settings(BaseSettings):
     # WebView left open is the riskier place for a long-lived token.
     miniapp_token_minutes: int = 60
 
+    # Website login (stage 2). The page is the Mini App itself, served from
+    # miniapp_url, so emailed links point there too.
+    # A short access token in one cookie, a long refresh token in another:
+    # a stolen access token is worth 15 minutes, and the refresh token can be
+    # revoked on the server at any time (see app/models/web_auth.py).
+    web_access_token_minutes: int = 15
+    web_session_days: int = 30
+    web_verify_link_hours: int = 24
+    web_reset_link_minutes: int = 30
+    # Off only for local development and tests over plain http, where a
+    # browser would refuse to send a Secure cookie back.
+    web_cookie_secure: bool = True
+    # Login attempts per 15 minutes. Per email, so one account can't be
+    # guessed at; per address, so many accounts can't be guessed from one
+    # place. Signups and reset requests share the per-address limit.
+    web_login_attempts_per_email: int = 5
+    web_login_attempts_per_ip: int = 20
+
     # Anthropic API key for the AI coach. Deliberately OPTIONAL (unlike the
     # credentials above): everything that doesn't involve Claude - linking
     # Garmin, syncing, the metrics buttons - must keep working before a key
