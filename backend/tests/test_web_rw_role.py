@@ -60,6 +60,7 @@ ALLOWED = [
        VALUES (1, 'h', now(), now(), now())""",
     """SELECT id, email, hashed_password, is_active, terms_accepted_at FROM "user" """,
     """UPDATE "user" SET hashed_password = 'x' WHERE id = 1""",
+    """UPDATE "user" SET email = 'a@b.co' WHERE id = 1""",  # completing a Telegram member's link
     # Inherited from miniapp_ro: the dashboard keeps working.
     "SELECT * FROM activity",
     "SELECT user_id, last_sync_at FROM garmin_account",
@@ -70,6 +71,7 @@ FORBIDDEN = [
     """INSERT INTO "user" (is_active, is_admin, created_at) VALUES (true, true, now())""",
     """UPDATE "user" SET is_active = true""",
     """UPDATE "user" SET is_admin = true""",
+    """UPDATE "user" SET telegram_chat_id = 5""",  # only the bot joins a chat to an account
     # The secrets that stay out of the public process.
     "SELECT encrypted_token FROM garmin_account",
     "SELECT * FROM chat_message",

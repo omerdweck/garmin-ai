@@ -749,6 +749,23 @@ def send_email_task(self, to: str, subject: str, body: str) -> None:
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def notify_user_of_web_login_task(user_id: int) -> None:
+    """
+    A Telegram member's account just gained a website login: say so in their
+    own chat, with a button that removes it. If someone else got hold of the
+    bot's link, this is where the real owner finds out.
+    """
+    from app.bot.web_link import undo_keyboard, web_login_added_text
+
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        if user is None or user.telegram_chat_id is None or user.email is None:
+            return
+        chat_id, email = user.telegram_chat_id, user.email
+    send_telegram_message(chat_id, web_login_added_text(email), markdown=False, reply_markup=undo_keyboard())
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def notify_admin_of_web_signup_task(signup_id: int) -> None:
     """A website signup just verified its email: ask the owner in the bot, like a bot join request."""
     from app.bot.web_signups import signup_decision_keyboard, signup_request_text

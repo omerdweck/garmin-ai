@@ -13,6 +13,19 @@ The path through it:
   refresh       -> the same session with a new refresh token (rotation)
   request_reset / reset_password -> a new password, every session ended
 
+A Telegram member adding a website login to the account they already have:
+
+  issue_link_token -> (bot) a one-time link, sent to the member's own chat
+  start_link       -> web_signup (linking) for that user + a verification email
+  verify_email     -> the email and password are set on the existing user
+  undo_link        -> (bot) "that wasn't me": the website login is removed
+
+And the other way, a website member opening the bot:
+
+  telegram_link_token -> (website) a one-time code inside a t.me link
+  peek_web_link / accept_web_link -> (bot) after the member confirms, this
+                         Telegram chat joins the account they are logged in to
+
 Two rules run through all of it:
 
   - Nothing reveals whether an email is registered. Signup, login and reset
@@ -43,9 +56,12 @@ from app.core.security import (
 )
 from app.models.user import User
 from app.models.web_auth import (
+    PURPOSE_LINK_TELEGRAM,
+    PURPOSE_LINK_WEB,
     PURPOSE_RESET_PASSWORD,
     PURPOSE_VERIFY_EMAIL,
     SIGNUP_APPROVED,
+    SIGNUP_LINKING,
     SIGNUP_PENDING,
     SIGNUP_REJECTED,
     SIGNUP_UNVERIFIED,
@@ -147,19 +163,28 @@ def register(session: Session, email: str, password: str, display_name: str) -> 
 
 def verify_email(session: Session, raw_token: str) -> Optional[WebSignup]:
     """
-    The signup, now waiting for the owner - or None for a bad, used or
-    expired link. The caller asks the owner; nothing else happens until then.
+    The signup after its email link was opened - or None for a bad, used or
+    expired link. Two kinds:
+      - a new person: now `pending`; the caller asks the owner.
+      - a member linking their account: now `approved`, and the email and
+        password are on their User - they can log in at once.
     """
     token = _redeem_token(session, PURPOSE_VERIFY_EMAIL, raw_token)
     if token is None or token.signup_id is None:
         session.rollback()
         return None
     signup = session.get(WebSignup, token.signup_id)
-    if signup is None or signup.status != SIGNUP_UNVERIFIED:
+    if signup is None or signup.status not in (SIGNUP_UNVERIFIED, SIGNUP_LINKING):
         session.rollback()
         return None
-    signup.status = SIGNUP_PENDING
+
     signup.email_verified_at = naive_now()
+    if signup.status == SIGNUP_LINKING:
+        if not _complete_link(session, signup):
+            session.rollback()
+            return None
+    else:
+        signup.status = SIGNUP_PENDING
     session.add(signup)
     session.commit()
     session.refresh(signup)
@@ -224,6 +249,220 @@ def decide_signup(session: Session, signup_id: int, approved: bool) -> Optional[
     return Decision(signup=signup, user=user)
 
 
+# --- linking an existing Telegram account ----------------------------------------
+
+LINK_LIFETIME = timedelta(minutes=15)
+
+LINK_OK = "ok"
+LINK_BAD_TOKEN = "bad_token"  # wrong, used or expired link - ask the bot for a new one
+LINK_EMAIL_TAKEN = "email_taken"  # the address belongs to another account or request
+LINK_ALREADY = "already_linked"  # this account already has a website login
+
+
+@dataclass
+class LinkOutcome:
+    status: str
+    verify_token: Optional[str] = None  # set when status is LINK_OK: email it
+
+
+def issue_link_token(session: Session, user_id: int) -> str:
+    """
+    (bot) A link that lets whoever opens it add a website login to this
+    account. Sent only to the member's own Telegram chat, so holding it is
+    proof of the account - like the Mini App's signed launch. Short-lived
+    and single-use; asking again cancels the previous one.
+    """
+    raw = _issue_token(session, PURPOSE_LINK_TELEGRAM, LINK_LIFETIME, user_id=user_id)
+    session.commit()
+    return raw
+
+
+def start_link(session: Session, raw_token: str, email: str, password: str, display_name: str) -> LinkOutcome:
+    """
+    The form opened from the bot's link. Nothing is set on the account yet:
+    the address must prove itself first (verify_email), because it is what
+    password reset will trust from now on.
+
+    Told plainly when the address is taken: only someone holding a link from
+    this account's own chat can ask, so it is not an open door for probing
+    which addresses are registered.
+    """
+    email = normalize_email(email)
+    token = _redeem_token(session, PURPOSE_LINK_TELEGRAM, raw_token)
+    if token is None or token.user_id is None or not _user_still_allowed(session, token.user_id):
+        session.rollback()
+        return LinkOutcome(LINK_BAD_TOKEN)
+    user_id = token.user_id
+
+    if session.exec(select(User.hashed_password).where(User.id == user_id)).first():
+        session.commit()  # the link is spent either way
+        return LinkOutcome(LINK_ALREADY)
+    if session.exec(select(User.id).where(User.email == email)).first() is not None:
+        session.commit()
+        return LinkOutcome(LINK_EMAIL_TAKEN)
+
+    # One linking request per member: asking again with another address
+    # replaces the earlier one.
+    signup = session.exec(
+        select(WebSignup).where(WebSignup.user_id == user_id, WebSignup.status == SIGNUP_LINKING)
+    ).first()
+    holder = session.exec(select(WebSignup).where(WebSignup.email == email)).first()
+    if holder is not None and holder is not signup:
+        if holder.status != SIGNUP_UNVERIFIED:
+            session.commit()
+            return LinkOutcome(LINK_EMAIL_TAKEN)
+        # A stranger's unverified signup with this address proves nothing -
+        # whoever opens the newest link from that inbox owns it. Same rule
+        # as register(); its old link dies with it.
+        _cancel_tokens(session, holder.id)
+        if signup is None:
+            signup = holder
+        else:
+            holder.email = f"released-{holder.id}@invalid"
+            session.add(holder)
+            session.flush()
+
+    if signup is None:
+        signup = WebSignup(email=email, password_hash="", display_name="", terms_accepted_at=None)
+    signup.email = email
+    signup.password_hash = hash_password(password)
+    signup.display_name = display_name.strip()
+    signup.status = SIGNUP_LINKING
+    signup.user_id = user_id
+    terms = session.exec(select(User.terms_accepted_at).where(User.id == user_id)).first()
+    signup.terms_accepted_at = terms or naive_now()
+    session.add(signup)
+    session.flush()
+
+    verify = _issue_token(
+        session, PURPOSE_VERIFY_EMAIL, timedelta(hours=settings.web_verify_link_hours), signup_id=signup.id
+    )
+    session.commit()
+    return LinkOutcome(LINK_OK, verify_token=verify)
+
+
+def _cancel_tokens(session: Session, signup_id: int) -> None:
+    for old in session.exec(
+        select(AuthToken).where(AuthToken.signup_id == signup_id, AuthToken.used_at.is_(None))
+    ).all():
+        old.used_at = naive_now()
+        session.add(old)
+
+
+def _complete_link(session: Session, signup: WebSignup) -> bool:
+    """
+    The address proved itself: put it and the password on the member's own
+    account. Re-checked here, not trusted from when the form was sent - the
+    account may have been disabled, or have gained a login, since.
+    """
+    user_id = signup.user_id
+    if user_id is None or not _user_still_allowed(session, user_id):
+        return False
+    if session.exec(select(User.hashed_password).where(User.id == user_id)).first():
+        return False
+    if session.exec(select(User.id).where(User.email == signup.email, User.id != user_id)).first() is not None:
+        return False
+    session.exec(
+        update(User).where(User.id == user_id).values(email=signup.email, hashed_password=signup.password_hash)
+    )
+    signup.status = SIGNUP_APPROVED
+    signup.decided_at = naive_now()
+    logger.info("User %s added a website login", user_id)
+    return True
+
+
+def undo_link(session: Session, user_id: int) -> bool:
+    """
+    (bot) "That wasn't me" on the notice sent after a link. Removes the
+    website login - address, password, every browser session - and frees
+    the address. The Telegram account and all its data are untouched.
+    """
+    from sqlmodel import delete  # here: the API process never deletes, and never runs this
+
+    user = session.get(User, user_id)
+    if user is None or user.hashed_password is None:
+        return False
+    user.email = None
+    user.hashed_password = None
+    session.add(user)
+    end_all_sessions(session, user_id)
+    signup_ids = select(WebSignup.id).where(WebSignup.user_id == user_id)
+    session.exec(delete(AuthToken).where(AuthToken.signup_id.in_(signup_ids)))
+    session.exec(delete(AuthToken).where(AuthToken.user_id == user_id))
+    session.exec(delete(WebSignup).where(WebSignup.user_id == user_id))
+    session.commit()
+    logger.warning("User %s removed their website login ('that wasn't me')", user_id)
+    return True
+
+
+# --- from the website into the bot ------------------------------------------------
+
+# Telegram passes /start a parameter of at most 64 characters from
+# [A-Za-z0-9_-]; a token is 43 of those, so it fits with its prefix.
+WEB_LINK_PREFIX = "w_"
+
+WEB_LINK_OK = "ok"
+WEB_LINK_BAD_TOKEN = "bad_token"
+WEB_LINK_CHAT_TAKEN = "chat_taken"  # this Telegram already belongs to another account
+WEB_LINK_ALREADY = "already"  # this account and this chat are already one
+
+
+def telegram_link_token(session: Session, user_id: int) -> str:
+    """
+    (website) The /start parameter that tells the bot "this is the website
+    member who pressed the button". Short-lived and single-use; the bot also
+    asks before it joins anything, so a link sent to someone else can't
+    quietly attach their Telegram to the sender's account.
+    """
+    raw = _issue_token(session, PURPOSE_LINK_WEB, LINK_LIFETIME, user_id=user_id)
+    session.commit()
+    return WEB_LINK_PREFIX + raw
+
+
+def _web_link_token(session: Session, start_param: str) -> Optional[AuthToken]:
+    if not start_param.startswith(WEB_LINK_PREFIX):
+        return None
+    token = session.exec(
+        select(AuthToken).where(AuthToken.token_hash == hash_secret_token(start_param[len(WEB_LINK_PREFIX):]))
+    ).first()
+    if token is None or token.purpose != PURPOSE_LINK_WEB or token.used_at is not None or token.expires_at < naive_now():
+        return None
+    return token
+
+
+def peek_web_link(session: Session, start_param: str) -> Optional[User]:
+    """(bot) Whose account the link is for - to name it in the question - without using it up."""
+    token = _web_link_token(session, start_param)
+    if token is None or token.user_id is None or not _user_still_allowed(session, token.user_id):
+        return None
+    return session.get(User, token.user_id)
+
+
+def accept_web_link(session: Session, start_param: str, chat_id: int) -> tuple[str, Optional[User]]:
+    """(bot) The member said yes: this chat becomes the account's Telegram."""
+    token = _web_link_token(session, start_param)
+    if token is None or token.user_id is None or not _user_still_allowed(session, token.user_id):
+        return WEB_LINK_BAD_TOKEN, None
+    user = session.get(User, token.user_id)
+
+    owner = session.exec(select(User).where(User.telegram_chat_id == chat_id)).first()
+    if owner is not None:
+        return (WEB_LINK_ALREADY if owner.id == user.id else WEB_LINK_CHAT_TAKEN), owner
+    if user.telegram_chat_id is not None:
+        # The account already has another Telegram. Moving it is a bigger
+        # decision than a button should make.
+        return WEB_LINK_CHAT_TAKEN, None
+
+    token.used_at = naive_now()
+    user.telegram_chat_id = chat_id
+    session.add(token)
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    logger.info("User %s connected Telegram from the website", user.id)
+    return WEB_LINK_OK, user
+
+
 # --- login and sessions --------------------------------------------------------
 
 LOGIN_OK = "ok"
@@ -249,7 +488,7 @@ def log_in(session: Session, email: str, password: str) -> tuple[str, Optional[i
         return LOGIN_FAILED, None
 
     signup = session.exec(select(WebSignup).where(WebSignup.email == email)).first()
-    if signup is not None and signup.status in (SIGNUP_UNVERIFIED, SIGNUP_PENDING):
+    if signup is not None and signup.status in (SIGNUP_UNVERIFIED, SIGNUP_PENDING, SIGNUP_LINKING):
         if verify_password_or_dummy(password, signup.password_hash):
             return LOGIN_PENDING, None
         return LOGIN_FAILED, None

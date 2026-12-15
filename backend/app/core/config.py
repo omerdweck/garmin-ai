@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # Telegram bot token from @BotFather - required, no default, same
     # fail-loudly-at-startup pattern as the other credentials above.
     telegram_bot_token: str
+    # The bot's @username, without the @: the website's "continue in Telegram"
+    # button links to t.me/<this>. Empty hides the button.
+    telegram_bot_username: str = ""
 
     # Telegram Mini App (the visual dashboard opened from the chat). The URL
     # is what the bot's menu button opens; empty means "no Mini App yet", and
