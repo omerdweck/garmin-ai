@@ -4,11 +4,12 @@ else. There is no ON DELETE CASCADE in this schema, so a table the deletion
 forgets either keeps the user's data or makes Postgres refuse the delete.
 """
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import func, select
 
 from app.models.achievement import Achievement
+from app.models.activity_hour import ActivityHour
 from app.models.metric_alert import MetricAlert, MetricBaseline
 from app.models.workout import StoredWorkout
 from app.models.athlete_profile import AthleteProfile, CoachNote
@@ -52,6 +53,7 @@ def _fill_every_table(session, make_activity, user):
     ))
     session.add(UsageEvent(user_id=user.id, kind="chat", model="m"))
     session.add(AuditEvent(user_id=user.id, event="login", ip="1.2.3.4"))
+    session.add(ActivityHour(user_id=user.id, hour=datetime(2026, 1, 1, 10), channel="bot", requests=3))
     session.add(CalorieEntry(user_id=user.id, entry_date=date.today(), calories=500))
     session.add(CalorieBurnOverride(user_id=user.id, date=date.today(), calories=2400))
     session.add(PersonalRecord(user_id=user.id, record_type="run_5k", value=1500))

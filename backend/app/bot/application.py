@@ -5,13 +5,14 @@ Moved verbatim from the former single-file app/bot.py.
 """
 import logging
 
-from telegram import MenuButtonWebApp, WebAppInfo
+from telegram import MenuButtonWebApp, Update, WebAppInfo
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
     ConversationHandler,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -44,6 +45,14 @@ logger = logging.getLogger(__name__)
 
 
 
+async def _count_activity(update: Update, context) -> None:
+    from app.services import activity
+
+    chat = update.effective_chat
+    if chat is not None and chat.type == "private":
+        activity.record_chat(chat.id)
+
+
 def build_application() -> Application:
     application = (
         Application.builder()
@@ -53,6 +62,12 @@ def build_application() -> Application:
         .concurrent_updates(build_update_processor())
         .build()
     )
+
+    # One count per update for the admin dashboard's activity screens
+    # (services/activity.py). A group of its own, before all the others:
+    # only one handler runs in each group, so sharing -1 with the forms
+    # would swallow every typed answer.
+    application.add_handler(TypeHandler(Update, _count_activity), group=-2)
 
     onboarding = ConversationHandler(
         entry_points=[CommandHandler("start", start)],

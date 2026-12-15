@@ -110,7 +110,13 @@ export function apiPost<T>(path: string, body: unknown = {}): Promise<T> {
 
 // --- the website's login ---------------------------------------------------
 
-export type WebMe = { user_id: number; display_name: string; email: string | null; garmin_linked: boolean };
+export type WebMe = {
+  user_id: number;
+  display_name: string;
+  email: string | null;
+  garmin_linked: boolean;
+  is_admin?: boolean;
+};
 
 /** Who is logged in, or LoggedOutError. Called once on load, outside Telegram. */
 export function webMe(): Promise<WebMe> {

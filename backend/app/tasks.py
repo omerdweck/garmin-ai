@@ -1077,13 +1077,42 @@ def web_planner_task(user_id: int, action: str, params: dict | None = None) -> d
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def prune_audit_log() -> None:
-    """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py)."""
+    """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py); hourly activity about a year."""
     from app.services import audit
 
     with Session(engine) as session:
         removed = audit.prune(session)
     if removed:
         logger.info("Pruned %s old audit events", removed)
+    from app.services import activity
+
+    with Session(engine) as session:
+        activity.prune(session)
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_report_task(section: str, days: int) -> dict:
+    """One screen of the owner's dashboard (services/admin_reports.py), kept a minute for the next look."""
+    from app.services import admin_reports
+    from app.services.sync_lock import _redis
+
+    try:
+        with Session(engine) as session:
+            report = admin_reports.build(session, section, days, redis=_redis())
+    except Exception:
+        logger.exception("Admin report %s/%s failed", section, days)
+        return {"ok": False, "message": "הדוח לא נטען. נסה שוב בעוד רגע."}
+    admin_reports.keep(section, days, report)
+    return {"ok": True, "report": report}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def flush_activity_task() -> None:
+    """Every 15 minutes: the hourly request counters from Redis into activity_hour."""
+    from app.services import activity
+
+    with Session(engine) as session:
+        activity.flush(session)
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)

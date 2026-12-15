@@ -1,0 +1,170 @@
+/* The owner's dashboard (Admin.tsx): wide tables and a denser grid. */
+
+.admin-page {
+  padding-bottom: 60px;
+}
+
+@media (min-width: 960px) {
+  .app.admin-page {
+    max-width: 1320px;
+  }
+}
+
+.admin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.admin-refresh {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  margin-inline-start: auto;
+}
+
+/* Tiles in as many columns as fit, charts and tables across. */
+.admin-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .admin-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+}
+.admin-grid > .card:not(.stat-card) {
+  grid-column: span 2;
+}
+.admin-grid > .card.admin-wide {
+  grid-column: 1 / -1;
+}
+@media (max-width: 559px) {
+  .admin-grid > .card:not(.stat-card) {
+    grid-column: 1 / -1;
+  }
+}
+
+.admin-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  margin: 4px 0 12px;
+}
+
+/* A table wider than a phone scrolls sideways inside its card. */
+.admin-table-wrap {
+  overflow-x: auto;
+  margin-inline: -4px;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.admin-table th,
+.admin-table td {
+  padding: 9px 8px;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  vertical-align: top;
+}
+.admin-table th button {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
+}
+.admin-table th button.sorted {
+  color: var(--text);
+}
+.admin-table th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
+}
+.admin-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.admin-table tr.inactive {
+  opacity: 0.55;
+}
+.admin-table.compact td {
+  padding: 7px 4px;
+}
+.admin-table td.num {
+  font-variant-numeric: tabular-nums;
+}
+.admin-table .muted,
+.admin-list .muted {
+  color: var(--muted);
+}
+.admin-table .small {
+  font-size: 12px;
+}
+
+.admin-user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.admin-badge.warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.admin-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.admin-list li:last-child {
+  border-bottom: 0;
+}
+
+/* Room for the website's back button, which sits over the start of the page. */
+.admin-header {
+  padding-inline-start: 52px;
+}
+
+/* On a wide screen the back button follows the dashboard's own edge, not
+   the 900px column the other layered pages use (desktop.css). */
+@media (min-width: 960px) {
+  .admin-page ~ .web-back {
+    inset-inline-start: max(32px, calc((100vw - 1320px) / 2 + 32px));
+  }
+}
