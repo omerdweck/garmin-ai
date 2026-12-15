@@ -18,6 +18,7 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { addPasskey, listPasskeys, passkeysSupported, removePasskey, type PasskeyRow } from "../passkeys";
 import "./settings.css";
 import "./webauth.css";
 
@@ -232,6 +233,8 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
         )}
       </section>
 
+      {data.email !== null && passkeysSupported() && <Passkeys onLoggedOut={onLoggedOut} />}
+
       <DeleteAccount hasPassword={data.email !== null} onLoggedOut={onLoggedOut} onDeleted={onDeleted} />
     </main>
   );
@@ -291,6 +294,83 @@ function DeleteAccount({ hasPassword, onLoggedOut, onDeleted }: { hasPassword: b
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+/** Face ID / fingerprint for the website: add this device, see and remove the others. */
+function Passkeys({ onLoggedOut }: { onLoggedOut(): void }) {
+  const [rows, setRows] = useState<PasskeyRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
+
+  const load = () =>
+    listPasskeys()
+      .then(setRows)
+      .catch((err) => (err instanceof LoggedOutError ? onLoggedOut() : setRows([])));
+
+  useEffect(() => {
+    load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+      setNotice({ text: done, bad: false });
+      setConfirming(null);
+      await load();
+    } catch (err) {
+      if (err instanceof LoggedOutError) return onLoggedOut();
+      setNotice({ text: err instanceof ApiError ? err.message : "משהו השתבש. נסה שוב.", bad: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const day = (iso: string) => new Date(iso).toLocaleDateString("he-IL", { dateStyle: "short" });
+
+  return (
+    <section className="card settings-card">
+      <h2>🔑 כניסה עם Face ID או טביעת אצבע</h2>
+      <p className="auth-text">
+        אחרי שמוסיפים את המכשיר, נכנסים לאתר בלי להקליד סיסמה. הסיסמה ממשיכה לעבוד כרגיל.
+      </p>
+      {rows && rows.length > 0 && (
+        <ul className="passkey-list">
+          {rows.map((p) => (
+            <li key={p.id}>
+              <span>
+                <strong>{p.name}</strong>
+                <small>
+                  נוסף {day(p.created_at)}
+                  {p.last_used_at && ` · שימוש אחרון ${day(p.last_used_at)}`}
+                </small>
+              </span>
+              {confirming === p.id ? (
+                <span className="passkey-confirm">
+                  <button className="settings-secondary danger" disabled={busy} onClick={() => run(() => removePasskey(p.id), "מפתח הגישה נמחק.")}>
+                    מחק
+                  </button>
+                  <button className="settings-secondary" disabled={busy} onClick={() => setConfirming(null)}>
+                    ביטול
+                  </button>
+                </span>
+              ) : (
+                <button className="settings-secondary" disabled={busy} onClick={() => setConfirming(p.id)}>
+                  🗑
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="settings-secondary" disabled={busy} onClick={() => run(addPasskey, "נוסף. בפעם הבאה אפשר להיכנס בלי סיסמה.")}>
+        ➕ הוסף את המכשיר הזה
+      </button>
+      {notice && <p className={notice.bad ? "auth-error" : "auth-note"}>{notice.text}</p>}
     </section>
   );
 }

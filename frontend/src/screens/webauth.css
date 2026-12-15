@@ -184,3 +184,27 @@
   unicode-bidi: isolate;
   word-break: break-all;
 }
+
+/* Face ID / fingerprint login, under the password form. */
+.auth-passkey {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.auth-passkey-btn {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.auth-passkey-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

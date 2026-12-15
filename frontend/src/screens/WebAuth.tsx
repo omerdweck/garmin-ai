@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, webAuth } from "../api";
+import { loginWithPasskey, passkeysSupported } from "../passkeys";
 import "./webauth.css";
 
 export type WebStart =
@@ -188,11 +189,41 @@ function Login({ go, onLoggedIn }: { go: Go; onLoggedIn(): void }) {
         <FormError error={form.error} />
         <button className="auth-primary" disabled={form.busy}>התחבר</button>
       </form>
+      <PasskeyLogin onLoggedIn={onLoggedIn} />
       <div className="auth-links">
         <button type="button" onClick={() => go("forgot")}>שכחתי סיסמה</button>
         <button type="button" onClick={() => go("register")}>אין לך חשבון? הרשמה</button>
       </div>
     </Shell>
+  );
+}
+
+/** Face ID / fingerprint: only where the browser can do it, and only once one was added in Settings. */
+function PasskeyLogin({ onLoggedIn }: { onLoggedIn(): void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!passkeysSupported()) return null;
+
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPasskey();
+      onLoggedIn();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth-passkey">
+      <button type="button" className="auth-passkey-btn" disabled={busy} onClick={start}>
+        🔑 כניסה עם Face ID או טביעת אצבע
+      </button>
+      <FormError error={error} />
+    </div>
   );
 }
 

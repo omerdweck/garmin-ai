@@ -85,7 +85,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (res.status === 401) throw new LoggedOutError();
   }
   if (res.status === 403) throw new NotMemberError();
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  if (!res.ok) {
+    // A refusal the API worded for the member (Hebrew) is shown as it is.
+    const detail = (await res.json().catch(() => ({}))).detail;
+    if (typeof detail === "string" && /[\u0590-\u05FF]/.test(detail)) throw new ApiError(res.status, detail);
+    throw new Error(`${path}: ${res.status}`);
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

@@ -8,8 +8,8 @@ full set of models, not just whichever one happens to get imported first.
 
 from app.models.achievement import Achievement  # noqa: F401
 from app.models.activity import Activity  # noqa: F401
-from app.models.audit_event import AuditEvent  # noqa: F401
 from app.models.athlete_profile import AthleteProfile, CoachNote  # noqa: F401
+from app.models.audit_event import AuditEvent  # noqa: F401
 from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry  # noqa: F401
 from app.models.chat_message import ChatMessage  # noqa: F401
 from app.models.coach_event import CoachEvent  # noqa: F401
@@ -21,6 +21,7 @@ from app.models.join_request import JoinRequest  # noqa: F401
 from app.models.meal_plan import MealOption, MealPlan  # noqa: F401
 from app.models.metric_alert import MetricAlert, MetricBaseline  # noqa: F401
 from app.models.notification import Notification  # noqa: F401
+from app.models.passkey import Passkey  # noqa: F401
 from app.models.personal_record import PersonalRecord  # noqa: F401
 from app.models.plan_session import PlanSession  # noqa: F401
 from app.models.push_subscription import PushSubscription  # noqa: F401

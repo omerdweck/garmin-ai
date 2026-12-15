@@ -120,6 +120,14 @@ class Settings(BaseSettings):
     web_login_attempts_per_email: int = 5
     web_login_attempts_per_ip: int = 20
 
+    # Passkeys (WebAuthn). A passkey is bound to one domain - the "relying
+    # party id" - and a browser offers it only on that site. Empty: taken
+    # from MINIAPP_URL, the site's own address. Set both for local
+    # development, e.g. WEBAUTHN_RP_ID=localhost and
+    # WEBAUTHN_ORIGINS=http://localhost:5173 (comma-separated for several).
+    webauthn_rp_id: str = ""
+    webauthn_origins: str = ""
+
     # Anthropic API key for the AI coach. Deliberately OPTIONAL (unlike the
     # credentials above): everything that doesn't involve Claude - linking
     # Garmin, syncing, the metrics buttons - must keep working before a key
