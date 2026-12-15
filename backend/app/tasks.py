@@ -1069,3 +1069,17 @@ def prune_audit_log() -> None:
         removed = audit.prune(session)
     if removed:
         logger.info("Pruned %s old audit events", removed)
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def health_check_task() -> None:
+    """Every 15 minutes: the app's own health, to the owner (services/health.py)."""
+    from app.services import health
+    from app.services.sync_lock import _redis
+
+    def send(text: str) -> None:
+        if settings.is_admin_configured:
+            send_telegram_message(settings.admin_chat_id, text, markdown=False)
+
+    with Session(engine) as session:
+        health.run(session, _redis(), send)
