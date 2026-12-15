@@ -112,7 +112,7 @@ def test_recording_the_same_message_twice_is_a_no_op(session, make_user):
 def test_weekly_summary_is_recorded_when_sent(session, make_user):
     me = make_user()
     with patch("app.tasks.generate_weekly_summary", return_value="📅 *סיכום שבועי*"), \
-         patch("app.tasks.send_telegram_message"):
+         patch("app.services.delivery.send_telegram_message"):
         from app.tasks import send_weekly_summary_task
 
         send_weekly_summary_task(me.id)
@@ -125,7 +125,7 @@ def test_weekly_summary_is_recorded_when_sent(session, make_user):
 def test_an_empty_weekly_summary_records_nothing(session, make_user):
     me = make_user()
     with patch("app.tasks.generate_weekly_summary", return_value=None), \
-         patch("app.tasks.send_telegram_message"):
+         patch("app.services.delivery.send_telegram_message"):
         from app.tasks import send_weekly_summary_task
 
         send_weekly_summary_task(me.id)

@@ -39,7 +39,7 @@ from app.models.coach_event import (
     CoachEvent,
 )
 from app.models.user import User
-from app.services.account_lifecycle import AccountState, resolve_state
+from app.services.account_lifecycle import AccountState, state_of
 from app.services import notifications
 from app.services.ai_budget import budget_exhausted
 
@@ -167,11 +167,13 @@ def deliver(session: Session, event_id: int) -> str:
         return "already_handled"
 
     user = session.get(User, event.user_id)
-    if user is None or user.telegram_chat_id is None:
-        return _skip(session, event, "no_chat")
+    if user is None:
+        return _skip(session, event, "no_user")
 
-    state, _ = resolve_state(session, user.telegram_chat_id)
-    if state is not AccountState.ACTIVE:
+    # By user, not by chat: a website-only user gets the coach's messages
+    # too, in their notifications - and, more importantly, in the coach's
+    # own memory below, so "why?" on the website finds what it said.
+    if state_of(session, user) is not AccountState.ACTIVE:
         # Disconnected users asked us to stop; nothing unprompted reaches them.
         return _skip(session, event, "not_active")
 
@@ -197,7 +199,8 @@ def deliver(session: Session, event_id: int) -> str:
     # Sent before marking: a send that fails leaves the event pending so the
     # task's retry can try again. The lock above keeps that retry from
     # overlapping a send that is still in progress.
-    send_telegram_message(user.telegram_chat_id, text, reply_markup=keyboard_for(event))
+    if user.telegram_chat_id is not None:
+        send_telegram_message(user.telegram_chat_id, text, reply_markup=keyboard_for(event))
 
     # Into the history as the coach's own words, so "why?" right after it
     # is answered by a coach that knows what it just said.

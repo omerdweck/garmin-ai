@@ -61,6 +61,7 @@ from app.services.sync_lock import user_sync_lock
 from app.services.sync_lock import named_lock
 from app.services import history_import
 from app.services import notifications
+from app.services.delivery import notify
 from app.models.history_import import STATUS_PAUSED, HistoryImport
 from app.services.metrics_view import (
     WATCH_STALE_HOURS,
@@ -98,14 +99,11 @@ def _warn_if_watch_stale(session: Session, user: User) -> None:
             return  # already warned about this same episode
 
     text = format_watch_sync_line(session, user.id).strip()
-    send_telegram_message(user.telegram_chat_id, text)
+    # Keyed by the upload it is about: one warning per episode, as above.
+    notify(session, user, text, kind=notification_kinds.KIND_WATCH, source_key=f"watch_stale:{stamp.isoformat()}")
     account.watch_stale_notified_at = datetime.now(timezone.utc)
     session.add(account)
     session.commit()
-    # Keyed by the upload it is about: one warning per episode, as above.
-    notifications.record_safely(
-        session, user.id, notification_kinds.KIND_WATCH, text, f"watch_stale:{stamp.isoformat()}"
-    )
 
 
 # Hard ceilings per task. A Garmin call that never returns used to hold a
@@ -195,18 +193,21 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
             # aren't left silently un-synced until they happen to notice -
             # this fires for both a manual /sync and the scheduled sync.
             user = session.get(User, user_id)
-            if user is not None and user.telegram_chat_id is not None:
+            if user is not None:
                 text = "🔌 החיבור לגרמין פג תוקף. שלח /start כדי להתחבר מחדש."
-                send_telegram_message(user.telegram_chat_id, text)
-                notifications.record_safely(
-                    session, user.id, notification_kinds.KIND_ACCOUNT, text,
-                    f"garmin_auth:{clock.today().isoformat()}",
+                notify(
+                    session, user, text, kind=notification_kinds.KIND_ACCOUNT,
+                    source_key=f"garmin_auth:{clock.today().isoformat()}",
                 )
             return
 
         user = session.get(User, user_id)
-        if user is None or user.telegram_chat_id is None:
+        if user is None:
             return
+        # No Telegram check here: post-workout messages, records, anomaly
+        # alerts and the stale-watch warning are about the user, and reach
+        # whichever channels they have (services/delivery.py). Only the
+        # "sync done" reply at the very end needs a chat to answer in.
 
         # Before the notify_on_success split, deliberately: a new personal
         # record is worth telling someone about whether they pressed sync or
@@ -229,14 +230,13 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
 
         if broken_records:
             text = format_broken_records(broken_records)
-            send_telegram_message(user.telegram_chat_id, text)
             # The record itself is the key: the same number cannot be broken twice.
             key = "|".join(
                 f"{r.get('sport')}:{r.get('record_type')}:{r.get('value')}" for r in broken_records
             )
-            notifications.record_safely(
-                session, user.id, notification_kinds.KIND_RECORD, text, f"records:{key}",
-                notifications.tab_link("records"),
+            notify(
+                session, user, text, kind=notification_kinds.KIND_RECORD, source_key=f"records:{key}",
+                link=notifications.tab_link("records"),
             )
 
         # Anomalies are checked on every sync - it is a few queries over data
@@ -258,6 +258,11 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
             # that is the only cause of stale data the user can actually fix
             # - and staying quiet leaves them believing the bot is broken.
             _warn_if_watch_stale(session, user)
+            return
+
+        if user.telegram_chat_id is None:
+            # The 🔄 button lives in the bot; the website shows sync results
+            # on its own page rather than as a message.
             return
 
         # Send the refreshed numbers rather than a bare "done": the reason
@@ -491,7 +496,7 @@ def send_daily_summary_task(self, user_id: int) -> None:
     chat must not stop everyone else's summary."""
     with Session(engine) as session:
         user = session.get(User, user_id)
-        if user is None or user.telegram_chat_id is None:
+        if user is None:
             return
         if budget_exhausted(session):
             logger.warning("Daily summary skipped for user %s - monthly AI budget reached", user_id)
@@ -512,10 +517,9 @@ def send_daily_summary_task(self, user_id: int) -> None:
         # None means there was genuinely nothing to summarize - better to
         # stay quiet than to send an empty-handed daily message.
         if summary:
-            send_telegram_message(user.telegram_chat_id, summary)
-            notifications.record_safely(
-                session, user.id, notification_kinds.KIND_DAILY_SUMMARY, summary,
-                f"daily_summary:{clock.today().isoformat()}", notifications.tab_link("today"),
+            notify(
+                session, user, summary, kind=notification_kinds.KIND_DAILY_SUMMARY,
+                source_key=f"daily_summary:{clock.today().isoformat()}", link=notifications.tab_link("today"),
             )
 
 
@@ -531,7 +535,7 @@ def send_calorie_reminder_task(self, user_id: int) -> None:
     """
     with Session(engine) as session:
         user = session.get(User, user_id)
-        if user is None or user.telegram_chat_id is None:
+        if user is None:
             return
         if user.daily_calorie_target is None:
             # Turned tracking off between the dispatch and now.
@@ -553,14 +557,13 @@ def send_calorie_reminder_task(self, user_id: int) -> None:
                 "אם כן, פשוט תמשיך להזין ואפסיק לשאול 🙂\n\n"
                 "לכיבוי: 🍽 קלוריות ← ⚙️ הגדרות מעקב"
             )
-            send_telegram_message(user.telegram_chat_id, text)
+            notify(
+                session, user, text, kind=notification_kinds.KIND_REMINDER,
+                source_key=f"calorie_abandon:{clock.today().isoformat()}",
+            )
             user.calorie_abandon_prompted_at = datetime.now(timezone.utc)
             session.add(user)
             session.commit()
-            notifications.record_safely(
-                session, user.id, notification_kinds.KIND_REMINDER, text,
-                f"calorie_abandon:{clock.today().isoformat()}",
-            )
             return
 
         consumed = consumed_on(session, user.id)
@@ -576,11 +579,10 @@ def send_calorie_reminder_task(self, user_id: int) -> None:
                 f"היעד שלך: *{target:,}*\n\n"
                 "לחץ 🍽 קלוריות ← ➕ הוספת ארוחה"
             )
-        send_telegram_message(user.telegram_chat_id, body)
         # Up to three a day, one per reminder hour - the hour tells them apart.
-        notifications.record_safely(
-            session, user.id, notification_kinds.KIND_REMINDER, body,
-            f"calorie_reminder:{clock.today().isoformat()}:{clock.now_local().hour}",
+        notify(
+            session, user, body, kind=notification_kinds.KIND_REMINDER,
+            source_key=f"calorie_reminder:{clock.today().isoformat()}:{clock.now_local().hour}",
         )
 
 
@@ -599,7 +601,6 @@ def dispatch_calorie_reminders() -> None:
         user_ids = session.exec(
             select(User.id).where(
                 User.daily_calorie_target.is_not(None),
-                User.telegram_chat_id.is_not(None),
                 or_(
                     User.calorie_reminder_hour_1 == current_hour,
                     User.calorie_reminder_hour_2 == current_hour,
@@ -616,7 +617,7 @@ def dispatch_calorie_reminders() -> None:
 def send_weekly_summary_task(self, user_id: int) -> None:
     with Session(engine) as session:
         user = session.get(User, user_id)
-        if user is None or user.telegram_chat_id is None:
+        if user is None:
             return
         if budget_exhausted(session):
             logger.warning("Weekly summary skipped for user %s - monthly AI budget reached", user_id)
@@ -635,10 +636,9 @@ def send_weekly_summary_task(self, user_id: int) -> None:
         # None means the week was genuinely empty - better silence than a
         # summary of nothing.
         if summary:
-            send_telegram_message(user.telegram_chat_id, summary)
-            notifications.record_safely(
-                session, user.id, notification_kinds.KIND_WEEKLY_REPORT, summary,
-                f"weekly_report:{clock.today().isoformat()}", notifications.tab_link("workouts"),
+            notify(
+                session, user, summary, kind=notification_kinds.KIND_WEEKLY_REPORT,
+                source_key=f"weekly_report:{clock.today().isoformat()}", link=notifications.tab_link("workouts"),
             )
 
 
@@ -665,7 +665,6 @@ def dispatch_weekly_summaries() -> None:
             .where(
                 User.weekly_summary_day == weekday,
                 User.weekly_summary_hour == now.hour,
-                User.telegram_chat_id.is_not(None),
                 GarminAccount.disconnected_at.is_(None),
             )
         ).all()
@@ -694,7 +693,6 @@ def dispatch_daily_summaries() -> None:
             .join(GarminAccount, GarminAccount.user_id == User.id)
             .where(
                 User.daily_summary_hour == current_hour,
-                User.telegram_chat_id.is_not(None),
                 # Same reason as the sync fan-out: a disconnected user
                 # asked us to stop, so no unprompted daily message either.
                 GarminAccount.disconnected_at.is_(None),
@@ -761,7 +759,6 @@ def poll_watch_uploads() -> None:
             .join(GarminAccount, GarminAccount.user_id == User.id)
             .where(
                 GarminAccount.disconnected_at.is_(None),
-                User.telegram_chat_id.is_not(None),
                 User.notify_post_workout.is_(True),
             )
         ).all()
