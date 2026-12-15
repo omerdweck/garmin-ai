@@ -18,6 +18,7 @@ process neither waits on SMTP nor needs to import the worker's code.
 """
 
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -26,6 +27,7 @@ from sqlmodel import Session, select
 
 from app.celery_app import celery_app
 from app.core.config import settings
+from app.core.email import sender_address
 from app.core.security import create_web_token, password_problem
 from app.core.web_cookies import ACCESS_COOKIE, ACCESS_PATH, REFRESH_COOKIE, REFRESH_PATH, require_same_site
 from app.db.session import get_session
@@ -133,6 +135,20 @@ class ResetRequest(BaseModel):
 
 class StatusResponse(BaseModel):
     status: str
+
+
+class SenderResponse(BaseModel):
+    email: Optional[str]
+
+
+@router.get("/sender", response_model=SenderResponse)
+def sender() -> SenderResponse:
+    """
+    The address our emails come from, shown on every "check your email"
+    screen - so a message from an unfamiliar Gmail address isn't mistaken
+    for spam. Null when this server sends no email.
+    """
+    return SenderResponse(email=sender_address() if settings.is_email_configured else None)
 
 
 # --- signup --------------------------------------------------------------------

@@ -430,3 +430,24 @@ def test_push_is_off_without_keys(client, admin_db, outbox):
     _member(client, admin_db, outbox)
     _login(client)
     assert client.post("/api/push/subscribe", json=PUSH_SUB, headers=CSRF).status_code == 503
+
+
+def test_the_sender_address_is_shown_only_when_mail_is_set_up(client, monkeypatch):
+    monkeypatch.setattr(settings, "smtp_username", "")
+    monkeypatch.setattr(settings, "smtp_app_password", "")
+    assert client.get("/api/web/auth/sender").json() == {"email": None}
+    monkeypatch.setattr(settings, "smtp_username", "coach.bot@gmail.com")
+    monkeypatch.setattr(settings, "smtp_app_password", "x" * 16)
+    monkeypatch.setattr(settings, "smtp_from_email", "")
+    assert client.get("/api/web/auth/sender").json() == {"email": "coach.bot@gmail.com"}
+
+
+def test_mail_carries_a_sender_name(monkeypatch):
+    from app.core import email
+    monkeypatch.setattr(settings, "smtp_username", "coach.bot@gmail.com")
+    monkeypatch.setattr(settings, "smtp_app_password", "x" * 16)
+    monkeypatch.setattr(settings, "smtp_from_email", "")
+    with patch("smtplib.SMTP") as smtp:
+        email.send_email("dana@example.com", "s", "b")
+    sent = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+    assert sent["From"] == "Garmin Assistant <coach.bot@gmail.com>"

@@ -2,7 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { tg } from "./telegram";
+// Listens for Android's install prompt from the first moment; it fires once, early.
+import "./push";
 import "./theme.css";
+import "./desktop.css";
 
 /**
  * Light or dark, from Telegram's own setting - so the Mini App opens in
@@ -29,6 +32,7 @@ function applyTheme() {
 
 applyTheme();
 if (!tg) {
+  document.documentElement.classList.add("web"); // styles only the website needs (desktop.css)
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   // The website only: notifications and the offline page (public/sw.js).
   // Inside Telegram the bot is the notification channel.

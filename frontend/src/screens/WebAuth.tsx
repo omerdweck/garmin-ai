@@ -85,6 +85,7 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       return (
         <Notice title="בדוק את המייל 📬" go={setView}>
           שלחנו קישור אימות לכתובת שבחרת. אחרי שתפתח אותו, אפשר להתחבר לאתר עם המייל והסיסמה החדשים.
+          <SenderHint />
         </Notice>
       );
     case "linked":
@@ -98,13 +99,15 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
     case "check-email":
       return (
         <Notice title="בדוק את המייל 📬" go={setView}>
-          אם הכתובת תקינה, שלחנו אליה מייל עם קישור. לא הגיע תוך כמה דקות? כדאי לבדוק גם בספאם.
+          אם הכתובת תקינה, שלחנו אליה מייל עם קישור.
+          <SenderHint />
         </Notice>
       );
     case "verified":
       return (
         <Notice title="המייל אומת ✅" go={setView}>
           הבקשה שלך עברה לאישור. נשלח לך מייל ברגע שהיא תאושר, ואז אפשר יהיה להתחבר.
+          <SenderHint waiting />
         </Notice>
       );
     case "verify-failed":
@@ -123,9 +126,41 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       return (
         <Notice title="עוד רגע…" go={setView}>
           החשבון עוד לא פעיל: צריך לאשר את המייל ששלחנו, ובהרשמה חדשה גם לחכות לאישור. נעדכן אותך במייל.
+          <SenderHint waiting />
         </Notice>
       );
   }
+}
+
+// --- which address to look for ---------------------------------------------------
+
+let senderCache: Promise<string | null> | null = null;
+
+/**
+ * Under every "we sent you an email": who it comes from, and that it may be
+ * in spam. Our mail comes from a plain Gmail account people have never
+ * seen, which is exactly what both people and spam filters distrust.
+ */
+function SenderHint({ waiting = false }: { waiting?: boolean }) {
+  const [sender, setSender] = useState<string | null>(null);
+  useEffect(() => {
+    senderCache ??= webAuth.sender().catch(() => null);
+    void senderCache.then(setSender);
+  }, []);
+  return (
+    <span className="sender-hint">
+      {sender && (
+        <>
+          {waiting ? "המייל יגיע מהכתובת" : "המייל נשלח מהכתובת"}{" "}
+          <bdi className="sender-address">{sender}</bdi>
+          {" "}בשם Garmin Assistant.{" "}
+        </>
+      )}
+      {waiting
+        ? "אם הוא לא מגיע, כדאי לבדוק בתיקיית הספאם ולסמן אותו כ\"לא ספאם\"."
+        : "לא הגיע תוך כמה דקות? כדאי לבדוק בתיקיית הספאם (או בלשונית \"קידומי מכירות\" של Gmail), ולסמן אותו כ\"לא ספאם\" כדי שהבאים יגיעו לתיבה."}
+    </span>
+  );
 }
 
 // --- the screens ---------------------------------------------------------------

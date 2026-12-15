@@ -86,6 +86,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (res.status === 403) throw new NotMemberError();
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -148,6 +149,8 @@ export const webAuth = {
     authPost("register", { email, password, display_name, accept_terms }),
   verify: (token: string) => authPost("verify", { token }),
   forgot: (email: string) => authPost("password/forgot", { email }),
+  /** The address our emails come from (null: this server sends none). */
+  sender: () => apiGet<{ email: string | null }>("/api/web/auth/sender").then((r) => r.email),
   reset: (token: string, password: string) => authPost("password/reset", { token, password }),
   link: (token: string, email: string, password: string, display_name: string) =>
     authPost("link", { token, email, password, display_name }),

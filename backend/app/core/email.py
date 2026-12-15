@@ -7,8 +7,18 @@ one less dependency handling real mail credentials.
 
 import smtplib
 from email.message import EmailMessage
+from email.utils import formataddr
 
 from app.core.config import settings
+
+
+SENDER_NAME = "Garmin Assistant"
+
+
+def sender_address() -> str:
+    """The address our mail comes from - also shown on the website, so people know what to look for."""
+    # Gmail sends only as the signed-in account, so an empty "from" means that account.
+    return settings.smtp_from_email or settings.smtp_username
 
 
 class EmailNotConfiguredError(RuntimeError):
@@ -24,8 +34,9 @@ def send_email(to: str, subject: str, body: str) -> None:
 
     message = EmailMessage()
     message["Subject"] = subject
-    # Gmail sends only as the signed-in account, so an empty "from" means that account.
-    message["From"] = settings.smtp_from_email or settings.smtp_username
+    # A name next to the address: "Garmin Assistant <...>" in the inbox
+    # rather than a bare address that looks like anyone's.
+    message["From"] = formataddr((SENDER_NAME, sender_address()))
     message["To"] = to
     message.set_content(body)
 

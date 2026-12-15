@@ -14,7 +14,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { apiGet, apiPost } from "../api";
 import { Icon, type IconName } from "../components/icons";
-import { hapticNotify, hapticSelect } from "../telegram";
+import { PushCard } from "../components/PushCard";
+import { hapticNotify, hapticSelect, tg } from "../telegram";
 import "./notifications.css";
 
 export type NotificationLink =
@@ -331,6 +332,8 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
             </button>
           )}
         </header>
+
+        {!tg && <PushCard />}
 
         {items === null && !error && <Skeleton />}
 
