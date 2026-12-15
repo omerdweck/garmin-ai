@@ -111,6 +111,7 @@ def test_the_task_starts_the_syncs_and_tells_the_member(session, make_user, keys
         patch("app.tasks.backfill_user_history_task.delay") as backfill,
         patch("app.services.delivery.send_telegram_message") as to_member,
         patch("app.tasks.send_telegram_message") as to_owner,
+        patch("app.tasks.admin_notice_task.delay") as notice,
     ):
         adopt_garmin_handoff_task(user.id)
         adopt_garmin_handoff_task(user.id)  # a duplicate does nothing
@@ -119,7 +120,9 @@ def test_the_task_starts_the_syncs_and_tells_the_member(session, make_user, keys
     backfill.assert_called_once_with(user.id)
     assert to_member.call_args.args[0] == user.telegram_chat_id
     assert "חובר מהאתר" in to_member.call_args.args[1]
-    assert to_owner.call_args.args[0] == 999  # a new member: the owner hears of it
+    to_owner.assert_not_called()  # never in the owner's Telegram chat
+    notice.assert_called_once()  # a new member: the owner hears of it on the phone and dashboard
+    assert notice.call_args.args[1] == "users"
 
 
 @pytest.mark.parametrize(

@@ -43,6 +43,12 @@ GARMIN_RESUMED = "garmin_resumed"
 ACCOUNT_DELETED = "account_deleted"
 PASSKEY_ADDED = "passkey_added"
 PASSKEY_REMOVED = "passkey_removed"
+# The owner's actions from the dashboard (user_id is the member acted on; detail.by the admin).
+ADMIN_FEEDBACK_REPLY = "admin_feedback_reply"
+ADMIN_LIMIT = "admin_limit"
+ADMIN_DELETE = "admin_delete"
+ADMIN_APPROVE = "admin_approve"
+ADMIN_REJECT = "admin_reject"
 
 LABELS = {
     LOGIN_OK: "🔓 כניסה לאתר",
@@ -60,6 +66,11 @@ LABELS = {
     ACCOUNT_DELETED: "🗑 חשבון נמחק",
     PASSKEY_ADDED: "🔑 נוסף מפתח גישה",
     PASSKEY_REMOVED: "🔑 מפתח גישה נמחק",
+    ADMIN_FEEDBACK_REPLY: "🛠 המנהל ענה למשוב",
+    ADMIN_LIMIT: "🛠 המנהל שינה מכסה",
+    ADMIN_DELETE: "🛠 המנהל מחק משתמש",
+    ADMIN_APPROVE: "🛠 המנהל אישר הצטרפות",
+    ADMIN_REJECT: "🛠 המנהל דחה הצטרפות",
 }
 
 

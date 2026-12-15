@@ -14,7 +14,6 @@ because of a background job.
 import logging
 from datetime import datetime, timezone
 
-import redis
 from sqlmodel import Session, func, select
 
 from app.core import clock
@@ -40,37 +39,6 @@ def system_cost_this_month(session: Session) -> float:
 
 
 def budget_exhausted(session: Session) -> bool:
-    exhausted = system_cost_this_month(session) >= settings.ai_monthly_budget_usd
-    if exhausted:
-        _alert_owner_once()
-    return exhausted
-
-
-def _alert_owner_once() -> None:
-    """
-    One message to the owner per month, not one per blocked summary. The
-    marker lives in Redis so every worker process sees the same one.
-    """
-    if not settings.is_admin_configured:
-        return
-    month = clock.now_local().strftime("%Y-%m")
-    client = redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0)
-    try:
-        first = client.set(f"ai-budget-alert:{month}", "1", nx=True, ex=40 * 24 * 3600)
-    except redis.RedisError:
-        logger.warning("Could not check the budget-alert marker", exc_info=True)
-        return
-    if not first:
-        return
-
-    # Imported here: telegram_client pulls in python-telegram-bot, which the
-    # rest of this module has no use for.
-    from app.core.telegram_client import send_telegram_message
-
-    send_telegram_message(
-        settings.admin_chat_id,
-        f"💸 *תקציב ה-AI החודשי נוצל* ({settings.ai_monthly_budget_usd:.0f}$)\n\n"
-        "סיכומים והודעות יזומות של המאמן נעצרו עד תחילת החודש הבא.\n"
-        "שיחות עם המאמן ממשיכות לעבוד כרגיל.\n\n"
-        "להגדלה: `AI_MONTHLY_BUDGET_USD` ב-.env",
-    )
+    # The owner learns from the dashboard: the app health check opens an
+    # incident while the budget is used up (services/health.py).
+    return system_cost_this_month(session) >= settings.ai_monthly_budget_usd

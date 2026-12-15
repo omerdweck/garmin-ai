@@ -35,7 +35,7 @@ from app.db.session import engine
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.services.admin_view import (
-    format_new_user_alert,
+    new_member_notice,
 )
 from app.models.join_request import STATUS_PENDING, STATUS_REJECTED
 from app.services.signup_control import (
@@ -53,7 +53,7 @@ from app.services.account_lifecycle import (
     get_account,
     resolve_state,
 )
-from app.tasks import backfill_user_history_task, sync_one_user_task
+from app.tasks import admin_notice_task, backfill_user_history_task, sync_one_user_task
 from app.bot.common import MAIN_KEYBOARD, _find_user, _reconnect_keyboard, _summary_hour_keyboard
 
 logger = logging.getLogger(__name__)
@@ -224,36 +224,24 @@ async def on_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         "✅ הבקשה נשלחה.\n\nתקבל הודעה ברגע שהיא תאושר."
     )
 
-    # Everything shown to the owner except the chat id is chosen by the
-    # requester - a display name is not identity. The id is the part nobody
-    # can pick, which is why it is shown alongside.
-    handle = f"@{user.username}" if user.username else "אין שם משתמש"
-    try:
-        await context.bot.send_message(
-            settings.admin_chat_id,
-            "🙋 *בקשת הצטרפות חדשה*\n\n"
-            f"שם: {display_name or 'לא צוין'}\n"
-            f"יוזר: {handle}\n"
-            f"מזהה: `{chat.id}`\n\n"
-            f"_ממתינות: {pending}_\n"
-            "⚠️ השם והיוזר נבחרים על ידי המבקש. אשר רק אם אתה מזהה.",
-            parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(
-                [
-                    [
-                        InlineKeyboardButton("✅ אשר", callback_data=f"join_decide:approve:{chat.id}"),
-                        InlineKeyboardButton("❌ דחה", callback_data=f"join_decide:reject:{chat.id}"),
-                    ]
-                ]
-            ),
-        )
-    except Exception:
-        # The request is already stored, so /admin requests still surfaces it.
-        logger.exception("Could not notify admin of join request from %s", chat.id)
+    # To the owner's phone and dashboard, where they approve it (Users screen);
+    # never their Telegram chat. The name and username are the requester's
+    # choice, which the dashboard says next to them.
+    handle = f"@{user.username}" if user.username else "בלי שם משתמש"
+    from app.tasks import admin_notice_task
+
+    admin_notice_task.delay(
+        f"🙋 בקשת הצטרפות מטלגרם: {display_name or 'בלי שם'} ({handle}). ממתינות: {pending}.", "users"
+    )
 
 
 async def on_join_decision(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Owner-only. The callback_data carries the target chat id."""
+    """
+    Owner-only. The callback_data carries the target chat id.
+
+    New requests no longer come with these buttons (they go to the dashboard),
+    but messages sent before that still have them, so they keep working.
+    """
     query = update.callback_query
 
     if not settings.is_admin_configured or update.effective_chat.id != settings.admin_chat_id:
@@ -416,17 +404,20 @@ async def do_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     # Tell the owner immediately. Finding out from the monthly invoice that
     # strangers have been using the bot is exactly the situation the usage
     # tracking exists to prevent, and a ceiling nobody looks at is not a
-    # control. Best-effort: a failed notification must not derail a
-    # successful signup.
-    if settings.is_admin_configured and settings.admin_chat_id != update.effective_chat.id:
+    # control. To the owner's phone and dashboard, not their coaching chat.
+    # Best-effort: a failed notification must not derail a successful signup.
+    if not (settings.is_admin_configured and settings.admin_chat_id == update.effective_chat.id):
         try:
             with Session(engine) as admin_session:
                 new_user = admin_session.get(User, user_id)
-                await context.bot.send_message(
-                    settings.admin_chat_id,
-                    format_new_user_alert(admin_session, new_user),
-                    parse_mode="Markdown",
-                )
+                who = update.effective_user
+                if new_user is not None and who is not None and not new_user.display_name:
+                    new_user.display_name = " ".join(filter(None, [who.first_name, who.last_name])) or None
+                    new_user.telegram_username = who.username
+                    admin_session.add(new_user)
+                    admin_session.commit()
+                notice = new_member_notice(admin_session, new_user)
+            admin_notice_task.delay(notice, "users")
         except Exception:
             logger.warning("Could not notify admin of new user %s", user_id, exc_info=True)
 

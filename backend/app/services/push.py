@@ -55,6 +55,8 @@ def plain_text(text: str) -> str:
 
 def url_for(link: Optional[dict]) -> str:
     """Where tapping the notification opens the app - the same places the bell links to."""
+    if link and link.get("type") == "admin":
+        return "/?" + urlencode({"admin": link.get("section") or "overview"})
     if link and link.get("type") == "activity" and link.get("id"):
         return f"/?activity={int(link['id'])}"
     if link and link.get("type") == "tab" and link.get("tab"):

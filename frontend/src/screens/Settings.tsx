@@ -18,6 +18,7 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { FeedbackForm } from "../components/FeedbackForm";
 import { addPasskey, listPasskeys, passkeysSupported, removePasskey, type PasskeyRow } from "../passkeys";
 import "./settings.css";
 import "./webauth.css";
@@ -232,6 +233,8 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
           </>
         )}
       </section>
+
+      <FeedbackForm context="settings" onLoggedOut={onLoggedOut} />
 
       {data.email !== null && passkeysSupported() && <Passkeys onLoggedOut={onLoggedOut} />}
 

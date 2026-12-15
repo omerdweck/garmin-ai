@@ -22,6 +22,10 @@ const Goals = lazy(() => import("./screens/Goals").then((m) => ({ default: m.Goa
 const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat })));
 const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
 const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
+// The dashboard's screens, for ?admin=... links. Kept here so the dashboard itself loads only when opened.
+const ADMIN_SECTIONS = ["overview", "users", "ai", "activity", "server", "issues", "feedback", "audit"] as const;
+type AdminSection = (typeof ADMIN_SECTIONS)[number];
+const isSection = (s: string | null): s is AdminSection => !!s && (ADMIN_SECTIONS as readonly string[]).includes(s);
 const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));
 
 type Session =
@@ -221,10 +225,12 @@ const launch = (() => {
     tab: tab && tabs.includes(tab) ? tab : null,
     focus: params.get("focus"),
     notifications: params.get("open") === "notifications",
+    // ?admin=issues: a critical incident pushed to the owner's phone (incidents.py).
+    admin: params.get("admin"),
     activity: activityFromUrl(),
   };
   // Cleaned so closing the screen it opened, then reloading, doesn't open it again.
-  const once = ["tab", "focus", "open", "source", "activity"];
+  const once = ["tab", "focus", "open", "source", "activity", "admin"];
   if (once.some((k) => params.has(k))) {
     once.forEach((k) => params.delete(k));
     const query = params.toString();
@@ -251,7 +257,7 @@ export function App() {
   // The website's settings page (the bot has its own under ⚙️).
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The owner's dashboard (website only; the bot keeps /admin).
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(() => isSection(launch.admin));
   const openNotifications = useCallback((origin: Origin | null) => setNotifications({ origin, closing: false }), []);
   const closeNotifications = useCallback(() => {
     if (reducedMotion()) setNotifications(null);
@@ -335,7 +341,7 @@ export function App() {
   if (adminOpen && !tg && session.isAdmin) {
     return (
       <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
-        <Admin />
+        <Admin initial={isSection(launch.admin) ? launch.admin : "overview"} />
         <WebBackButton />
       </Suspense>
     );

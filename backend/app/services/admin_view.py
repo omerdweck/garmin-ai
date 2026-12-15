@@ -161,16 +161,11 @@ def set_user_limit(session: Session, user_id: int, limit: int) -> str:
     return _rtl(f"✅ מכסת משתמש {user_id} עודכנה ל-{limit} הודעות ליום.")
 
 
-def format_new_user_alert(session: Session, user: User) -> str:
-    """Sent to the owner the moment someone registers."""
+def new_member_notice(session: Session, user: User) -> str:
+    """The phone notification for the owner when someone joins: plain text, a name not an id."""
     total = session.exec(select(func.count()).select_from(User)).one()
-    return "\n".join(
-        [
-            _rtl("🆕 *משתמש חדש נרשם*"),
-            _rtl(f"מזהה: {user.id} · chat `{user.telegram_chat_id}`"),
-            _rtl(f"סה\"כ משתמשים: *{total}*"),
-        ]
-    )
+    who = user.display_name or (f"@{user.telegram_username}" if user.telegram_username else f"משתמש {user.id}")
+    return f"🆕 משתמש חדש הצטרף: {who}. סה״כ {total} משתמשים."
 
 
 def format_audit(session: Session, user_id: Optional[int] = None, limit: int = 25) -> str:

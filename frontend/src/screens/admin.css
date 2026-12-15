@@ -168,3 +168,246 @@
     inset-inline-start: max(32px, calc((100vw - 1320px) / 2 + 32px));
   }
 }
+
+.admin-badge.bad {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: var(--bad);
+}
+
+.admin-incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.admin-incidents li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border-inline-start: 4px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 6%, transparent);
+}
+.admin-incidents li.critical {
+  border-inline-start-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 6%, transparent);
+}
+.admin-incidents p {
+  margin: 6px 0 8px;
+}
+.admin-incident-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-incidents .muted {
+  color: var(--muted);
+}
+.admin-incidents .small {
+  font-size: 12px;
+}
+.admin-error {
+  color: var(--bad);
+}
+
+/* --- stages C and D: feedback, requests, one member, the security log --- */
+
+.admin-span {
+  grid-column: 1 / -1;
+}
+.admin-notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+.admin-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: start;
+}
+.admin-link:hover {
+  text-decoration: underline;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-button {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.admin-button.good {
+  background: var(--good);
+  border-color: var(--good);
+  color: #fff;
+}
+.admin-button.warn {
+  color: var(--warn);
+}
+.admin-button.bad {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+.admin-requests li {
+  align-items: center;
+  gap: 12px;
+}
+.admin-member-top {
+  display: flex;
+  margin: 0 0 12px;
+}
+.admin-back {
+  margin-inline-start: 0;
+}
+.admin-member-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.admin-inline input {
+  width: 90px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.admin-danger {
+  border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line));
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.admin-danger summary {
+  cursor: pointer;
+  color: var(--bad);
+  font-weight: 600;
+}
+.admin-danger .admin-search {
+  flex: 1;
+  min-width: 160px;
+  margin: 0;
+}
+.admin-feedback {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-feedback > li {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-feedback > li.new {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+}
+.admin-feedback > li.done {
+  opacity: 0.75;
+}
+.admin-feedback-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.admin-feedback-reply {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 10px;
+}
+.admin-reply-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-reply-box textarea {
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+.admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.admin-filters .admin-search {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+}
+.admin-select {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+/* Two cards side by side on a wide screen, one under the other on a phone. */
+.admin-grid > .admin-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+@media (max-width: 559px) {
+  .admin-grid > .admin-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.admin-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 6px;
+}
+.admin-tabs::-webkit-scrollbar {
+  display: none;
+}
+.admin-tabs .glass-seg {
+  /* Equal columns (the knob relies on it), each wide enough for its label. */
+  min-width: calc(var(--n) * 68px);
+}
+.admin-tabs .glass-seg button {
+  padding-inline: 8px;
+  white-space: nowrap;
+}

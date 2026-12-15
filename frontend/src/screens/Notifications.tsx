@@ -74,6 +74,7 @@ const KINDS: Record<string, { icon: IconName; color: string; label: string }> = 
   reminder: { icon: "clock", color: "var(--sport-swimming)", label: "תזכורת" },
   watch: { icon: "watch", color: "var(--zone-1)", label: "השעון" },
   account: { icon: "zap", color: "var(--warn)", label: "חיבור" },
+  feedback: { icon: "chat", color: "var(--accent)", label: "תשובה למשוב" },
 };
 const OTHER = { icon: "bell" as IconName, color: "var(--muted)", label: "הודעה" };
 

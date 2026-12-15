@@ -28,6 +28,7 @@ from app.services.metrics_view import (
 from app.bot.activities import on_activity_detail, on_activity_type, on_activity_types_menu, on_records, show_activity_types
 from app.bot.admin import admin
 from app.bot.calories import on_calorie_reminder, on_calorie_step, show_calories
+from app.bot.feedback import feedback_command, on_feedback_action, on_feedback_text
 from app.bot.coach import enter_chat_mode, exit_chat_mode, on_talk_about_it, show_menu, talk_to_coach
 from app.bot.common import LEGACY_BTN_PLAN, LEGACY_BTN_WEEK, BTN_ACTIVITIES, BTN_ADD_ACTIVITY, LEGACY_BTN_BUILD_WORKOUT, BTN_CALORIES, BTN_COACH, BTN_EXIT_CHAT, BTN_METRICS, BTN_PLAN, BTN_RACES, BTN_RECORDS, BTN_SETTINGS, BTN_SYNC, BTN_WEEK
 from app.bot.manual_activity import add_activity_start, on_manual_step, on_manual_text
@@ -69,7 +70,9 @@ def build_application() -> Application:
     # (services/activity.py). A group of its own, before all the others:
     # only one handler runs in each group, so sharing -1 with the forms
     # would swallow every typed answer.
-    application.add_handler(TypeHandler(Update, _count_activity), group=-2)
+    application.add_handler(TypeHandler(Update, _count_activity), group=-3)
+    # Typed feedback (bot/feedback.py): before the forms (-1) and the coach (0).
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_feedback_text), group=-2)
 
     onboarding = ConversationHandler(
         entry_points=[CommandHandler("start", start)],
@@ -90,6 +93,7 @@ def build_application() -> Application:
     application.add_handler(CommandHandler("settings", show_settings))
     application.add_handler(CommandHandler("profile", show_profile))
     application.add_handler(CommandHandler("website", website_command))
+    application.add_handler(CommandHandler("feedback", feedback_command))
     # Deliberately absent from set_my_commands below - see admin().
     application.add_handler(CommandHandler("admin", admin))
 
@@ -140,6 +144,7 @@ def build_application() -> Application:
         MessageHandler(filters.TEXT & ~filters.COMMAND, on_manual_text), group=-1
     )
     application.add_handler(CallbackQueryHandler(on_account_action, pattern=r"^account:"))
+    application.add_handler(CallbackQueryHandler(on_feedback_action, pattern=r"^feedback:"))
     # Outside the conversation on purpose: approval arrives out of band,
     # minutes or hours later, so neither side can be held in a state.
     application.add_handler(CallbackQueryHandler(on_join_request, pattern=r"^join:request$"))
@@ -175,6 +180,7 @@ async def _register_commands(application: Application) -> None:
             ("settings", "הגדרות"),
             ("profile", "מה המאמן יודע עליי"),
             ("website", "כניסה לאתר"),
+            ("feedback", "משוב והצעות למפתח"),
             ("start", "חיבור חשבון גרמין"),
         ]
     )
