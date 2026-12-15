@@ -72,6 +72,7 @@ async def enter_chat_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         "• _מה זה VO₂ max ומה המצב שלי?_\n"
         "• _תבנה לי תוכנית אימונים ל-10 ק\"מ_\n"
         "• _למה אני מרגיש עייף?_\n\n"
+        "💡 לא חייבים את הכפתור הזה: אפשר תמיד פשוט לכתוב לי, גם מהתפריט.\n"
         "לחזרה לתפריט - לחץ ⬅️ חזרה לתפריט",
         parse_mode="Markdown",
         reply_markup=CHAT_KEYBOARD,
@@ -128,19 +129,12 @@ async def _keep_typing(chat) -> None:
 
 async def talk_to_coach(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
-    Handles typed text. Only acts when the user has explicitly entered chat
-    mode; otherwise it nudges them back to the buttons rather than silently
-    swallowing the message or spending tokens on something they may have
-    typed by accident.
+    Handles typed text: anything typed goes straight to the coach, as on the
+    website - no need to enter chat mode first. Menu taps and the step-by-step
+    flows (manual entry, calories, the workout builder) are caught by their
+    own handlers before this one, so only real questions arrive here.
+    Chat mode still exists for whoever wants the menu out of the way.
     """
-    if not context.user_data.get(CHAT_MODE_KEY):
-        await update.message.reply_text(
-            "אני עובד עם הכפתורים שלמטה 👇\n"
-            "כדי לשאול אותי שאלות חופשיות - לחץ על 💬 שיחה עם המאמן",
-            reply_markup=MAIN_KEYBOARD,
-        )
-        return
-
     if await _require_active(update) is None:
         context.user_data[CHAT_MODE_KEY] = False
         return
@@ -251,7 +245,9 @@ async def run_coach_turn(update: Update, context: ContextTypes.DEFAULT_TYPE, tex
 
     # Keep the exit button on screen so the way out stays visible for as
     # long as the conversation runs.
-    await _reply(update, reply, reply_markup=CHAT_KEYBOARD)
+    # The menu stays up unless the member chose chat mode to hide it.
+    keyboard = CHAT_KEYBOARD if context.user_data.get(CHAT_MODE_KEY) else MAIN_KEYBOARD
+    await _reply(update, reply, reply_markup=keyboard)
 
     # A plan the coach just drafted is a proposal, not the user's plan. The
     # approve button is what moves it into tracking - keyed off the tool
