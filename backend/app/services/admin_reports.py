@@ -64,14 +64,16 @@ def _names(session: Session) -> dict[int, dict]:
         session,
         """
         SELECT u.id, u.email, u.telegram_chat_id, u.is_active, u.is_admin, u.created_at,
-               u.daily_message_limit, s.display_name
+               u.daily_message_limit, coalesce(u.display_name, s.display_name), u.telegram_username
         FROM "user" u LEFT JOIN web_signup s ON s.user_id = u.id
         """,
     )
     return {
         r[0]: {
             "id": r[0],
-            "name": r[7] or "",
+            # Never just a number: the name, else the @username, else the email's name part.
+            "name": r[7] or (f"@{r[8]}" if r[8] else None) or ((r[1] or "").split("@")[0]) or f"משתמש {r[0]}",
+            "username": r[8],
             "email": r[1],
             "telegram": r[2] is not None,
             "web": r[1] is not None,

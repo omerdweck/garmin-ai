@@ -236,6 +236,7 @@ def decide_signup(session: Session, signup_id: int, approved: bool) -> Optional[
     user = User(
         email=signup.email,
         hashed_password=signup.password_hash,
+        display_name=signup.display_name,
         is_active=True,
         terms_accepted_at=signup.terms_accepted_at,
     )

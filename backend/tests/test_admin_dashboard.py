@@ -29,7 +29,7 @@ NOW = datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc)
 @pytest.fixture(autouse=True)
 def clean_redis():
     def wipe():
-        for pattern in ("activity:*", "admin-report:*", "ratelimit:admin-report:*"):
+        for pattern in ("activity:*", "activity-names", "admin-report:*", "ratelimit:admin-report:*"):
             for key in _redis().scan_iter(pattern):
                 _redis().delete(key)
 
@@ -258,3 +258,38 @@ def test_the_worker_task_builds_and_keeps_the_report(admin_db, world, monkeypatc
     result = tasks.admin_report_task("overview", 30)
     assert result["ok"] is True and result["report"]["users"]["total"] == 2
     assert admin_reports.cached("overview", 30)["users"]["total"] == 2
+
+
+# --- names -----------------------------------------------------------------------------
+
+def test_telegram_names_are_kept_and_the_website_name_wins(admin_db):
+    bot_only = _user(admin_db, telegram_chat_id=777)
+    both = _user(admin_db, telegram_chat_id=778, email="both@example.com", display_name="דנה מהאתר")
+
+    activity.record_chat(777, now=NOW, name="Yoav Levi", username="yoavl")
+    activity.record_chat(778, now=NOW, name="Dana T", username="danat")
+    activity.flush(admin_db)
+
+    admin_db.refresh(bot_only)
+    admin_db.refresh(both)
+    assert (bot_only.display_name, bot_only.telegram_username) == ("Yoav Levi", "yoavl")
+    assert (both.display_name, both.telegram_username) == ("דנה מהאתר", "danat")
+    assert _redis().hlen(activity.NAMES_KEY) == 0
+
+    # A name changed in Telegram follows.
+    activity.record_chat(777, now=NOW, name="Yoav L", username="yoavl")
+    activity.flush(admin_db)
+    admin_db.refresh(bot_only)
+    assert bot_only.display_name == "Yoav L"
+
+
+def test_every_member_has_a_name_in_the_reports(admin_db):
+    named = _user(admin_db, display_name="מיכל")
+    handle = _user(admin_db, telegram_chat_id=5, telegram_username="ron")
+    mail = _user(admin_db, email="shira.k@example.com")
+    bare = _user(admin_db, telegram_chat_id=6)
+    rows = {u["id"]: u["name"] for u in admin_reports.build(admin_db, "users", 7, now=NOW)["users"]}
+    assert rows[named.id] == "מיכל"
+    assert rows[handle.id] == "@ron"
+    assert rows[mail.id] == "shira.k"
+    assert rows[bare.id] == f"משתמש {bare.id}"

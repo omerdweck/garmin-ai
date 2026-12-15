@@ -50,7 +50,9 @@ async def _count_activity(update: Update, context) -> None:
 
     chat = update.effective_chat
     if chat is not None and chat.type == "private":
-        activity.record_chat(chat.id)
+        who = update.effective_user
+        name = " ".join(filter(None, [who.first_name, who.last_name])) if who else None
+        activity.record_chat(chat.id, name=name, username=who.username if who else None)
 
 
 def build_application() -> Application:

@@ -14,6 +14,7 @@ would cost a query per message; the chat id is stored as is and turned
 into a member when the hour is copied.
 """
 
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -27,6 +28,8 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 PREFIX = "activity:"
+# chat id -> the Telegram name and @username last seen, for user.display_name.
+NAMES_KEY = "activity-names"
 # Long enough that a stopped beat can catch up a whole day later.
 KEEP_SECONDS = 2 * 24 * 3600
 
@@ -60,9 +63,52 @@ def record_user(user_id: int, channel: str, now: Optional[datetime] = None, redi
         _add(f"u:{user_id}:{channel}", now, redis)
 
 
-def record_chat(chat_id: int, now: Optional[datetime] = None, redis=None) -> None:
-    """A Telegram update from a private chat; the member is found when the hour is copied."""
+def record_chat(
+    chat_id: int,
+    now: Optional[datetime] = None,
+    redis=None,
+    name: Optional[str] = None,
+    username: Optional[str] = None,
+) -> None:
+    """
+    A Telegram update from a private chat; the member is found when the hour
+    is copied. The name Telegram shows is kept too (one HSET, overwritten),
+    so the dashboard can name members who never typed one on the website.
+    """
     _add(f"c:{chat_id}", now, redis)
+    if name or username:
+        try:
+            (redis or _redis()).hset(NAMES_KEY, str(chat_id), json.dumps([name or None, username or None]))
+        except Exception:
+            logger.debug("Could not keep the Telegram name", exc_info=True)
+
+
+def _update_names(session: Session, r) -> None:
+    """Telegram names into user rows. The website name wins: it is the one the member typed for us."""
+    seen = r.hgetall(NAMES_KEY)
+    if not seen:
+        return
+    names: dict[int, tuple[Optional[str], Optional[str]]] = {}
+    for raw_chat, raw in seen.items():
+        try:
+            name, username = json.loads(raw)
+            names[int(raw_chat)] = ((name or "")[:80] or None, (username or "")[:64] or None)
+        except (ValueError, TypeError):
+            continue
+    if names:
+        for user in session.exec(select(User).where(User.telegram_chat_id.in_(list(names)))).all():
+            name, username = names[user.telegram_chat_id]
+            changed = False
+            if username and user.telegram_username != username:
+                user.telegram_username = username
+                changed = True
+            if name and user.display_name != name and not (user.email and user.display_name):
+                user.display_name = name
+                changed = True
+            if changed:
+                session.add(user)
+        session.commit()
+    r.hdel(NAMES_KEY, *seen.keys())
 
 
 def flush(session: Session, redis=None) -> int:
@@ -71,6 +117,7 @@ def flush(session: Session, redis=None) -> int:
     of rows written. Safe to run as often as wanted.
     """
     r = redis or _redis()
+    _update_names(session, r)
     rows: dict[tuple[int, datetime, str], int] = {}
     chats: dict[int, list[tuple[datetime, int]]] = {}
 

@@ -43,6 +43,12 @@ class User(SQLModel, table=True):
     is_active: bool = Field(default=False)
     is_admin: bool = Field(default=False)
 
+    # How the owner's dashboard names the member: the name chosen on the
+    # website, or the Telegram name, kept current from Telegram updates
+    # (services/activity.py). For display only - never identity.
+    display_name: Optional[str] = Field(default=None, max_length=80)
+    telegram_username: Optional[str] = Field(default=None, max_length=64)
+
     # one-time email verification token - set on register, cleared once used (or never used = still None)
     verification_token: Optional[str] = Field(default=None, index=True)
     verification_token_expires_at: Optional[datetime] = Field(default=None)
