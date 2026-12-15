@@ -46,7 +46,7 @@ from app.models.garmin_account import GarminAccount
 from app.models.history_import import HistoryImport
 from app.models.user import User
 from app.models.web_auth import WebSignup
-from app.services import activity_page, app_sync, dashboard_stats, notifications, web_auth, workout_stats
+from app.services import activity_page, app_sync, dashboard_stats, health_day, notifications, rate_limit, web_auth, workout_stats
 
 router = APIRouter(prefix="/api", tags=["miniapp"])
 
@@ -245,6 +245,26 @@ def health_metrics(
     return dashboard_stats.health(session, user_id, kind, offset, clock.today())
 
 
+@router.get("/health-day")
+def health_day_view(
+    offset: int = Query(0, ge=0, le=health_day.MAX_OFFSET),
+    user_id: int = Depends(get_miniapp_user_id),
+) -> dict:
+    """
+    The last 24 hours (offset 0), or a whole earlier day. Answered at once
+    from the cache when it can be; otherwise a worker job fetches it from
+    Garmin, and the page waits on /api/chat/job/{id}.
+    """
+    ready = health_day.from_cache(user_id, offset)
+    if ready is not None:
+        return {"day": ready}
+    if not rate_limit.hit(f"health-day:{user_id}", 20, window_seconds=10 * 60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד כמה דקות.")
+    from app.routers.chat import _start  # the shared job owner check and polling
+
+    return {"job": _start(user_id, "app.tasks.health_day_task", [user_id, offset])}
+
+
 @router.get("/goals")
 def goals(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> dict:
     return dashboard_stats.goals(session, user_id, clock.today())
@@ -337,4 +357,5 @@ def sync_now(user_id: int = Depends(get_miniapp_user_id), session: Session = Dep
     so the read-only role is enough. Always 200: every outcome is something
     the page says in words, not an error (see app_sync.request_sync).
     """
+    health_day.forget(user_id)  # the day view then shows what the sync brings
     return {"status": app_sync.request_sync(session, user_id)}

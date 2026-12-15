@@ -1,9 +1,10 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Chart, type Palette } from "../charts/Chart";
 import { metricLine, sleepStages, SLEEP_STAGES, type Band, type Point, type SleepNight, type Span } from "../charts/healthCharts";
 import { Icon, type IconName } from "../components/icons";
+import { HealthDay } from "../components/HealthDay";
 import { HistoryBanner } from "../components/HistoryBanner";
-import { RangeSelector } from "../components/RangeSelector";
+import { RangeSelector, type DayOption } from "../components/RangeSelector";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useRange } from "../range";
@@ -112,8 +113,42 @@ function SleepCard({ data, year }: { data: Health; year: boolean }) {
   );
 }
 
+// How far back the day view goes; matches health_day.MAX_OFFSET on the server.
+const DAY_MAX_OFFSET = 6;
+const DAY_KEY = "health-day-view";
+
+function dayLabel(offset: number): string {
+  if (offset === 0) return "24 השעות האחרונות";
+  const d = new Date();
+  d.setDate(d.getDate() - offset);
+  const name = d.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
+  return offset === 1 ? `אתמול · ${name}` : name;
+}
+
+/** The tab's own day / not-day switch, remembered like the shared range is. */
+function useDayOption(): [DayOption, number] {
+  const [active, setActive] = useState(() => {
+    try { return localStorage.getItem(DAY_KEY) === "1"; } catch { return false; }
+  });
+  const [offset, setOffset] = useState(0);
+  return [{
+    active,
+    label: dayLabel(offset),
+    canGoBack: offset < DAY_MAX_OFFSET,
+    canGoForward: offset > 0,
+    select(on) {
+      setActive(on);
+      setOffset(0);
+      try { localStorage.setItem(DAY_KEY, on ? "1" : "0"); } catch { /* no storage */ }
+    },
+    back: () => setOffset((o) => Math.min(o + 1, DAY_MAX_OFFSET)),
+    forward: () => setOffset((o) => Math.max(o - 1, 0)),
+  }, offset];
+}
+
 export function Health() {
   const range = useRange();
+  const [day, dayOffset] = useDayOption();
   const { data, error } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`);
   const year = range.kind === "year";
   const shown = data ? METRICS.filter((m) => data.metrics[m.key]?.days.length) : [];
@@ -127,7 +162,12 @@ export function Health() {
           : "הסיכום היומי של השעון, יום אחרי יום."}
       />
       <HistoryBanner />
-      <RangeSelector />
+      <RangeSelector day={day} />
+      {day.active ? (
+        <div className="grid">
+          <HealthDay offset={dayOffset} />
+        </div>
+      ) : (
       <div className="grid">
         {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} caption={m.caption}><ChartPlaceholder height={130} /></Card>)}
         {error && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
@@ -142,6 +182,7 @@ export function Health() {
           />
         )}
       </div>
+      )}
     </>
   );
 }

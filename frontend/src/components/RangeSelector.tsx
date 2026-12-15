@@ -32,9 +32,25 @@ function useStuck() {
  * The period bar stays at the top while the tab scrolls (polish.css), so
  * the last chart on the page is still one tap from the previous week.
  */
-export function RangeSelector() {
-  const range = useRange();
-  const kinds: RangeKind[] = ["week", "month", "year"];
+/**
+ * A "day" option one tab adds in front of week / month / year. The day
+ * stays the tab's own state, not the shared range: the other tabs have no
+ * day view, so switching to them must not land on one.
+ */
+export type DayOption = {
+  active: boolean;
+  label: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  select(on: boolean): void;
+  back(): void;
+  forward(): void;
+};
+
+export function RangeSelector({ day }: { day?: DayOption } = {}) {
+  const shared = useRange();
+  const kinds: (RangeKind | "day")[] = day ? ["day", "week", "month", "year"] : ["week", "month", "year"];
+  const range = day?.active ? day : shared;
   const { marker, stuck } = useStuck();
   const step = (go: () => void) => () => {
     hapticSelect();
@@ -46,9 +62,13 @@ export function RangeSelector() {
       <GlassSegmented
         className="range-seg"
         label="טווח"
-        options={kinds.map((kind) => ({ key: kind, label: RANGE_LABELS[kind] }))}
-        value={range.kind}
-        onChange={range.setKind}
+        options={kinds.map((kind) => ({ key: kind, label: kind === "day" ? "יום" : RANGE_LABELS[kind] }))}
+        value={day?.active ? "day" : shared.kind}
+        onChange={(kind) => {
+          if (kind === "day") return day?.select(true);
+          day?.select(false);
+          shared.setKind(kind);
+        }}
       />
       <div ref={marker} className="range-sentinel" aria-hidden="true" />
       <div className={`range-nav${stuck ? " stuck" : ""}`}>

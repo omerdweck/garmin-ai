@@ -195,3 +195,65 @@ export function simpleTrend(p: Palette, days: Point[], color: string): ChartOpti
     series: [{ type: "line", step: "end", showSymbol: false, lineStyle: { width: 2, color }, itemStyle: { color }, data: days.map((d) => d[1]) }],
   };
 }
+
+// --- one day, hour by hour (the health tab's "day" view) ------------------------
+
+export type TimePoint = [number, number]; // epoch ms, value
+
+const hhmm = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+/**
+ * One metric through a day on a real time axis: a line (heart rate,
+ * stress, Body Battery) or bars (steps per 15 minutes). Gaps longer than
+ * 20 minutes stay gaps - the watch was off the wrist - rather than being
+ * drawn as a straight line across them.
+ */
+export function dayLine(
+  p: Palette,
+  opts: { points: TimePoint[]; start: number; end: number; color: string; unit: string; bars?: boolean; area?: boolean; max?: number; restLine?: number | null },
+): ChartOption {
+  const data: (TimePoint | [number, null])[] = [];
+  opts.points.forEach((pt, i) => {
+    const prev = opts.points[i - 1];
+    if (!opts.bars && prev && pt[0] - prev[0] > 20 * 60_000) data.push([prev[0] + 60_000, null]);
+    data.push(pt);
+  });
+  return {
+    ...base(p),
+    grid: { left: 34, right: 8, top: 10, bottom: 22 },
+    xAxis: {
+      type: "time",
+      min: opts.start,
+      max: opts.end,
+      axisLine: { lineStyle: { color: p.line } },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => hhmm(v), hideOverlap: true },
+    },
+    yAxis: axisY(p, opts.max !== undefined ? { scale: false, min: 0, max: opts.max } : opts.bars ? { scale: false, min: 0 } : {}),
+    tooltip: {
+      ...(base(p).tooltip as object),
+      formatter: (params: unknown) => {
+        const first = (Array.isArray(params) ? params[0] : params) as { value: [number, number | null] };
+        const [at, v] = first.value;
+        const label = opts.bars ? `${hhmm(at)}–${hhmm(at + 15 * 60_000)}` : hhmm(at);
+        return `${label}<br/><b>${v === null ? "—" : v.toLocaleString("he-IL")}</b> ${opts.unit}`;
+      },
+    },
+    series: [
+      opts.bars
+        ? { type: "bar", data, barMaxWidth: 6, itemStyle: { color: opts.color, borderRadius: [2, 2, 0, 0] } }
+        : {
+            type: "line", data, showSymbol: false, connectNulls: false, smooth: 0.2,
+            lineStyle: { width: 2, color: opts.color }, itemStyle: { color: opts.color },
+            ...(opts.area ? { areaStyle: { color: opts.color, opacity: 0.15 } } : {}),
+            ...(opts.restLine
+              ? { markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: opts.color, type: "dashed", opacity: 0.6 }, data: [{ yAxis: opts.restLine }] } }
+              : {}),
+          },
+    ],
+  };
+}

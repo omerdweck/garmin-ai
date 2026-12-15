@@ -55,6 +55,9 @@ __all__ = [
     "exercise_catalog",
     "list_workouts",
     "get_workout",
+    "get_day_heart_rate",
+    "get_day_stress",
+    "get_day_steps",
 ]
 
 
@@ -396,3 +399,28 @@ def exercise_catalog() -> list[dict]:
     shipped with the library - no request.
     """
     return list(_exercises.EXERCISES)
+
+
+# --- one day, minute by minute (the health tab's "day" view) -------------------
+# Read live and kept only in a short cache (services/health_day.py), never in
+# the database - see DailyMetric's docstring. Errors are translated the same
+# way as the writes', so the caller can tell throttling from a bad answer.
+
+
+def get_day_heart_rate(session: Garmin, date: str) -> dict:
+    """date is 'YYYY-MM-DD'. 'heartRateValues': [[epoch ms, bpm or None], ...], about every 2 minutes."""
+    return _write(session.get_heart_rates, date)
+
+
+def get_day_stress(session: Garmin, date: str) -> dict:
+    """
+    date is 'YYYY-MM-DD'. 'stressValuesArray': [[epoch ms, level]] every 3
+    minutes (negative = not measurable, e.g. moving); and
+    'bodyBatteryValuesArray': [[epoch ms, status, level, version]].
+    """
+    return _write(session.get_stress_data, date)
+
+
+def get_day_steps(session: Garmin, date: str) -> list[dict]:
+    """date is 'YYYY-MM-DD'. Steps in 15-minute buckets: [{'startGMT', 'endGMT', 'steps', ...}]."""
+    return _write(session.get_steps_data, date)
