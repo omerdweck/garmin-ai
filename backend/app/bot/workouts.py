@@ -37,7 +37,7 @@ from app.services.workouts import (
     file_name,
     load_workout,
     plan_workout,
-    take_over_from_old,
+    retire_old_version_of,
     user_ftp,
 )
 
@@ -210,9 +210,7 @@ async def show_new_workouts(update: Update, chat_id: int, since: datetime) -> No
 
 def retire_old_version(tasks, session: Session, user, row: StoredWorkout) -> None:
     """A new version was kept: the one it replaces goes - from the watch through the worker."""
-    old_on_watch = take_over_from_old(session, user.id, row)
-    if old_on_watch is not None:
-        tasks.remove_workout_task.delay(user.id, old_on_watch, True)
+    retire_old_version_of(session, user.id, row, tasks)
 
 
 async def _edit(query, text: str, keyboard) -> None:

@@ -205,6 +205,16 @@ def take_over_from_old(session: Session, user_id: int, row: StoredWorkout) -> Op
     return None
 
 
+def retire_old_version_of(session: Session, user_id: int, row: StoredWorkout, tasks) -> None:
+    """
+    A new version was kept: the one it replaces goes. Off the watch through
+    the worker (`tasks` is passed in so this module never imports Celery).
+    """
+    old_on_watch = take_over_from_old(session, user_id, row)
+    if old_on_watch is not None:
+        tasks.remove_workout_task.delay(user_id, old_on_watch, True)
+
+
 def discard_draft(session: Session, user_id: int, workout_id: int) -> bool:
     """Removes a workout that is not on the watch (a draft, or one saved for a day)."""
     row = session.get(StoredWorkout, workout_id)

@@ -451,3 +451,65 @@ def test_mail_carries_a_sender_name(monkeypatch):
         email.send_email("dana@example.com", "s", "b")
     sent = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
     assert sent["From"] == "Garmin Assistant <coach.bot@gmail.com>"
+
+
+# --- the coach chat ---------------------------------------------------------------
+
+def _chat_jobs(outbox):
+    """The chat jobs queued for the worker (the routers share one Celery app, so one capture)."""
+    return [c for c in outbox.call_args_list if c.args[0].startswith("app.tasks.web_")]
+
+
+def test_the_chat_reads_as_web_rw(client, admin_db, outbox):
+    from app.models.chat_message import ChatMessage
+    from app.models.training_plan import TrainingPlan
+    from app.models.workout import StoredWorkout
+    from tests.workout_examples import EXAMPLES
+
+    user_id = _member(client, admin_db, outbox)
+    admin_db.add(ChatMessage(user_id=user_id, role="user", content="מטלגרם", channel="telegram"))
+    admin_db.add(TrainingPlan(user_id=user_id, discipline="running", plan="p", is_active=False))
+    admin_db.add(StoredWorkout(user_id=user_id, sport="running", name="ריצה", spec=EXAMPLES["running"]))
+    admin_db.commit()
+    _login(client)
+
+    history = client.get("/api/chat/history", headers=CSRF)
+    assert history.status_code == 200 and history.json()["messages"][0]["content"] == "מטלגרם"
+    cards = client.get("/api/chat/cards", headers=CSRF)
+    assert cards.status_code == 200 and [c["kind"] for c in cards.json()["cards"]] == ["plan", "workout"]
+
+
+def test_a_question_is_queued_and_only_its_sender_can_read_the_answer(client, admin_db, outbox, monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    _member(client, admin_db, outbox)
+    _member(client, admin_db, outbox, email="noa@example.com")
+    _login(client)
+
+    sent = client.post("/api/chat/send", json={"text": "מה המצב?"}, headers=CSRF)
+    assert sent.status_code == 200
+    job = sent.json()["job"]
+    [queued] = _chat_jobs(outbox)
+    assert queued.args[0] == "app.tasks.web_coach_turn_task"
+    assert queued.kwargs["task_id"] == job and queued.kwargs["args"][1] == "מה המצב?"
+
+    with patch("app.routers.chat.AsyncResult") as result:
+        result.return_value.successful.return_value = True
+        result.return_value.result = {"ok": True, "reply": "הכל טוב"}
+        assert client.get(f"/api/chat/job/{job}", headers=CSRF).json() == {
+            "state": "done", "result": {"ok": True, "reply": "הכל טוב"}
+        }
+        client.post("/api/web/auth/logout", headers=CSRF)
+        _login(client, email="noa@example.com")
+        assert client.get(f"/api/chat/job/{job}", headers=CSRF).status_code == 404
+
+
+def test_the_chat_refuses_strangers_and_floods(client, admin_db, outbox, monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    assert client.post("/api/chat/send", json={"text": "היי"}, headers=CSRF).status_code == 401
+    _member(client, admin_db, outbox)
+    _login(client)
+    assert client.post("/api/chat/send", json={"text": "היי"}).status_code == 403  # no CSRF header
+    assert client.post("/api/chat/send", json={"text": "x" * 2001}, headers=CSRF).status_code == 422
+    assert client.post("/api/chat/card", json={"action": "delete_everything"}, headers=CSRF).status_code == 422
+    codes = [client.post("/api/chat/send", json={"text": "היי"}, headers=CSRF).status_code for _ in range(7)]
+    assert codes == [200] * 6 + [429]
