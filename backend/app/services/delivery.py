@@ -39,6 +39,7 @@ def notify(
     source_key: str,
     link: Optional[dict] = None,
     reply_markup=None,
+    markdown: bool = True,
 ) -> None:
     """
     Telegram first, then the notifications screen. A Telegram failure raises
@@ -48,7 +49,8 @@ def notify(
     notification idempotent, so that retry cannot record it twice.
     """
     if user.telegram_chat_id is not None:
-        send_telegram_message(user.telegram_chat_id, text, reply_markup=reply_markup)
+        # markdown=False for text a person typed (a feedback reply): a stray `*` would break it.
+        send_telegram_message(user.telegram_chat_id, text, markdown=markdown, reply_markup=reply_markup)
     # Pushed only the first time it is recorded: a retried task that already
     # got this far must not buzz the phone again.
     if notifications.record_safely(session, user.id, kind, text, source_key, link):

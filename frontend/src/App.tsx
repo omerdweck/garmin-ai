@@ -23,7 +23,7 @@ const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat 
 const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
 const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
 // The dashboard's screens, for ?admin=... links. Kept here so the dashboard itself loads only when opened.
-const ADMIN_SECTIONS = ["overview", "users", "ai", "activity", "server", "issues"] as const;
+const ADMIN_SECTIONS = ["overview", "users", "ai", "activity", "server", "issues", "feedback", "audit"] as const;
 type AdminSection = (typeof ADMIN_SECTIONS)[number];
 const isSection = (s: string | null): s is AdminSection => !!s && (ADMIN_SECTIONS as readonly string[]).includes(s);
 const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));

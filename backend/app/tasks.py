@@ -8,6 +8,7 @@ something Celery can schedule/queue/retry".
 
 import logging
 from contextlib import contextmanager
+from typing import Optional
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import or_
@@ -767,19 +768,18 @@ def notify_user_of_web_login_task(user_id: int) -> None:
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def notify_admin_of_web_signup_task(signup_id: int) -> None:
-    """A website signup just verified its email: ask the owner in the bot, like a bot join request."""
-    from app.bot.web_signups import signup_decision_keyboard, signup_request_text
-    from app.services import web_auth
+    """A website signup just verified its email: the owner's phone hears of it, and approves it on the dashboard."""
+    from app.services import admin_reports, incidents, web_auth
 
-    if not settings.is_admin_configured:
-        logger.warning("Web signup %s is waiting, but no admin chat is configured to approve it", signup_id)
-        return
     with Session(engine) as session:
         signup = session.get(WebSignup, signup_id)
         if signup is None or signup.status != SIGNUP_PENDING:
             return
-        text = signup_request_text(signup, waiting=len(web_auth.pending_signups(session)))
-    send_telegram_message(settings.admin_chat_id, text, markdown=False, reply_markup=signup_decision_keyboard(signup_id))
+        waiting = len(web_auth.pending_signups(session))
+        incidents.push_admins(
+            session, f"🌐 בקשת הצטרפות מהאתר: {signup.display_name}. ממתינות מהאתר: {waiting}.", section="users"
+        )
+    admin_reports.forget("users")
 
 
 def garmin_expired_text(user: User) -> str:
@@ -1145,3 +1145,134 @@ def admin_notice_task(text: str, section: str = "overview") -> None:
 
     with Session(engine) as session:
         incidents.push_admins(session, text, section=section)
+
+
+# --- feedback (services/feedback.py) --------------------------------------------------
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def submit_feedback_task(user_id: int, category: str, text: str, context: Optional[str] = None) -> dict:
+    """A member's feedback from the website: stored, then the owner's phone hears of it."""
+    from app.services import admin_reports, feedback
+
+    with Session(engine) as session:
+        try:
+            item = feedback.submit(session, user_id, "web", category, text, context)
+        except feedback.FeedbackError as err:
+            return {"ok": False, "message": str(err)}
+        alert = feedback.notice(session, item)
+    admin_reports.forget("feedback")
+    admin_notice_task.delay(alert, "feedback")
+    return {"ok": True}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def feedback_status_task(admin_id: int, feedback_id: int, status: str) -> dict:
+    from app.services import admin_reports, feedback
+
+    with Session(engine) as session:
+        done = feedback.set_status(session, feedback_id, status)
+    admin_reports.forget("feedback")
+    return {"ok": done}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def feedback_reply_task(admin_id: int, feedback_id: int, text: str) -> dict:
+    """The owner's answer: stored, then sent to the member wherever they are, as plain text."""
+    from app.services import admin_reports, audit, delivery, feedback
+
+    with Session(engine) as session:
+        try:
+            item = feedback.reply(session, feedback_id, text)
+        except feedback.FeedbackError as err:
+            return {"ok": False, "message": str(err)}
+        if item is None:
+            return {"ok": False, "message": "המשוב לא נמצא. אולי המשתמש נמחק."}
+        member = session.get(User, item.user_id)
+        sent = True
+        if member is not None:
+            try:
+                delivery.notify(
+                    session, member, feedback.reply_text(item), kind=notification_kinds.KIND_FEEDBACK,
+                    source_key=f"feedback-reply:{item.id}:{int(item.replied_at.timestamp())}",
+                    link=None, markdown=False,
+                )
+            except Exception:
+                logger.exception("Could not send the feedback reply %s", feedback_id)
+                sent = False
+        audit.record(session, audit.ADMIN_FEEDBACK_REPLY, user_id=item.user_id, detail={"by": admin_id, "feedback": item.id})
+    admin_reports.forget("feedback")
+    if not sent:
+        return {"ok": False, "message": "התשובה נשמרה, אבל לא הגיעה למשתמש. נסה שוב."}
+    return {"ok": True}
+
+
+# --- the owner's actions from the dashboard (services/admin_actions.py) -------------
+
+
+def _admin_action(fn, *args) -> dict:
+    from app.services import admin_actions
+
+    with Session(engine) as session:
+        try:
+            return {"ok": True, **(fn(session, *args) or {})}
+        except admin_actions.ActionError as err:
+            return {"ok": False, "message": str(err)}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_set_limit_task(admin_id: int, user_id: int, limit: Optional[int]) -> dict:
+    from app.services import admin_actions, admin_reports
+
+    result = _admin_action(lambda s: admin_actions.set_limit(s, admin_id, user_id, limit) and None)
+    admin_reports.forget("users", "overview", f"member-{user_id}")
+    return result
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_delete_user_task(admin_id: int, user_id: int, confirm: str) -> dict:
+    from app.services import admin_actions, admin_reports
+
+    result = _admin_action(lambda s: {"name": admin_actions.delete_member(s, admin_id, user_id, confirm)})
+    admin_reports.forget("users", "overview", "ai", "activity", "feedback", f"member-{user_id}")
+    return result
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_join_decision_task(admin_id: int, chat_id: int, approved: bool) -> dict:
+    """A Telegram join request: the decision, then the requester hears it in the bot."""
+    from app.services import admin_actions, admin_reports
+
+    decided = []
+    result = _admin_action(lambda s: decided.append(admin_actions.decide_join(s, admin_id, chat_id, approved)))
+    admin_reports.forget("users", "overview")
+    if decided:
+        try:
+            send_telegram_message(
+                chat_id,
+                "🎉 *הבקשה שלך אושרה!*\n\nשלח /start כדי להתחיל." if approved else "הבקשה שלך להצטרפות לא אושרה.",
+            )
+        except Exception:
+            # Blocked the bot, or deleted the chat. The decision stands.
+            logger.warning("Could not tell chat %s of the decision", chat_id, exc_info=True)
+    return result
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def admin_signup_decision_task(admin_id: int, signup_id: int, approved: bool) -> dict:
+    """A website signup: the decision, then the email that says so."""
+    from app.services import admin_actions, admin_reports, web_emails
+
+    decided = []
+
+    def decide(session):
+        # Read while the session is open: the row is detached once it closes.
+        signup = admin_actions.decide_web(session, admin_id, signup_id, approved).signup
+        decided.append((signup.email, signup.display_name))
+
+    result = _admin_action(decide)
+    admin_reports.forget("users", "overview")
+    if decided:
+        message = (web_emails.signup_approved if approved else web_emails.signup_rejected)(*decided[0])
+        send_email_task.delay(message.to, message.subject, message.body)
+    return result

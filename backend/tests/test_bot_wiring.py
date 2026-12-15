@@ -40,8 +40,14 @@ def test_activity_is_counted_in_a_group_of_its_own(handlers):
     # A group of its own, before -1: in one group only the first match runs.
     from app.bot.application import _count_activity
 
-    assert min(handlers) == -2
-    assert _callbacks(handlers[-2]) == [_count_activity]
+    assert min(handlers) == -3
+    assert _callbacks(handlers[-3]) == [_count_activity]
+
+
+def test_typed_feedback_is_caught_before_the_forms_and_the_coach(handlers):
+    from app.bot.feedback import on_feedback_text
+
+    assert _callbacks(handlers[-2]) == [on_feedback_text]
 
 
 def test_the_coach_is_the_last_resort_for_text(handlers):

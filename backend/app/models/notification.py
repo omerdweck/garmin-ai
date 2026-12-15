@@ -32,6 +32,7 @@ KIND_RECORD = "record"
 KIND_REMINDER = "reminder"
 KIND_WATCH = "watch"
 KIND_ACCOUNT = "account"
+KIND_FEEDBACK = "feedback"  # the owner's answer to a member's feedback
 
 
 class Notification(SQLModel, table=True):

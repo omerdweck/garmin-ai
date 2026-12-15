@@ -12,13 +12,18 @@ minute in Redis, so looking around the dashboard costs one query set per
 minute at most.
 """
 
+from typing import Literal, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.db.session import get_session
 from app.models.user import User
 from app.routers.miniapp import get_miniapp_user_id
+from app.models.feedback import MAX_TEXT
 from app.services import admin_reports, rate_limit
+from app.services.admin_actions import MAX_LIMIT
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -47,11 +52,83 @@ def report(
     return {"job": _start(admin_id, "app.tasks.admin_report_task", [section, days])}
 
 
-@router.post("/incidents/{incident_id}/ack")
-def acknowledge_incident(incident_id: int, admin_id: int = Depends(require_admin)) -> dict:
-    """Stop the reminders for one open incident. The worker writes it: this process can't touch incidents."""
+def _write(admin_id: int, task: str, args: list) -> dict:
+    """Every admin write: rate-limited, then done by the worker (this process can't touch other members' rows)."""
     if not rate_limit.hit(f"admin-write:{admin_id}", 60, window_seconds=10 * 60):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד רגע.")
     from app.routers.chat import _start
 
-    return {"job": _start(admin_id, "app.tasks.acknowledge_incident_task", [incident_id])}
+    return {"job": _start(admin_id, task, args)}
+
+
+@router.get("/member/{member_id}")
+def member(member_id: int, days: int = Query(30), admin_id: int = Depends(require_admin)) -> dict:
+    """One member's page: their activity, tokens by kind, sync state and security log."""
+    if days not in admin_reports.RANGES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="days must be 7, 30 or 90")
+    section = f"member-{member_id}"
+    ready = admin_reports.cached(section, days)
+    if ready is not None:
+        return {"report": ready}
+    if not rate_limit.hit(f"admin-report:{admin_id}", 120, window_seconds=10 * 60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד רגע.")
+    from app.routers.chat import _start
+
+    return {"job": _start(admin_id, "app.tasks.admin_report_task", [section, days])}
+
+
+@router.post("/incidents/{incident_id}/ack")
+def acknowledge_incident(incident_id: int, admin_id: int = Depends(require_admin)) -> dict:
+    """Stop the reminders for one open incident."""
+    return _write(admin_id, "app.tasks.acknowledge_incident_task", [incident_id])
+
+
+class StatusRequest(BaseModel):
+    status: Literal["new", "read", "done"]
+
+
+class ReplyRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+
+
+@router.post("/feedback/{feedback_id}/status")
+def feedback_status(feedback_id: int, body: StatusRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.feedback_status_task", [admin_id, feedback_id, body.status])
+
+
+@router.post("/feedback/{feedback_id}/reply")
+def feedback_reply(feedback_id: int, body: ReplyRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.feedback_reply_task", [admin_id, feedback_id, body.text])
+
+
+class LimitRequest(BaseModel):
+    # None: back to the default. 0: blocked from the coach.
+    limit: Optional[int] = Field(default=None, ge=0, le=MAX_LIMIT)
+
+
+class DeleteRequest(BaseModel):
+    confirm: str = Field(min_length=1, max_length=200)
+
+
+class DecisionRequest(BaseModel):
+    approve: bool
+
+
+@router.post("/users/{member_id}/limit")
+def set_limit(member_id: int, body: LimitRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.admin_set_limit_task", [admin_id, member_id, body.limit])
+
+
+@router.post("/users/{member_id}/delete")
+def delete_member(member_id: int, body: DeleteRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.admin_delete_user_task", [admin_id, member_id, body.confirm])
+
+
+@router.post("/requests/telegram/{chat_id}")
+def decide_telegram(chat_id: int, body: DecisionRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.admin_join_decision_task", [admin_id, chat_id, body.approve])
+
+
+@router.post("/requests/web/{signup_id}")
+def decide_web(signup_id: int, body: DecisionRequest, admin_id: int = Depends(require_admin)) -> dict:
+    return _write(admin_id, "app.tasks.admin_signup_decision_task", [admin_id, signup_id, body.approve])

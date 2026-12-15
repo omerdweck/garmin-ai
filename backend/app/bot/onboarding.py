@@ -224,36 +224,24 @@ async def on_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         "✅ הבקשה נשלחה.\n\nתקבל הודעה ברגע שהיא תאושר."
     )
 
-    # Everything shown to the owner except the chat id is chosen by the
-    # requester - a display name is not identity. The id is the part nobody
-    # can pick, which is why it is shown alongside.
-    handle = f"@{user.username}" if user.username else "אין שם משתמש"
-    try:
-        await context.bot.send_message(
-            settings.admin_chat_id,
-            "🙋 *בקשת הצטרפות חדשה*\n\n"
-            f"שם: {display_name or 'לא צוין'}\n"
-            f"יוזר: {handle}\n"
-            f"מזהה: `{chat.id}`\n\n"
-            f"_ממתינות: {pending}_\n"
-            "⚠️ השם והיוזר נבחרים על ידי המבקש. אשר רק אם אתה מזהה.",
-            parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(
-                [
-                    [
-                        InlineKeyboardButton("✅ אשר", callback_data=f"join_decide:approve:{chat.id}"),
-                        InlineKeyboardButton("❌ דחה", callback_data=f"join_decide:reject:{chat.id}"),
-                    ]
-                ]
-            ),
-        )
-    except Exception:
-        # The request is already stored, so /admin requests still surfaces it.
-        logger.exception("Could not notify admin of join request from %s", chat.id)
+    # To the owner's phone and dashboard, where they approve it (Users screen);
+    # never their Telegram chat. The name and username are the requester's
+    # choice, which the dashboard says next to them.
+    handle = f"@{user.username}" if user.username else "בלי שם משתמש"
+    from app.tasks import admin_notice_task
+
+    admin_notice_task.delay(
+        f"🙋 בקשת הצטרפות מטלגרם: {display_name or 'בלי שם'} ({handle}). ממתינות: {pending}.", "users"
+    )
 
 
 async def on_join_decision(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Owner-only. The callback_data carries the target chat id."""
+    """
+    Owner-only. The callback_data carries the target chat id.
+
+    New requests no longer come with these buttons (they go to the dashboard),
+    but messages sent before that still have them, so they keep working.
+    """
     query = update.callback_query
 
     if not settings.is_admin_configured or update.effective_chat.id != settings.admin_chat_id:

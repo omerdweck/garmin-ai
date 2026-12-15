@@ -8,6 +8,7 @@ full set of models, not just whichever one happens to get imported first.
 
 from app.models.activity_hour import ActivityHour  # noqa: F401
 from app.models.incident import Incident  # noqa: F401
+from app.models.feedback import Feedback  # noqa: F401
 from app.models.server_sample import ServerSample  # noqa: F401
 from app.models.achievement import Achievement  # noqa: F401
 from app.models.activity import Activity  # noqa: F401
