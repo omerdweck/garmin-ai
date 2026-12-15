@@ -13,6 +13,8 @@ runs for every active user. Only this last step looks at channels:
   - Telegram, if the user has a chat with the bot
   - the notifications screen, always - it is the website's inbox, and the
     Mini App's bell for Telegram users
+  - a phone notification, on every device where the user installed the
+    website and turned notifications on (services/push.py)
 
 Replies to something the user just did in the bot (a sync they pressed, a
 workout they sent to the watch) are not unprompted messages and do not come
@@ -25,7 +27,7 @@ from sqlmodel import Session
 
 from app.core.telegram_client import send_telegram_message
 from app.models.user import User
-from app.services import notifications
+from app.services import notifications, push
 
 
 def notify(
@@ -47,4 +49,7 @@ def notify(
     """
     if user.telegram_chat_id is not None:
         send_telegram_message(user.telegram_chat_id, text, reply_markup=reply_markup)
-    notifications.record_safely(session, user.id, kind, text, source_key, link)
+    # Pushed only the first time it is recorded: a retried task that already
+    # got this far must not buzz the phone again.
+    if notifications.record_safely(session, user.id, kind, text, source_key, link):
+        push.send_to_user(session, user.id, text, link, tag=source_key)

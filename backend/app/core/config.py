@@ -72,6 +72,15 @@ class Settings(BaseSettings):
     # button links to t.me/<this>. Empty hides the button.
     telegram_bot_username: str = ""
 
+    # Web Push (phone notifications from the installed website). A key pair
+    # made once for this server: the public half goes to browsers, the
+    # private half signs every message. Empty turns push off - the website
+    # then simply doesn't offer it. `subject` is how a push service can
+    # reach whoever runs this, required by the standard (mailto: or https:).
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
+
     # Telegram Mini App (the visual dashboard opened from the chat). The URL
     # is what the bot's menu button opens; empty means "no Mini App yet", and
     # the bot simply keeps its usual menu. Telegram only opens https URLs.

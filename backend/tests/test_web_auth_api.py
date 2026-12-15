@@ -381,3 +381,52 @@ def test_continue_in_telegram(client, admin_db, outbox, monkeypatch):
 
 def test_continue_in_telegram_needs_a_login(client):
     assert client.post("/api/web/auth/telegram-link", headers=CSRF).status_code == 401
+
+
+# --- phone notifications ------------------------------------------------------
+
+PUSH_SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/dana-phone",
+            "keys": {"p256dh": "B" + "k" * 86, "auth": "a" * 22}}
+
+
+def _vapid_on(monkeypatch):
+    from app.core.vapid_keys import generate
+    public_key, private_key = generate()
+    monkeypatch.setattr(settings, "vapid_public_key", public_key)
+    monkeypatch.setattr(settings, "vapid_private_key", private_key)
+    monkeypatch.setattr(settings, "vapid_subject", "mailto:owner@example.com")
+    return public_key
+
+
+def test_push_subscription_round_trip_as_web_rw(client, admin_db, outbox, monkeypatch):
+    from app.models.push_subscription import PushSubscription
+    public_key = _vapid_on(monkeypatch)
+    assert client.get("/api/push/key").json() == {"public_key": public_key}
+    user_id = _member(client, admin_db, outbox)
+    _login(client)
+
+    assert client.post("/api/push/subscribe", json=PUSH_SUB, headers=CSRF).status_code == 204
+    assert client.post("/api/push/subscribe", json=PUSH_SUB, headers=CSRF).status_code == 204  # same phone again
+    [row] = admin_db.exec(select(PushSubscription)).all()
+    assert row.user_id == user_id
+
+    assert client.post("/api/push/unsubscribe", json={"endpoint": PUSH_SUB["endpoint"]}, headers=CSRF).status_code == 204
+    admin_db.expire_all()
+    assert admin_db.exec(select(PushSubscription)).all() == []
+
+
+def test_push_refuses_strangers_and_odd_addresses(client, admin_db, outbox, monkeypatch):
+    _vapid_on(monkeypatch)
+    assert client.post("/api/push/subscribe", json=PUSH_SUB, headers=CSRF).status_code == 401
+    _member(client, admin_db, outbox)
+    _login(client)
+    assert client.post("/api/push/subscribe", json=PUSH_SUB).status_code == 403  # no CSRF header
+    internal = {**PUSH_SUB, "endpoint": "http://redis:6379/"}
+    assert client.post("/api/push/subscribe", json=internal, headers=CSRF).status_code == 400
+
+
+def test_push_is_off_without_keys(client, admin_db, outbox):
+    assert client.get("/api/push/key").json() == {"public_key": None}
+    _member(client, admin_db, outbox)
+    _login(client)
+    assert client.post("/api/push/subscribe", json=PUSH_SUB, headers=CSRF).status_code == 503

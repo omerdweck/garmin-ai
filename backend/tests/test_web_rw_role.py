@@ -64,6 +64,11 @@ ALLOWED = [
     # Inherited from miniapp_ro: the dashboard keeps working.
     "SELECT * FROM activity",
     "SELECT user_id, last_sync_at FROM garmin_account",
+    # A member's own phones, for notifications - the one table it may delete from.
+    """INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at)
+       VALUES (1, 'https://fcm.googleapis.com/x', 'k', 'a', now())""",
+    "UPDATE push_subscription SET user_id = 1",
+    "DELETE FROM push_subscription WHERE user_id = 1",
 ]
 
 FORBIDDEN = [
@@ -77,7 +82,7 @@ FORBIDDEN = [
     "SELECT * FROM chat_message",
     "SELECT * FROM join_request",
     "SELECT * FROM usage_event",
-    # And no deleting anything, anywhere.
+    # And no deleting anything else.
     "DELETE FROM web_session",
     "DELETE FROM activity",
 ]
