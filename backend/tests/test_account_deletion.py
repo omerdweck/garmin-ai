@@ -22,6 +22,7 @@ from app.models.meal_plan import MealOption, MealPlan
 from app.models.notification import Notification
 from app.models.personal_record import PersonalRecord
 from app.models.plan_session import PlanSession
+from app.models.garmin_handoff import GarminTokenHandoff
 from app.models.push_subscription import PushSubscription
 from app.models.training_plan import TrainingPlan
 from app.models.usage_event import UsageEvent
@@ -65,6 +66,7 @@ def _fill_every_table(session, make_activity, user):
     session.add(WebSession(user_id=user.id, refresh_hash=f"r{user.id}", expires_at=naive_now()))
     session.add(PushSubscription(user_id=user.id, endpoint=f"https://fcm.googleapis.com/fcm/send/{user.id}",
                                  p256dh="k" * 40, auth="a" * 16))
+    session.add(GarminTokenHandoff(user_id=user.id, sealed_token="sealed"))
     session.add(AuthToken(purpose=PURPOSE_RESET_PASSWORD, token_hash=f"p{user.id}", user_id=user.id, expires_at=naive_now()))
     session.commit()
     session.add(AuthToken(purpose=PURPOSE_VERIFY_EMAIL, token_hash=f"v{user.id}", signup_id=signup.id, expires_at=naive_now()))

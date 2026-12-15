@@ -81,6 +81,14 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = ""
 
+    # Connecting Garmin from the website (core/sealed.py). The website seals
+    # the new token with the public key; only the worker holds the private
+    # key that opens it. Empty public key = the website can't connect
+    # Garmin and says so. The private key is blanked for the website
+    # process in docker-compose.prod.yml.
+    garmin_handoff_public_key: str = ""
+    garmin_handoff_private_key: str = ""
+
     # Telegram Mini App (the visual dashboard opened from the chat). The URL
     # is what the bot's menu button opens; empty means "no Mini App yet", and
     # the bot simply keeps its usual menu. Telegram only opens https URLs.

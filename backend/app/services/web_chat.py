@@ -57,14 +57,32 @@ MAX_QUESTION_CHARS = 2000
 # --- reading ---------------------------------------------------------------------
 
 
-def history(session: Session, user_id: int, before_id: Optional[int] = None, limit: int = HISTORY_PAGE) -> dict:
-    """The newest `limit` messages (older than `before_id`), oldest first, and whether more exist."""
+def history(
+    session: Session,
+    user_id: int,
+    before_id: Optional[int] = None,
+    limit: int = HISTORY_PAGE,
+    after_id: Optional[int] = None,
+) -> dict:
+    """
+    The newest `limit` messages (older than `before_id`), oldest first, and
+    whether more exist. With `after_id`: only what came after it - how the
+    page picks up lines written meanwhile in Telegram. Ids only grow, so a
+    line is never shown twice or skipped.
+    """
     query = select(ChatMessage).where(ChatMessage.user_id == user_id)
-    if before_id is not None:
-        query = query.where(ChatMessage.id < before_id)
-    rows = session.exec(query.order_by(col(ChatMessage.id).desc()).limit(limit + 1)).all()
-    more = len(rows) > limit
-    rows = list(reversed(rows[:limit]))
+    if after_id is not None:
+        rows = session.exec(
+            query.where(ChatMessage.id > after_id).order_by(col(ChatMessage.id)).limit(limit + 1)
+        ).all()
+        more = len(rows) > limit
+        rows = rows[:limit]
+    else:
+        if before_id is not None:
+            query = query.where(ChatMessage.id < before_id)
+        rows = session.exec(query.order_by(col(ChatMessage.id).desc()).limit(limit + 1)).all()
+        more = len(rows) > limit
+        rows = list(reversed(rows[:limit]))
     return {
         "messages": [
             {

@@ -29,6 +29,8 @@ const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
   system: "הודעה מהמאמן",
 };
 
+const POLL_MS = 4000;
+
 export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [more, setMore] = useState(false);
@@ -65,6 +67,37 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     const onVisible = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [reload]);
+
+  // Live: what is said in Telegram shows up here within a few seconds.
+  // Only lines newer than the last one shown are fetched, and each is kept
+  // by its id, so nothing appears twice. Paused while our own question is
+  // on its way (its answer comes with the reload after it) and while the
+  // tab is hidden.
+  const latest = useRef({ messages, pending, cards });
+  latest.current = { messages, pending, cards };
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      const now = latest.current;
+      if (document.visibilityState !== "visible" || now.pending || now.messages === null) return;
+      const lastId = now.messages.length ? now.messages[now.messages.length - 1].id : 0;
+      try {
+        const [page, open] = await Promise.all([chat.newer(lastId), chat.cards()]);
+        if (latest.current.pending) return; // a question went out meanwhile
+        if (page.more) return void reload(); // far behind: start over from the newest page
+        if (page.messages.length) {
+          setMessages((shown) => {
+            const known = new Set((shown ?? []).map((m) => m.id));
+            const fresh = page.messages.filter((m) => !known.has(m.id));
+            return fresh.length ? [...(shown ?? []), ...fresh] : shown;
+          });
+        }
+        if (JSON.stringify(open.cards) !== JSON.stringify(latest.current.cards)) setCards(open.cards);
+      } catch {
+        // A missed beat; the next one tries again.
+      }
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
   }, [reload]);
 
   // New lines scroll to the bottom; older ones loaded at the top keep the place.

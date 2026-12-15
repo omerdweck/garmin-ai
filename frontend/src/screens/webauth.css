@@ -37,7 +37,8 @@
   font-weight: 600;
 }
 
-.auth-field input {
+.auth-field input,
+.auth-field select {
   font: inherit;
   font-size: 16px; /* 16px or more: iOS Safari zooms into smaller inputs */
   font-weight: 400;
@@ -50,7 +51,8 @@
   transition: border-color 0.15s;
 }
 
-.auth-field input:focus {
+.auth-field input:focus,
+.auth-field select:focus {
   border-color: var(--accent);
 }
 

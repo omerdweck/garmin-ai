@@ -9,6 +9,7 @@ import { Notifications, type NotificationLink, type Origin } from "./screens/Not
 import { Records } from "./screens/Records";
 import { Today } from "./screens/Today";
 import { takeTokenFromUrl, WebAuth, type WebStart } from "./screens/WebAuth";
+import { GarminConnect } from "./screens/GarminConnect";
 import { activityFromUrl, NavContext, scrollToFocus, type Nav } from "./nav";
 import { disablePush } from "./push";
 import { tg } from "./telegram";
@@ -316,14 +317,7 @@ export function App() {
         {tg ? (
           <Message title={`שלום ${session.name}`.trim()} text="כדי לראות נתונים, חבר את Garmin בבוט." />
         ) : (
-          <main className="center">
-            <div>
-              <div className="brand"><b>Garmin</b><span>Assistant</span></div>
-              <h1>{`שלום ${session.name}`.trim()}</h1>
-              <p>החשבון מוכן. כדי לראות נתונים, חבר את Garmin דרך הבוט בטלגרם - זה לוקח דקה.</p>
-              <button className="telegram-button large" onClick={continueInTelegram}>המשך בטלגרם ✈️</button>
-            </div>
-          </main>
+          <GarminConnect name={session.name} onConnected={loadWeb} onLoggedOut={logOut} onTelegram={continueInTelegram} />
         )}
         {!tg && <LogoutCorner onLogout={logOut} />}
       </>

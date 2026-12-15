@@ -196,7 +196,7 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
             # this fires for both a manual /sync and the scheduled sync.
             user = session.get(User, user_id)
             if user is not None:
-                text = "🔌 החיבור לגרמין פג תוקף. שלח /start כדי להתחבר מחדש."
+                text = garmin_expired_text(user)
                 notify(
                     session, user, text, kind=notification_kinds.KIND_ACCOUNT,
                     source_key=f"garmin_auth:{clock.today().isoformat()}",
@@ -782,6 +782,49 @@ def notify_admin_of_web_signup_task(signup_id: int) -> None:
     send_telegram_message(settings.admin_chat_id, text, markdown=False, reply_markup=signup_decision_keyboard(signup_id))
 
 
+def garmin_expired_text(user: User) -> str:
+    """Where to reconnect depends on where the member is: the bot, the website, or either."""
+    if user.telegram_chat_id is None:
+        return "🔌 החיבור לגרמין פג תוקף. היכנס לאתר כדי להתחבר מחדש."
+    if user.email:
+        return "🔌 החיבור לגרמין פג תוקף. שלח /start כדי להתחבר מחדש, או התחבר מחדש באתר."
+    return "🔌 החיבור לגרמין פג תוקף. שלח /start כדי להתחבר מחדש."
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def adopt_garmin_handoff_task(user_id: int) -> None:
+    """
+    The website just logged a member in to Garmin and left the token sealed
+    for us (services/garmin_handoff.py). Store it properly, then start the
+    same two syncs the bot starts after linking.
+    """
+    from app.services import garmin_handoff
+    from app.services.admin_view import format_new_user_alert
+
+    with Session(engine) as session:
+        adopted = garmin_handoff.adopt(session, user_id)
+        if adopted is None:
+            return
+        user = session.get(User, user_id)
+        # A heads-up on every channel: if this wasn't the member, they find
+        # out from the bot rather than from a stranger's runs on their page.
+        notify(
+            session, user, "🔗 חשבון Garmin חובר מהאתר. הנתונים שלך בדרך.",
+            kind=notification_kinds.KIND_ACCOUNT,
+            source_key=f"garmin_web_link:{datetime.now(timezone.utc).isoformat(timespec='minutes')}",
+        )
+        alert = format_new_user_alert(session, user) if adopted.first_link else None
+
+    sync_one_user_task.delay(user_id)
+    backfill_user_history_task.delay(user_id)
+
+    if alert and settings.is_admin_configured:
+        try:
+            send_telegram_message(settings.admin_chat_id, alert)
+        except Exception:
+            logger.warning("Could not notify admin of new user %s", user_id, exc_info=True)
+
+
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def backfill_notifications_task(user_id: int) -> None:
     """
@@ -956,14 +999,19 @@ WEB_CARD_SOFT_LIMIT, WEB_CARD_HARD_LIMIT = 150, 180
 @celery_app.task(soft_time_limit=WEB_TURN_SOFT_LIMIT, time_limit=WEB_TURN_HARD_LIMIT)
 def web_coach_turn_task(user_id: int, text: str) -> dict:
     from app.models.chat_message import CHANNEL_WEB
-    from app.services import coach_turn, web_chat
+    from app.services import chat_mirror, coach_turn, web_chat
 
+    # One conversation in both places: the bot shows the question at once
+    # and the answer when it's ready (services/chat_mirror.py).
+    chat_mirror.echo_question(user_id, text)
+    started = clock.now_utc()
     try:
         reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WEB)
     except Exception as exc:  # every failure becomes a line in the chat, never a dead spinner
         if not isinstance(exc, (coach_turn.CoachBusy, web_chat.QuotaExceeded)):
             logger.exception("Website coach turn failed for user %s", user_id)
         return {"ok": False, "message": web_chat.error_message(exc)}
+    chat_mirror.echo_answer(user_id, reply, tools_used, started)
     return {"ok": True, "reply": reply, "tools": sorted(tools_used)}
 
 
@@ -971,7 +1019,7 @@ def web_coach_turn_task(user_id: int, text: str) -> dict:
 def web_card_action_task(
     user_id: int, action: str, workout_id: int | None, day_iso: str | None, proposal_id: str | None
 ) -> dict:
-    from app.services import web_chat
+    from app.services import chat_mirror, web_chat
 
     with Session(engine) as session:
         try:
@@ -981,4 +1029,6 @@ def web_card_action_task(
         except Exception:
             logger.exception("Website card %s failed for user %s", action, user_id)
             return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
+    # The same card may still be showing in the bot: say it was answered.
+    chat_mirror.echo_card_result(user_id, message)
     return {"ok": True, "message": message}

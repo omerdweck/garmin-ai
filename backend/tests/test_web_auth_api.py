@@ -511,3 +511,88 @@ def test_the_chat_refuses_strangers_and_floods(client, admin_db, outbox, monkeyp
     assert client.post("/api/chat/card", json={"action": "delete_everything"}, headers=CSRF).status_code == 422
     codes = [client.post("/api/chat/send", json={"text": "היי"}, headers=CSRF).status_code for _ in range(7)]
     assert codes == [200] * 6 + [429]
+
+
+# --- connecting Garmin -----------------------------------------------------------
+
+@pytest.fixture
+def handoff_keys(monkeypatch):
+    from app.core import sealed
+
+    private, public = sealed.generate_keypair()
+    monkeypatch.setattr(settings, "garmin_handoff_public_key", public)
+    return private
+
+
+def _connect(client, password="garmin-pass", **extra):
+    body = {"email": "Runner@Example.com", "password": password, **extra}
+    return client.post("/api/garmin/connect", json=body, headers=CSRF)
+
+
+def test_connecting_garmin_hands_a_sealed_token_to_the_worker(client, admin_db, outbox, handoff_keys):
+    from app.core import sealed
+    from app.models.garmin_handoff import GarminTokenHandoff
+
+    user_id = _member(client, admin_db, outbox)
+    _login(client)
+    with patch("app.routers.web_garmin.login_to_garmin", return_value="token-bundle") as login:
+        response = _connect(client, summary_hour=20)
+
+    assert response.status_code == 202
+    login.assert_called_once_with("runner@example.com", "garmin-pass")
+    row = admin_db.exec(select(GarminTokenHandoff)).one()
+    assert row.user_id == user_id and row.summary_hour == 20
+    assert sealed.open_sealed(handoff_keys, row.sealed_token) == "token-bundle"
+    [task] = [c for c in outbox.call_args_list if c.args[0] == "app.tasks.adopt_garmin_handoff_task"]
+    assert task.kwargs["args"] == [user_id]
+    # The password went to Garmin and nowhere else: not into the queue.
+    assert "garmin-pass" not in repr(outbox.call_args_list)
+
+
+def test_connecting_garmin_reports_wrong_details_and_leaves_nothing(client, admin_db, outbox, handoff_keys):
+    from app.core.garmin_client import GarminAuthError
+    from app.models.garmin_handoff import GarminTokenHandoff
+
+    _member(client, admin_db, outbox)
+    _login(client)
+    with patch("app.routers.web_garmin.login_to_garmin", side_effect=GarminAuthError("no")):
+        response = _connect(client)
+    assert response.status_code == 400 and "שגויים" in response.json()["detail"]
+    assert admin_db.exec(select(GarminTokenHandoff)).all() == []
+
+
+def test_connecting_garmin_is_rate_limited(client, admin_db, outbox, handoff_keys):
+    from app.core.garmin_client import GarminAuthError
+
+    _member(client, admin_db, outbox)
+    _login(client)
+    with patch("app.routers.web_garmin.login_to_garmin", side_effect=GarminAuthError("no")) as login:
+        codes = [_connect(client).status_code for _ in range(6)]
+    assert codes == [400] * 5 + [429]
+    assert login.call_count == 5  # the sixth never reached Garmin
+
+
+def test_connecting_garmin_backs_off_when_garmin_blocks(client, admin_db, outbox, handoff_keys):
+    from app.core.garmin_client import GarminRateLimitError
+    from app.services.garmin_throttle import KEY
+
+    _member(client, admin_db, outbox)
+    _login(client)
+    try:
+        with patch("app.routers.web_garmin.login_to_garmin", side_effect=GarminRateLimitError("429")):
+            assert _connect(client).status_code == 429
+        with patch("app.routers.web_garmin.login_to_garmin") as login:
+            assert _connect(client).status_code == 429
+        login.assert_not_called()  # no second knock while Garmin is blocking us
+    finally:
+        _redis().delete(KEY)
+
+
+def test_connecting_garmin_needs_a_key_and_a_login(client, admin_db, outbox, monkeypatch):
+    monkeypatch.setattr(settings, "garmin_handoff_public_key", "")
+    assert _connect(client).status_code == 401
+    _member(client, admin_db, outbox)
+    _login(client)
+    with patch("app.routers.web_garmin.login_to_garmin") as login:
+        assert _connect(client).status_code == 503
+    login.assert_not_called()

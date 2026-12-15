@@ -265,3 +265,81 @@ def test_the_chat_screen_can_never_leave_a_draft_removed_by_accident(session, ma
     with pytest.raises(web_chat.CardError):
         web_chat.act_on_card(session, me.id, "workout_discard", built["workout_id"])
     assert session.exec(select(StoredWorkout).where(StoredWorkout.status == STATUS_REMOVED)).all() == []
+
+
+# --- one conversation in both places ----------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def bot_out():
+    """What the worker would post to Telegram, captured (never sent from tests)."""
+    with patch("app.services.chat_mirror.send_telegram_message") as sent:
+        yield sent
+
+
+def _posted(bot_out):
+    return [(c.args[0], c.args[1], c.kwargs.get("reply_markup")) for c in bot_out.call_args_list]
+
+
+def test_a_website_turn_shows_up_in_the_bot(make_user, bot_out):
+    me = make_user()
+    with patch.object(coach_turn, "run_coach_turn", return_value=("כדאי לנוח היום", set())):
+        tasks.web_coach_turn_task(me.id, "לרוץ היום?")
+    [(chat, question, _), (chat2, answer, _)] = _posted(bot_out)
+    assert chat == chat2 == me.telegram_chat_id
+    assert "שאלת באתר" in question and "לרוץ היום?" in question
+    assert answer == "כדאי לנוח היום"
+    assert bot_out.call_args_list[0].kwargs["markdown"] is False  # the member's words, not our Markdown
+
+
+def test_a_proposal_from_the_website_gets_its_buttons_in_the_bot(make_user, bot_out):
+    me = make_user()
+    with patch.object(coach_turn, "run_coach_turn", return_value=("הנה תוכנית", {"set_training_plan"})):
+        tasks.web_coach_turn_task(me.id, "תוכנית?")
+    _, text, keyboard = _posted(bot_out)[-1]
+    assert "לא* נכנסה למעקב" in text
+    assert [b.callback_data for b in keyboard.inline_keyboard[0]] == ["plan:approve", "plan:discard"]
+
+
+def test_a_website_only_member_has_nothing_to_mirror(make_user, bot_out):
+    me = make_user(telegram_chat_id=None, email="web@example.com")
+    with patch.object(coach_turn, "run_coach_turn", return_value=("שלום", set())):
+        assert tasks.web_coach_turn_task(me.id, "היי")["ok"] is True
+    bot_out.assert_not_called()
+
+
+def test_telegram_trouble_never_fails_the_website(make_user, bot_out):
+    me = make_user()
+    bot_out.side_effect = RuntimeError("telegram down")
+    with patch.object(coach_turn, "run_coach_turn", return_value=("שלום", set())):
+        assert tasks.web_coach_turn_task(me.id, "היי") == {"ok": True, "reply": "שלום", "tools": []}
+
+
+def test_a_failed_turn_echoes_only_the_question(make_user, bot_out):
+    me = make_user()
+    with patch.object(coach_turn, "run_coach_turn", side_effect=coach_turn.CoachBusy()):
+        tasks.web_coach_turn_task(me.id, "היי")
+    assert len(_posted(bot_out)) == 1
+
+
+def test_a_card_answered_on_the_website_is_told_in_the_bot(session, make_user, bot_out):
+    me = make_user()
+    session.add(TrainingPlan(user_id=me.id, discipline="running", plan="p", is_active=False))
+    session.commit()
+    tasks.web_card_action_task(me.id, "plan_approve", None, None, None)
+    [(chat, text, _)] = _posted(bot_out)
+    assert chat == me.telegram_chat_id and "באתר" in text and "נכנסה למעקב" in text
+
+
+def test_newer_lines_only_and_in_order(session, make_user):
+    me = make_user()
+    ids = []
+    for i, channel in enumerate([CHANNEL_WEB, CHANNEL_TELEGRAM, CHANNEL_TELEGRAM]):
+        row = ChatMessage(user_id=me.id, role="user", content=f"m{i}", channel=channel)
+        session.add(row)
+        session.commit()
+        ids.append(row.id)
+    page = web_chat.history(session, me.id, after_id=ids[0])
+    assert [m["content"] for m in page["messages"]] == ["m1", "m2"] and page["more"] is False
+    assert web_chat.history(session, me.id, after_id=ids[-1])["messages"] == []
+    assert web_chat.history(session, me.id, after_id=0, limit=2)["more"] is True
