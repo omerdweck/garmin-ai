@@ -23,7 +23,6 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app.celery_app import celery_app
-from app.core.config import settings
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
@@ -95,8 +94,6 @@ def send(body: SendRequest, user_id: int = Depends(get_miniapp_user_id)) -> JobR
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="empty message")
-    if not settings.is_claude_configured:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="coach not configured")
     if not rate_limit.hit(f"chat:send:{user_id}", SENDS_PER_MINUTE, window_seconds=60):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="too many messages")
     return JobResponse(job=_start(user_id, "app.tasks.web_coach_turn_task", [user_id, text]))

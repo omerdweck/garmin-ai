@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
 import { AppBar } from "./components/AppBar";
 import { Icon } from "./components/icons";
-import { TabBar, type Tab } from "./components/TabBar";
+import { TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
 import { RangeProvider } from "./range";
 import { reducedMotion } from "./hooks/useCountUp";
 import { Notifications, type NotificationLink, type Origin } from "./screens/Notifications";
@@ -18,6 +18,7 @@ import { tg } from "./telegram";
 const Workouts = lazy(() => import("./screens/Workouts").then((m) => ({ default: m.Workouts })));
 const Health = lazy(() => import("./screens/Health").then((m) => ({ default: m.Health })));
 const Goals = lazy(() => import("./screens/Goals").then((m) => ({ default: m.Goals })));
+const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat })));
 const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));
 
 type Session =
@@ -211,7 +212,7 @@ function LogoutCorner({ onLogout }: { onLogout(): void }) {
 /** Where a tapped phone notification asked to land, read once on load; then the URL is cleaned. */
 const launch = (() => {
   const params = new URLSearchParams(window.location.search);
-  const tabs: Tab[] = ["today", "workouts", "health", "goals", "records"];
+  const tabs: Tab[] = ["today", "workouts", "health", "goals", "records", ...(tg ? [] : (["chat"] as Tab[]))];
   const tab = params.get("tab") as Tab | null;
   const result = {
     tab: tab && tabs.includes(tab) ? tab : null,
@@ -350,10 +351,11 @@ export function App() {
           {tab === "workouts" && <Workouts />}
           {tab === "health" && <Health />}
           {tab === "goals" && <Goals />}
+          {tab === "chat" && !tg && <Chat onLoggedOut={logOut} />}
         </Suspense>
         {tab === "records" && <Records />}
       </main>
-      <TabBar active={tab} onChange={setTab} />
+      <TabBar active={tab} onChange={setTab} tabs={tg ? TABS : WEB_TABS} />
       {notifications && (
         <Notifications
           onNavigate={fromNotification}

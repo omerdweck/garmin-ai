@@ -1,0 +1,365 @@
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  chat,
+  waitForJob,
+  LoggedOutError,
+  type CardAction,
+  type ChatCard,
+  type ChatMessage,
+  type WorkoutCardItem,
+} from "../api";
+import "./chat.css";
+
+/**
+ * The coach, on the website. One conversation with Telegram: what was said
+ * there shows here and goes on from here, and the other way round. Proposals
+ * the coach makes (a plan, a workout, a week) wait as cards under the
+ * conversation, and answering one here answers it in Telegram too.
+ *
+ * Questions and card buttons go to the worker through a queue; the page asks
+ * for the answer until it comes (see waitForJob).
+ */
+
+type Pending = { id: string; text: string; failed?: string };
+
+const MAX_CHARS = 2000;
+const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
+  telegram: "טלגרם",
+  web: null,
+  system: "הודעה מהמאמן",
+};
+
+export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
+  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [cards, setCards] = useState<ChatCard[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const keepScroll = useRef<number | null>(null);
+
+  const fail = useCallback(
+    (err: unknown) => {
+      if (err instanceof LoggedOutError) onLoggedOut();
+      else setError("לא הצלחתי לטעון את השיחה. נסה לרענן.");
+    },
+    [onLoggedOut],
+  );
+
+  const reload = useCallback(async () => {
+    try {
+      const [page, open] = await Promise.all([chat.history(), chat.cards()]);
+      setMessages(page.messages);
+      setMore(page.more);
+      setCards(open.cards);
+      setError(null);
+    } catch (err) {
+      fail(err);
+    }
+  }, [fail]);
+
+  useEffect(() => {
+    reload();
+    // Back to the tab after answering in Telegram: show what was said there.
+    const onVisible = () => document.visibilityState === "visible" && reload();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [reload]);
+
+  // New lines scroll to the bottom; older ones loaded at the top keep the place.
+  useLayoutEffect(() => {
+    if (keepScroll.current !== null && list.current) {
+      window.scrollTo({ top: document.documentElement.scrollHeight - keepScroll.current });
+      keepScroll.current = null;
+      return;
+    }
+    // To the very bottom of the page (past the room left for the input), and
+    // again once fonts and the cards' own layout have settled - the first
+    // pass alone can stop short on a fresh load.
+    const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+    toEnd();
+    const frame = requestAnimationFrame(toEnd);
+    void document.fonts?.ready.then(toEnd);
+    return () => cancelAnimationFrame(frame);
+  }, [messages, pending, cards]);
+
+  async function loadOlder() {
+    if (!messages?.length) return;
+    try {
+      const page = await chat.history(messages[0].id);
+      keepScroll.current = document.documentElement.scrollHeight - window.scrollY;
+      setMessages([...page.messages, ...messages]);
+      setMore(page.more);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  async function send() {
+    const text = draft.trim();
+    if (!text || pending) return;
+    setDraft("");
+    const local: Pending = { id: crypto.randomUUID(), text };
+    setPending(local);
+    try {
+      const { job } = await chat.send(text);
+      const result = await waitForJob(job);
+      if (!result.ok) {
+        setPending({ ...local, failed: result.message ?? "משהו השתבש." });
+        return;
+      }
+      setPending(null);
+      await reload();
+    } catch (err) {
+      if (err instanceof LoggedOutError) return onLoggedOut();
+      const busy = err instanceof Error && err.message.endsWith(": 429");
+      setPending({ ...local, failed: busy ? "יותר מדי הודעות ברצף. חכה דקה ונסה שוב." : "ההודעה לא נשלחה. נסה שוב." });
+    }
+  }
+
+  if (error) return <p className="chat-empty">{error}</p>;
+  if (messages === null) return <div className="skeleton" style={{ height: 320, marginTop: 12 }} />;
+
+  return (
+    <section className="chat" aria-label="שיחה עם המאמן">
+      <div className="chat-list" ref={list} aria-live="polite">
+        {more && (
+          <button className="chat-older" onClick={loadOlder}>הודעות קודמות</button>
+        )}
+        {messages.length === 0 && !pending && (
+          <div className="chat-empty">
+            <h2>המאמן שלך</h2>
+            <p>אפשר לשאול על האימונים, השינה וההתאוששות, לבקש אימון לשעון או תוכנית לשבוע הקרוב.</p>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <Fragment key={m.id}>
+            {newDay(messages[i - 1], m) && <div className="chat-day">{dayLabel(m.created_at)}</div>}
+            <Bubble message={m} />
+          </Fragment>
+        ))}
+        {pending && (
+          <>
+            <div className="bubble mine">{pending.text}</div>
+            {pending.failed ? (
+              <div className="bubble coach failed" role="alert">
+                {pending.failed}
+                <button className="chat-retry" onClick={() => { setDraft(pending.text); setPending(null); }}>
+                  נסה שוב
+                </button>
+              </div>
+            ) : (
+              <div className="bubble coach typing" aria-label="המאמן כותב">
+                <span /><span /><span />
+              </div>
+            )}
+          </>
+        )}
+        {cards.map((card) => (
+          <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} />
+        ))}
+      </div>
+
+      <form
+        className="chat-input"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHARS))}
+          onKeyDown={(e) => {
+            // Enter sends on a computer; Shift+Enter is a new line. On a phone
+            // the keyboard's own button sends, so Enter stays a new line there.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          placeholder="כתוב למאמן…"
+          rows={1}
+          dir="auto"
+          aria-label="הודעה למאמן"
+        />
+        <button type="submit" disabled={!draft.trim() || !!pending} aria-label="שלח">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M3 11.5 21 3l-8.5 18-2-7.5Z" fill="currentColor" />
+          </svg>
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function Bubble({ message }: { message: ChatMessage }) {
+  const mine = message.role === "user";
+  const label = CHANNEL_LABEL[message.channel];
+  return (
+    <div className={`bubble ${mine ? "mine" : "coach"}`}>
+      {label && <span className="bubble-channel">{label}</span>}
+      <Rich text={message.content} />
+      <time className="bubble-time" dateTime={message.created_at}>{timeLabel(message.created_at)}</time>
+    </div>
+  );
+}
+
+// --- proposal cards ------------------------------------------------------------
+
+function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone(): void; onLoggedOut(): void }) {
+  const [busy, setBusy] = useState<CardAction | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [day, setDay] = useState(card.kind === "workout" ? card.day ?? card.days[0]?.date : undefined);
+
+  async function act(action: CardAction, extra: Parameters<typeof chat.act>[1] = {}) {
+    if (busy) return;
+    setBusy(action);
+    try {
+      const { job } = await chat.act(action, extra);
+      const res = await waitForJob(job);
+      setResult({ ok: res.ok, text: res.message ?? "" });
+      // Shown for a moment, then the card leaves with the next load.
+      if (res.ok) setTimeout(onDone, 2500);
+    } catch (err) {
+      if (err instanceof LoggedOutError) return onLoggedOut();
+      setResult({ ok: false, text: "הפעולה לא נשלחה. נסה שוב." });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const button = (action: CardAction, label: string, extra = {}, kind = "") => (
+    <button className={`card-action ${kind}`} disabled={!!busy || !!result?.ok} onClick={() => act(action, extra)}>
+      {busy === action ? "…" : label}
+    </button>
+  );
+
+  return (
+    <article className="card proposal">
+      {card.kind === "plan" && (
+        <>
+          <h3 className="card-title">📋 {card.title}</h3>
+          <div className="proposal-body"><Rich text={card.text} /></div>
+          <div className="proposal-actions">
+            {button("plan_approve", "✅ אשר", {}, "primary")}
+            {button("plan_discard", "🗑 בטל")}
+          </div>
+        </>
+      )}
+
+      {card.kind === "workout" && (
+        <>
+          <h3 className="card-title">{card.emoji} {card.name}</h3>
+          <WorkoutLine item={card} />
+          <details className="proposal-body">
+            <summary>פירוט האימון</summary>
+            <Rich text={card.text} />
+          </details>
+          <label className="proposal-day">
+            יום
+            <select value={day} onChange={(e) => setDay(e.target.value)} disabled={!!busy || !!result?.ok}>
+              {card.days.map((d) => (
+                <option key={d.date} value={d.date}>{d.label}</option>
+              ))}
+            </select>
+          </label>
+          <div className="proposal-actions">
+            {card.can_send && button("workout_send", "📲 לשעון", { workout_id: card.id, day }, "primary")}
+            {button("workout_save", "💾 שמור בלו״ז", { workout_id: card.id, day }, card.can_send ? "" : "primary")}
+            {button("workout_discard", "🗑 לא צריך", { workout_id: card.id })}
+          </div>
+        </>
+      )}
+
+      {card.kind === "week" && (
+        <>
+          <h3 className="card-title">🗓 {card.title}</h3>
+          <ul className="proposal-week">
+            {card.workouts.map((w) => (
+              <li key={w.id}>
+                <span>{w.emoji} {w.name}</span>
+                <WorkoutLine item={w} />
+              </li>
+            ))}
+          </ul>
+          <div className="proposal-actions">
+            {card.workouts.some((w) => w.can_send) &&
+              button("week_all", "📲 הכל לשעון", { proposal_id: card.proposal_id }, "primary")}
+            {button("week_keep", "💾 שמור בלו״ז", { proposal_id: card.proposal_id },
+              card.workouts.some((w) => w.can_send) ? "" : "primary")}
+            {button("week_drop", "🗑 בטל", { proposal_id: card.proposal_id })}
+          </div>
+          {busy === "week_all" && <p className="proposal-note">שולח לגרמין אחד אחד - זה לוקח כמה שניות לכל אימון.</p>}
+        </>
+      )}
+
+      {result && (
+        <p className={`proposal-result ${result.ok ? "ok" : "bad"}`} role="status">
+          <Rich text={result.text} />
+        </p>
+      )}
+    </article>
+  );
+}
+
+function WorkoutLine({ item }: { item: WorkoutCardItem }) {
+  const bits = [item.day && dayLabel(item.day), item.minutes && `${item.minutes} דק׳`].filter(Boolean);
+  return bits.length ? <span className="proposal-meta">{bits.join(" · ")}</span> : null;
+}
+
+// --- text ----------------------------------------------------------------------
+
+/**
+ * The coach writes for Telegram's Markdown: *bold*, _italic_, `code` and
+ * plain line breaks. Drawn as React elements, never as HTML, so nothing in
+ * a message can become markup.
+ */
+export function Rich({ text }: { text: string }): ReactNode {
+  return text.split("\n").map((line, i, all) => (
+    <Fragment key={i}>
+      {inline(line)}
+      {i < all.length - 1 && <br />}
+    </Fragment>
+  ));
+}
+
+const INLINE = /(\*[^*\n]+\*|_[^_\n]+_|`[^`\n]+`)/g;
+
+function inline(line: string): ReactNode[] {
+  return line.split(INLINE).map((part, i) => {
+    if (part.length > 2 && part.startsWith("*") && part.endsWith("*")) return <b key={i}>{part.slice(1, -1)}</b>;
+    if (part.length > 2 && part.startsWith("_") && part.endsWith("_")) return <i key={i}>{part.slice(1, -1)}</i>;
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
+// --- dates ---------------------------------------------------------------------
+
+const timeFmt = new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long" });
+
+/** created_at comes without a zone and is UTC. */
+function asDate(iso: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) || iso.length === 10 ? iso : `${iso}Z`);
+}
+
+function timeLabel(iso: string): string {
+  return timeFmt.format(asDate(iso));
+}
+
+function dayLabel(iso: string): string {
+  const d = iso.length === 10 ? new Date(`${iso}T12:00:00`) : asDate(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "היום";
+  if (d.toDateString() === yesterday.toDateString()) return "אתמול";
+  return dayFmt.format(d);
+}
+
+function newDay(prev: ChatMessage | undefined, m: ChatMessage): boolean {
+  return !prev || asDate(prev.created_at).toDateString() !== asDate(m.created_at).toDateString();
+}

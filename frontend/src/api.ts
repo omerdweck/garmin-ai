@@ -177,3 +177,68 @@ export async function openTelegram(): Promise<void> {
     throw err;
   }
 }
+
+// --- the coach chat (website only) ------------------------------------------
+
+export type ChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  channel: "telegram" | "web" | "system";
+  created_at: string;
+};
+
+export type CardDay = { date: string; label: string };
+
+export type WorkoutCardItem = {
+  id: number;
+  name: string;
+  sport: string;
+  emoji: string;
+  minutes: number | null;
+  day: string | null;
+  text: string;
+  can_send: boolean;
+  status?: string;
+};
+
+export type ChatCard =
+  | { kind: "plan"; key: string; title: string; text: string }
+  | ({ kind: "workout"; key: string; days: CardDay[] } & WorkoutCardItem)
+  | { kind: "week"; key: string; proposal_id: string; title: string; workouts: WorkoutCardItem[] };
+
+export type CardAction =
+  | "plan_approve" | "plan_discard"
+  | "workout_save" | "workout_send" | "workout_discard"
+  | "week_all" | "week_keep" | "week_drop";
+
+export type JobResult = { ok: boolean; reply?: string; message?: string; tools?: string[] };
+
+export const chat = {
+  history: (before?: number) =>
+    apiGet<{ messages: ChatMessage[]; more: boolean }>(`/api/chat/history${before ? `?before=${before}` : ""}`),
+  cards: () => apiGet<{ cards: ChatCard[] }>("/api/chat/cards"),
+  send: (text: string) => apiPost<{ job: string }>("/api/chat/send", { text }),
+  act: (action: CardAction, extra: { workout_id?: number; day?: string; proposal_id?: string } = {}) =>
+    apiPost<{ job: string }>("/api/chat/card", { action, ...extra }),
+  job: (id: string) =>
+    apiGet<{ state: "pending" } | { state: "done"; result: JobResult }>(`/api/chat/job/${id}`),
+};
+
+/** Asks until the worker answers. Gives up after `timeoutMs` with a line the chat can show. */
+export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<JobResult> {
+  const until = Date.now() + timeoutMs;
+  let delay = 900;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay + 300, 2500);
+    try {
+      const res = await chat.job(id);
+      if (res.state === "done") return res.result;
+    } catch (err) {
+      if (err instanceof LoggedOutError) throw err;
+      // A blip on the way (the phone changed networks): keep asking.
+    }
+  }
+  return { ok: false, message: "זה לוקח יותר מדי זמן. רענן את הדף בעוד רגע - התשובה תופיע בשיחה." };
+}

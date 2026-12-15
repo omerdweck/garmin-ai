@@ -480,7 +480,6 @@ def test_the_chat_reads_as_web_rw(client, admin_db, outbox):
 
 
 def test_a_question_is_queued_and_only_its_sender_can_read_the_answer(client, admin_db, outbox, monkeypatch):
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
     _member(client, admin_db, outbox)
     _member(client, admin_db, outbox, email="noa@example.com")
     _login(client)
@@ -504,7 +503,6 @@ def test_a_question_is_queued_and_only_its_sender_can_read_the_answer(client, ad
 
 
 def test_the_chat_refuses_strangers_and_floods(client, admin_db, outbox, monkeypatch):
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
     assert client.post("/api/chat/send", json={"text": "היי"}, headers=CSRF).status_code == 401
     _member(client, admin_db, outbox)
     _login(client)

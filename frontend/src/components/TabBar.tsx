@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { hapticSelect } from "../telegram";
 import { Icon, type IconName } from "./icons";
 
-export type Tab = "today" | "workouts" | "health" | "goals" | "records";
+export type Tab = "today" | "workouts" | "health" | "goals" | "records" | "chat";
 
 export const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "today", label: "היום", icon: "home" },
@@ -12,15 +12,18 @@ export const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "records", label: "שיאים", icon: "trophy" },
 ];
 
-export function TabBar({ active, onChange }: { active: Tab; onChange(tab: Tab): void }) {
+/** The website adds the coach; inside Telegram the coach is the bot's own chat. */
+export const WEB_TABS: typeof TABS = [...TABS, { key: "chat", label: "מאמן", icon: "chat" }];
+
+export function TabBar({ active, onChange, tabs = TABS }: { active: Tab; onChange(tab: Tab): void; tabs?: typeof TABS }) {
   return (
     <nav
       className="tabbar"
       aria-label="לשוניות"
-      style={{ "--i": Math.max(0, TABS.findIndex((t) => t.key === active)) } as CSSProperties}
+      style={{ "--i": Math.max(0, tabs.findIndex((t) => t.key === active)), "--count": tabs.length } as CSSProperties}
     >
       <span className="tabbar-knob" aria-hidden="true" />
-      {TABS.map((tab) => {
+      {tabs.map((tab) => {
         const on = active === tab.key;
         return (
           <button

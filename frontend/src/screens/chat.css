@@ -1,0 +1,286 @@
+/* The coach chat (website only). */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Room for the input, which sits above the tab bar. */
+  padding-bottom: 76px;
+}
+
+.chat-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 40px 12px;
+}
+
+.chat-empty h2 {
+  color: var(--text);
+  margin: 0 0 6px;
+}
+
+.chat-older {
+  align-self: center;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chat-day {
+  align-self: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 2px;
+}
+
+.bubble {
+  position: relative;
+  max-width: 82%;
+  padding: 10px 14px 18px;
+  border-radius: 18px;
+  line-height: 1.5;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Right to left: the member's own lines on the right, the coach's on the left. */
+.bubble.mine {
+  align-self: flex-start;
+  background: var(--accent);
+  color: #fff;
+  border-end-start-radius: 6px;
+}
+
+.bubble.coach {
+  align-self: flex-end;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  border-end-end-radius: 6px;
+}
+
+.bubble code {
+  font-size: 13px;
+  background: rgba(127, 127, 127, 0.15);
+  border-radius: 5px;
+  padding: 0 4px;
+}
+
+.bubble-channel {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+  margin-bottom: 2px;
+}
+
+.bubble-time {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: 4px;
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.bubble.failed {
+  color: var(--bad);
+  padding-bottom: 10px;
+}
+
+.chat-retry {
+  display: block;
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+}
+
+.bubble.typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.bubble.typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: chat-dot 1.2s infinite ease-in-out;
+}
+
+.bubble.typing span:nth-child(2) { animation-delay: 0.15s; }
+.bubble.typing span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes chat-dot {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble.typing span { animation: none; opacity: 0.6; }
+}
+
+/* The input, fixed above the tab bar. */
+.chat-input {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(var(--safe-bottom) + var(--tabbar-height) + 18px);
+  max-width: 736px;
+  margin-inline: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-rim);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--shadow);
+  z-index: 999;
+}
+
+.chat-input textarea {
+  flex: 1;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px or more: iOS does not zoom in on focus */
+  line-height: 1.4;
+  max-height: 140px;
+  field-sizing: content;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.chat-input button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transform: scaleX(-1); /* the arrow points the way the text goes */
+}
+
+.chat-input button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Proposal cards under the conversation. */
+.proposal {
+  margin-top: 6px;
+}
+
+.proposal-body {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 8px 0;
+  color: var(--text);
+}
+
+.proposal-body summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.proposal-meta {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.proposal-week {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.proposal-week li {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.proposal-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 6px 0 10px;
+}
+
+.proposal-day select {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-action {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.card-action.primary {
+  background: var(--text);
+  color: var(--bg);
+  border-color: transparent;
+}
+
+.card-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.proposal-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+
+.proposal-result {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.proposal-result.ok { color: var(--good); }
+.proposal-result.bad { color: var(--bad); }
