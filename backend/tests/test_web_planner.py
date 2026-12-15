@@ -266,3 +266,46 @@ def test_an_inactive_member_changes_nothing(session, make_user):
     me = make_user(is_active=False, daily_calorie_target=2000)
     assert web_planner.act(session, me.id, "cal_add", {"calories": 300})["ok"] is False
     assert session.exec(select(CalorieEntry)).first() is None
+
+
+# --- workout files ----------------------------------------------------------------
+
+
+def _kept_cycling(session, user_id) -> StoredWorkout:
+    workout, _ = parse_workout({**EXAMPLES["cycling"], "date": clock.today().isoformat()})
+    row = workout_service.save_workout(session, user_id, workout)
+    row.status = STATUS_PLANNED
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+def test_a_trainer_file_is_written_in_the_worker(session, make_user):
+    import base64
+
+    me = make_user()
+    ride = _kept_cycling(session, me.id)
+    result = web_planner.act(session, me.id, "workout_file", {"workout_id": ride.id, "format": "zwo"})
+    assert result["ok"], result
+    assert result["file"]["name"].endswith(".zwo")
+    assert b"<workout_file>" in base64.b64decode(result["file"]["data"])
+
+
+def test_a_fit_file_comes_from_garmin(session, make_user):
+    me = make_user()
+    row = _kept(session, me.id, clock.today())
+    with patch("app.services.workouts.fit_file", return_value=("Run.fit", b"\x0e\x10fit")) as fit:
+        result = web_planner.act(session, me.id, "workout_file", {"workout_id": row.id, "format": "fit"})
+    assert result["ok"] and result["file"]["name"] == "Run.fit"
+    assert fit.call_args.args[2] == row.id
+    with patch("app.services.workouts.fit_file", side_effect=GarminRateLimitError("slow")):
+        assert web_planner.act(session, me.id, "workout_file", {"workout_id": row.id, "format": "fit"})["ok"] is False
+
+
+def test_no_file_of_someone_elses_workout(session, make_user):
+    me, other = make_user(), make_user()
+    theirs = _kept_cycling(session, other.id)
+    for fmt in ("zwo", "fit", "exe"):
+        result = web_planner.act(session, me.id, "workout_file", {"workout_id": theirs.id, "format": fmt})
+        assert result["ok"] is False and "file" not in result

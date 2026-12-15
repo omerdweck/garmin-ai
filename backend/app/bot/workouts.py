@@ -24,10 +24,20 @@ from telegram.ext import ContextTypes
 from app.bot.common import CHAT_MODE_KEY, _find_user, _reply, _require_active  # noqa: F401
 from app.core import clock
 from app.db.session import engine
-from app.models.plan_session import DAY_NAMES_HE, week_index
 from app.models.workout import STATUS_DRAFT, STATUS_PLANNED, STATUS_SENT, StoredWorkout
 from app.services.manual_activity import parse_distance, parse_duration
 from app.services.plan_view import day_label
+from app.services.workout_builder import (  # noqa: F401 - re-exported for tests
+    BUILDER_SPORTS,
+    DISTANCE_RANGE_METRES,
+    DISTANCE_SPORTS,
+    DURATIONS,
+    FOCUS,
+    TIME_RANGE_MINUTES,
+    amount_text,
+    builder_request,
+)
+from app.services.workout_builder import valid_amount as _valid_amount
 from app.services.workout_files import FORMATS, FileError, available_formats
 from app.services.workout_view import SPORT_LABELS, describe
 from app.services.workouts import (
@@ -337,40 +347,6 @@ EDIT_KEY = "workout_edit"
 # Set by "✍️ אכתוב בעצמי" from a day in the week: the next typed request to
 # the coach is for that day.
 FREE_DAY_KEY = "workout_builder_day"
-BUILDER_SPORTS = ["running", "cycling", "swimming", "strength", "walking", "hiit", "yoga", "mobility"]
-DURATIONS = [20, 30, 45, 60, 90]
-# Sports a workout can be built by distance for. The athlete types the
-# distance itself ("5.5") - any number, not a list of presets. It travels
-# in metres, so 5.5 km is 5500 and callback data never needs a decimal point.
-DISTANCE_SPORTS = {"running", "walking", "swimming", "cycling"}
-# What a typed amount may be. Outside these it is a typo, not a workout.
-TIME_RANGE_MINUTES = (5, 300)
-DISTANCE_RANGE_METRES = {
-    "running": (1000, 50000),
-    "walking": (1000, 40000),
-    "swimming": (100, 10000),
-    "cycling": (5000, 300000),
-}
-FOCUS = {
-    "running": {"easy": "ריצה קלה", "intervals": "אינטרוולים", "tempo": "טמפו", "long": "ריצה ארוכה", "hills": "עליות"},
-    "cycling": {"endurance": "סיבולת", "sweetspot": "סוויט-ספוט", "vo2": "VO2max", "recovery": "התאוששות"},
-    "swimming": {"technique": "טכניקה", "endurance": "סיבולת", "speed": "מהירות"},
-    "strength": {"full": "גוף מלא", "upper": "פלג גוף עליון", "lower": "רגליים", "core": "ליבה"},
-    "walking": {"easy": "הליכה נינוחה", "brisk": "הליכה מהירה"},
-    "hiit": {"general": "כללי"},
-    "yoga": {"general": "כללי"},
-    "mobility": {"general": "כללי"},
-}
-
-
-def amount_text(sport: str, mode: str, amount: int) -> str:
-    if mode == "t":
-        return f"{amount} דק'"
-    if sport == "swimming":
-        return f"{amount:,} מ'"
-    return f"{amount / 1000:g} ק\"מ"
-
-
 def sport_keyboard(day_code: str = "0") -> InlineKeyboardMarkup:
     buttons = [
         InlineKeyboardButton(f"{SPORT_LABELS[s][0]} {SPORT_LABELS[s][1]}", callback_data=f"wkb:s:{s}:{day_code}")
@@ -436,31 +412,6 @@ def focus_keyboard(sport: str, mode: str, amount: int, day_code: str) -> InlineK
 def _title(sport: str, day: Optional[date]) -> str:
     emoji, label = SPORT_LABELS[sport]
     return f"{emoji} {label}" + (f" · {day_label(day)}" if day else "")
-
-
-def builder_request(sport: str, mode: str, amount: int, focus: str, day: Optional[date] = None) -> str:
-    """What the builder asks the coach - plain words, as if the athlete typed it."""
-    label = SPORT_LABELS[sport][1]
-    if mode == "t":
-        size = f"של כ-{amount} דקות"
-    elif sport == "swimming":
-        size = f"של {amount:,} מטר בסך הכל"
-    else:
-        size = f"של {amount / 1000:g} ק\"מ בסך הכל"
-    text = f"תבנה לי אימון {label} {size}, מיקוד: {FOCUS[sport][focus]}"
-    if day:
-        text += f", ליום {DAY_NAMES_HE[week_index(day)]} {day.strftime('%d.%m')}"
-    text += ". תתאים אותו לנתונים ולתוכנית שלי, ותשמור אותו עם build_workout"
-    if day:
-        text += f" עם date={day.isoformat()}"
-    return text + "."
-
-
-def _valid_amount(sport: str, mode: str, amount: int) -> bool:
-    if mode == "t":
-        return TIME_RANGE_MINUTES[0] <= amount <= TIME_RANGE_MINUTES[1]
-    low, high = DISTANCE_RANGE_METRES.get(sport, (0, -1))
-    return low <= amount <= high
 
 
 async def on_builder_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

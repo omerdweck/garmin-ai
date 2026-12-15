@@ -5,6 +5,8 @@ The coach chat on the website.
   GET  /api/chat/cards          proposals still waiting for an answer
   POST /api/chat/send           a question for the coach      -> {job}
   POST /api/chat/card           a card's button               -> {job}
+  GET  /api/chat/builder        the workout builder's choices
+  POST /api/chat/build          build a workout with the coach -> {job}
   GET  /api/chat/job/{job}      {state: "pending"} or {state: "done", result}
 
 Asking and acting are queued to the worker, which holds the Anthropic key and
@@ -15,6 +17,7 @@ against them in Redis, so a guessed or leaked id reads nothing.
 
 import logging
 import uuid
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from celery.result import AsyncResult
@@ -23,11 +26,13 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app.celery_app import celery_app
+from app.core import clock
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
-from app.services import rate_limit, web_chat
+from app.services import rate_limit, web_chat, workout_builder
 from app.services.sync_lock import _redis
+from app.services.workout_view import SPORT_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -130,3 +135,66 @@ def job(job_id: str, user_id: int = Depends(get_miniapp_user_id)) -> dict:
         # or a time limit, and the member only needs to know to try again.
         return {"state": "done", "result": {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}}
     return {"state": "pending"}
+
+
+# --- the workout builder ------------------------------------------------------
+# The same steps as the bot's "🏋️ אימון חדש עם המאמן": sport, by time or
+# distance, how much, focus, optionally a day. The answer is the coach's
+# ordinary reply in the shared chat, with the built workout as a card.
+
+BUILDER_DAYS_AHEAD = 14
+
+
+class BuildRequest(BaseModel):
+    sport: str = Field(max_length=20)
+    mode: Literal["t", "d"]
+    amount: int = Field(ge=1, le=300_000)
+    focus: str = Field(max_length=20)
+    day: Optional[str] = Field(default=None, max_length=10)
+
+
+@router.get("/builder")
+def builder(user_id: int = Depends(get_miniapp_user_id)) -> dict:
+    today = clock.today()
+    return {
+        "sports": [
+            {
+                "key": s,
+                "emoji": SPORT_LABELS[s][0],
+                "label": SPORT_LABELS[s][1],
+                "focus": [{"key": k, "label": v} for k, v in workout_builder.FOCUS[s].items()],
+                "distance": (
+                    {"min": workout_builder.DISTANCE_RANGE_METRES[s][0], "max": workout_builder.DISTANCE_RANGE_METRES[s][1]}
+                    if s in workout_builder.DISTANCE_SPORTS else None
+                ),
+            }
+            for s in workout_builder.BUILDER_SPORTS
+        ],
+        "durations": workout_builder.DURATIONS,
+        "minutes": {"min": workout_builder.TIME_RANGE_MINUTES[0], "max": workout_builder.TIME_RANGE_MINUTES[1]},
+        "days": web_chat.day_choices(today, BUILDER_DAYS_AHEAD),
+    }
+
+
+@router.post("/build", response_model=JobResponse)
+def build(body: BuildRequest, user_id: int = Depends(get_miniapp_user_id)) -> JobResponse:
+    if body.sport not in workout_builder.FOCUS or body.focus not in workout_builder.FOCUS[body.sport]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="unknown sport or focus")
+    if body.mode == "d" and body.sport not in workout_builder.DISTANCE_SPORTS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="no distance for this sport")
+    if not workout_builder.valid_amount(body.sport, body.mode, body.amount):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="amount out of range")
+    day = None
+    if body.day:
+        try:
+            day = date.fromisoformat(body.day)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="bad day")
+        today = clock.today()
+        if not today <= day <= today + timedelta(days=BUILDER_DAYS_AHEAD - 1):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="day out of range")
+    # The same budget as a typed question: a built workout is a coach turn.
+    if not rate_limit.hit(f"chat:send:{user_id}", SENDS_PER_MINUTE, window_seconds=60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="too many messages")
+    text = workout_builder.builder_request(body.sport, body.mode, body.amount, body.focus, day)
+    return JobResponse(job=_start(user_id, "app.tasks.web_coach_turn_task", [user_id, text]))

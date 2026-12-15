@@ -9,6 +9,7 @@ workout can mean a Garmin call with the member's token, which only the worker
 can decrypt, and the public process can't write these tables at all.
 """
 
+import base64
 import logging
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -30,6 +31,8 @@ from app.services import workouts as workout_service
 from app.services.activity_view import type_label
 from app.services.plan_view import day_label, discipline_label
 from app.services.schedule import DONE, MISSED, activity_family, week_schedule
+from app.services.workout_files import FORMATS, FileError, available_formats
+from app.services.workout_schema import parse_workout
 from app.services.workout_view import SPORT_LABELS
 
 logger = logging.getLogger(__name__)
@@ -66,6 +69,7 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
     offset = max(OLDEST_WEEK, min(NEWEST_WEEK, offset))
     today = clock.today()
     sender = _sender(session, user_id)
+    ftp = workout_service.user_ftp(session, user_id)
     days = []
     for day in week_schedule(session, user_id, offset):
         # A planned workout that was done shows once, as done: the activity
@@ -90,6 +94,7 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
                     and day.day >= today
                     and workout_service.can_send_to_watch(sender, workout.sport)
                 ),
+                "files": workout_files(sender, workout, ftp) if state not in (DONE, MISSED) else [],
             })
         days.append({
             "date": day.day.isoformat(),
@@ -231,6 +236,58 @@ def _pickable(day_iso: Optional[str]) -> date:
     if not today <= day < today + timedelta(days=PICKABLE_DAYS):
         raise PlannerError("אפשר לבחור יום מהיום ועד השבועיים הקרובים.")
     return day
+
+
+def workout_files(user, row: StoredWorkout, ftp: Optional[int]) -> list[str]:
+    """
+    The files this workout can be downloaded as, as in the bot: .fit where
+    it may go to the watch (Garmin writes it), and the trainer formats
+    (.zwo/.erg/.mrc) its steps can be expressed in.
+    """
+    workout, _ = parse_workout(row.spec)
+    if workout is None:
+        return []
+    files = ["fit"] if workout_service.can_send_to_watch(user, row.sport) else []
+    return files + available_formats(workout, ftp)
+
+
+FILE_TYPES = {"fit": "application/vnd.ant.fit", "zwo": "application/xml", "erg": "text/plain", "mrc": "text/plain"}
+
+
+def _file(session: Session, user: User, p: dict) -> dict:
+    """One workout as a file, base64 in the job result - a few KB at most."""
+    fmt = p.get("format")
+    if fmt not in FILE_TYPES:
+        raise PlannerError("סוג קובץ לא מוכר.")
+    try:
+        row, workout = workout_service.load_workout(session, user.id, int(p.get("workout_id") or 0))
+    except (workout_service.WorkoutNotFound, ValueError, TypeError):
+        raise PlannerError("האימון הזה כבר לא קיים.")
+
+    if fmt == "fit":
+        try:
+            name, content = workout_service.fit_file(session, user, row.id)
+        except PermissionError:
+            raise PlannerError("קובץ .fit זמין רק לענפים שאפשר לשלוח לשעון.")
+        except GarminRateLimitError:
+            raise PlannerError("⏳ גרמין מגבילים כרגע את הבקשות. נסה שוב בעוד כמה דקות.")
+        except GarminAuthError:
+            raise PlannerError("🔌 החיבור לגרמין פג תוקף. אפשר להוריד .fit אחרי שתתחבר מחדש.")
+        except (GarminRequestError, workout_service.WorkoutNotFound):
+            logger.exception("Garmin could not export workout %s as .fit", row.id)
+            raise PlannerError("⚠️ Garmin לא הצליחו להכין את הקובץ. נסה שוב בעוד רגע.")
+    else:
+        try:
+            content = FORMATS[fmt](workout, workout_service.user_ftp(session, user.id)).encode("utf-8")
+        except FileError as exc:
+            raise PlannerError(str(exc))
+        name = workout_service.file_name(row, fmt)
+
+    return {
+        "ok": True,
+        "message": f"📄 {name}",
+        "file": {"name": name, "type": FILE_TYPES[fmt], "data": base64.b64encode(content).decode("ascii")},
+    }
 
 
 def _kept_workout(session: Session, user_id: int, workout_id) -> StoredWorkout:
@@ -381,6 +438,8 @@ def act(session: Session, user_id: int, action: str, params: dict) -> dict:
     if user is None or not user.is_active:
         return {"ok": False, "message": "החשבון לא פעיל."}
     try:
+        if action == "workout_file":
+            return _file(session, user, params or {})
         return {"ok": True, "message": _act(session, user, action, params or {})}
     except PlannerError as exc:
         session.rollback()

@@ -9,6 +9,8 @@ import {
   type WorkoutCardItem,
 } from "../api";
 import "./chat.css";
+import { WorkoutBuilder } from "../components/WorkoutBuilder";
+import { WorkoutFiles } from "../components/WorkoutFiles";
 
 /**
  * The coach, on the website. One conversation with Telegram: what was said
@@ -20,7 +22,7 @@ import "./chat.css";
  * for the answer until it comes (see waitForJob).
  */
 
-type Pending = { id: string; text: string; failed?: string };
+type Pending = { id: string; text: string; failed?: string; retryable?: boolean };
 
 const MAX_CHARS = 2000;
 const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
@@ -133,10 +135,15 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     const text = draft.trim();
     if (!text || pending) return;
     setDraft("");
-    const local: Pending = { id: crypto.randomUUID(), text };
+    await ask(text, () => chat.send(text), true);
+  }
+
+  /** Shows `text` as the member's line and waits for the coach's answer to `start`. */
+  async function ask(text: string, start: () => Promise<{ job: string }>, retryable = false) {
+    const local: Pending = { id: crypto.randomUUID(), text, retryable };
     setPending(local);
     try {
-      const { job } = await chat.send(text);
+      const { job } = await start();
       const result = await waitForJob(job);
       if (!result.ok) {
         setPending({ ...local, failed: result.message ?? "משהו השתבש." });
@@ -178,8 +185,8 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
             {pending.failed ? (
               <div className="bubble coach failed" role="alert">
                 {pending.failed}
-                <button className="chat-retry" onClick={() => { setDraft(pending.text); setPending(null); }}>
-                  נסה שוב
+                <button className="chat-retry" onClick={() => { if (pending.retryable) setDraft(pending.text); setPending(null); }}>
+                  {pending.retryable ? "נסה שוב" : "סגור"}
                 </button>
               </div>
             ) : (
@@ -192,6 +199,11 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
         {cards.map((card) => (
           <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} />
         ))}
+        <WorkoutBuilder
+          disabled={!!pending}
+          onBuild={(summary, request) => ask(summary, () => chat.build(request))}
+          onLoggedOut={onLoggedOut}
+        />
       </div>
 
       <form
@@ -302,6 +314,9 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
             {card.can_send && button("workout_send", "📲 לשעון", { workout_id: card.id, day }, "primary")}
             {button("workout_save", "💾 שמור בלו״ז", { workout_id: card.id, day }, card.can_send ? "" : "primary")}
             {button("workout_discard", "🗑 לא צריך", { workout_id: card.id })}
+          </div>
+          <div className="proposal-actions">
+            <WorkoutFiles id={card.id} files={card.files} />
           </div>
         </>
       )}
