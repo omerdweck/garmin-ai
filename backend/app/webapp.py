@@ -16,6 +16,7 @@ from fastapi import FastAPI
 
 from app import models  # noqa: F401 - registers every table, so foreign keys resolve
 from app.routers import chat, miniapp, push, web_auth, web_garmin
+from app.routers import settings as settings_router
 
 # docs_url/redoc_url/openapi_url off: an interactive map of every endpoint
 # is useful on a laptop and a gift to anyone probing the public site.
@@ -25,6 +26,7 @@ app.include_router(web_auth.router)
 app.include_router(push.router)
 app.include_router(chat.router)
 app.include_router(web_garmin.router)
+app.include_router(settings_router.router)
 
 
 @app.get("/api/health")

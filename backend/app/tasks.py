@@ -1032,3 +1032,16 @@ def web_card_action_task(
     # The same card may still be showing in the bot: say it was answered.
     chat_mirror.echo_card_result(user_id, message)
     return {"ok": True, "message": message}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def web_account_task(user_id: int, action: str, note_id: int | None = None) -> dict:
+    """The website's settings actions that touch tables the public process can't change."""
+    from app.services import web_settings
+
+    with Session(engine) as session:
+        try:
+            return web_settings.act(session, user_id, action, note_id)
+        except Exception:
+            logger.exception("Website account action %s failed for user %s", action, user_id)
+            return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}

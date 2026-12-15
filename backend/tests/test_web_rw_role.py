@@ -71,6 +71,11 @@ ALLOWED = [
     "DELETE FROM push_subscription WHERE user_id = 1",
     # The chat screen shows the conversation - reading only.
     "SELECT id, role, content, channel, created_at FROM chat_message WHERE user_id = 1",
+    # The settings page: the member's own notification preferences.
+    """SELECT daily_summary_hour, weekly_summary_day, weekly_summary_hour, notify_post_workout, notify_anomalies
+       FROM "user" WHERE id = 1""",
+    """UPDATE "user" SET daily_summary_hour = 7, weekly_summary_day = 0, weekly_summary_hour = 20,
+       notify_post_workout = false, notify_anomalies = false WHERE id = 1""",
     # Connecting Garmin: drop a sealed token in for the worker.
     """INSERT INTO garmin_token_handoff (user_id, sealed_token, created_at) VALUES (1, 'sealed', now())""",
 ]
@@ -94,6 +99,10 @@ FORBIDDEN = [
     "UPDATE chat_message SET content = 'x'",
     "SELECT * FROM join_request",
     "SELECT * FROM usage_event",
+    # Settings actions beyond preferences go through the worker.
+    "DELETE FROM coach_note",
+    "UPDATE garmin_account SET disconnected_at = now()",
+    """DELETE FROM "user" WHERE id = 1""",
     # And no deleting anything else.
     "DELETE FROM web_session",
     "DELETE FROM activity",
