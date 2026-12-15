@@ -15,13 +15,17 @@ import "./webauth.css";
 export type WebStart =
   | { kind: "login" }
   | { kind: "verify"; token: string }
-  | { kind: "reset"; token: string };
+  | { kind: "reset"; token: string }
+  | { kind: "link"; token: string }; // from the bot's /website: an existing member adds a website login
 
 type View =
   | "login"
   | "register"
   | "forgot"
   | "reset"
+  | "link"
+  | "link-check-email"
+  | "linked"
   | "verifying"
   | "check-email"
   | "verified"
@@ -38,18 +42,19 @@ const MIN_PASSWORD = 10;
  */
 export function takeTokenFromUrl(): WebStart {
   const url = new URL(window.location.href);
-  const verify = url.searchParams.get("verify");
-  const reset = url.searchParams.get("reset");
-  if (!verify && !reset) return { kind: "login" };
-  url.searchParams.delete("verify");
-  url.searchParams.delete("reset");
-  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-  return verify ? { kind: "verify", token: verify } : { kind: "reset", token: reset! };
+  for (const kind of ["verify", "reset", "link"] as const) {
+    const token = url.searchParams.get(kind);
+    if (!token) continue;
+    url.searchParams.delete(kind);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    return { kind, token };
+  }
+  return { kind: "login" };
 }
 
 export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): void }) {
   const [view, setView] = useState<View>(() =>
-    start.kind === "verify" ? "verifying" : start.kind === "reset" ? "reset" : "login",
+    start.kind === "verify" ? "verifying" : start.kind === "login" ? "login" : start.kind,
   );
   const token = start.kind === "login" ? "" : start.token;
 
@@ -60,7 +65,7 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
     if (start.kind !== "verify" || verified.current) return;
     verified.current = true;
     webAuth.verify(token).then(
-      () => setView("verified"),
+      (status) => setView(status === "linked" ? "linked" : "verified"),
       () => setView("verify-failed"),
     );
   }, [start.kind, token]);
@@ -74,6 +79,20 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       return <Forgot go={setView} />;
     case "reset":
       return <Reset token={token} go={setView} />;
+    case "link":
+      return <Link token={token} go={setView} />;
+    case "link-check-email":
+      return (
+        <Notice title="בדוק את המייל 📬" go={setView}>
+          שלחנו קישור אימות לכתובת שבחרת. אחרי שתפתח אותו, אפשר להתחבר לאתר עם המייל והסיסמה החדשים.
+        </Notice>
+      );
+    case "linked":
+      return (
+        <Notice title="מחובר ✅" go={setView}>
+          מעכשיו אפשר להתחבר לאתר עם המייל והסיסמה שבחרת. אותם נתונים ואותה שיחה עם המאמן, כמו בטלגרם.
+        </Notice>
+      );
     case "verifying":
       return <Notice title="מאמת…" />;
     case "check-email":
@@ -103,7 +122,7 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
     case "pending":
       return (
         <Notice title="עוד רגע…" go={setView}>
-          הבקשה שלך עדיין ממתינה לאישור. נשלח לך מייל ברגע שהיא תאושר.
+          החשבון עוד לא פעיל: צריך לאשר את המייל ששלחנו, ובהרשמה חדשה גם לחכות לאישור. נעדכן אותך במייל.
         </Notice>
       );
   }
@@ -177,6 +196,40 @@ function Register({ go }: { go: Go }) {
       <div className="auth-links">
         <button type="button" onClick={() => go("login")}>כבר יש לך חשבון? התחברות</button>
       </div>
+    </Shell>
+  );
+}
+
+/** Opened from the bot's /website link: the same account, plus an email and a password. */
+function Link({ token, go }: { token: string; go: Go }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const form = useSubmit(async () => {
+    await webAuth.link(token, email, password, name.trim());
+    go("link-check-email");
+  });
+
+  return (
+    <Shell title="כניסה לאתר">
+      <p className="auth-text auth-lead">
+        בחר מייל וסיסמה לחשבון שלך מהטלגרם. באתר יחכו לך אותם נתונים ואותה שיחה עם המאמן.
+      </p>
+      <form onSubmit={form.submit} className="auth-form">
+        <Field label="שם" autoComplete="given-name" value={name} onChange={setName} maxLength={60} />
+        <Field label="מייל" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <Field
+          label="סיסמה"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+          minLength={MIN_PASSWORD}
+          hint={`לפחות ${MIN_PASSWORD} תווים`}
+        />
+        <FormError error={form.error} />
+        <button className="auth-primary" disabled={form.busy}>המשך</button>
+      </form>
     </Shell>
   );
 }

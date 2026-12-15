@@ -137,3 +137,28 @@
   color: var(--muted);
   cursor: pointer;
 }
+
+.auth-lead {
+  margin: -6px 0 18px;
+}
+
+/* Website only: "continue in Telegram". */
+.telegram-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #2aabee; /* Telegram's own blue: recognised at a glance */
+  color: #fff;
+  cursor: pointer;
+}
+
+.telegram-button.large {
+  font-size: 15px;
+  padding: 12px 20px;
+  margin-top: 22px;
+}
