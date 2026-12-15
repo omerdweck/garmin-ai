@@ -35,6 +35,7 @@ from app.core import clock
 from app.models.garmin_account import GarminAccount
 from app.models.join_request import JoinRequest
 from app.models.user import User
+from app.models.web_auth import AuthToken, WebSignup
 
 
 class AccountState(str, Enum):
@@ -139,13 +140,21 @@ def delete_user_completely(session: Session, user_id: int) -> Optional[int]:
     Any future table with a user_id column is picked up automatically - see
     _user_owned_tables for why that is derived rather than listed by hand.
     The join request is the one exception that must be named: it is keyed by
-    telegram_chat_id, because it exists before a User row does.
+    telegram_chat_id, because it exists before a User row does. The website
+    signup carries a user_id once approved, so the sweep removes it too, and
+    that person also starts again from a new request.
 
     Returns the deleted user's chat id, so the bot can also drop whatever it
     holds about that chat in memory.
     """
     user = session.get(User, user_id)
     chat_id = user.telegram_chat_id if user is not None else None
+
+    # The email-verification links of this person's website signup point at
+    # the signup, not the user, so the user_id sweep below cannot see them -
+    # and they would block deleting the signup itself.
+    signup_ids = select(WebSignup.id).where(WebSignup.user_id == user_id)
+    session.exec(delete(AuthToken).where(AuthToken.signup_id.in_(signup_ids)))
 
     for table in _user_owned_tables():
         session.exec(delete(table).where(table.c.user_id == user_id))
