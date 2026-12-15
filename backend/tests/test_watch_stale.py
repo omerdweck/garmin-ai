@@ -22,7 +22,10 @@ def _now():
 @pytest.fixture
 def sent():
     """Captures outgoing Telegram messages instead of sending them."""
-    with patch("app.tasks.send_telegram_message") as fake_send:
+    # The warning goes out through services/delivery.py; the "sync done"
+    # reply is still sent from tasks.py. One fake catches both.
+    with patch("app.tasks.send_telegram_message") as fake_send, \
+         patch("app.services.delivery.send_telegram_message", new=fake_send):
         yield fake_send
 
 

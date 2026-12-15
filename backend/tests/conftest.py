@@ -75,12 +75,12 @@ def make_user(session):
     """Factory: a fully onboarded user (terms accepted), optionally linked."""
 
     def _make(linked: bool = True, **fields) -> User:
-        user = User(
-            telegram_chat_id=next(_next_chat_id),
-            is_active=True,
-            terms_accepted_at=datetime.now(timezone.utc),
-            **fields,
-        )
+        # setdefault, so a test can override any of these - including
+        # telegram_chat_id=None for a user who only uses the website.
+        fields.setdefault("telegram_chat_id", next(_next_chat_id))
+        fields.setdefault("is_active", True)
+        fields.setdefault("terms_accepted_at", datetime.now(timezone.utc))
+        user = User(**fields)
         session.add(user)
         session.commit()
         session.refresh(user)

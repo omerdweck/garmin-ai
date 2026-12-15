@@ -1,5 +1,7 @@
 """
-At most one Garmin sync per user at a time.
+Locks shared by every process (bot, API, Celery workers), kept in Redis.
+
+Mostly: at most one Garmin sync per user at a time.
 
 Without this, pressing 🔄 while the scheduled 08:00 sync is already working
 on the same person ran two syncs side by side: twice the Garmin requests
@@ -38,6 +40,17 @@ def user_sync_lock(user_id: int, timeout_seconds: int):
     expires while its sync is still running would let a second one in.
     """
     return _redis().lock(f"garmin-sync-lock:{user_id}", timeout=timeout_seconds)
+
+
+# How long the coach lock may live if its holder dies without releasing it.
+# Must outlast the slowest real turn: up to MAX_TOOL_ROUNDS + 1 Claude calls
+# of up to 120 seconds each is 22 minutes. A normal turn holds it 10-30 s.
+COACH_LOCK_TIMEOUT_SECONDS = 25 * 60
+
+
+def coach_lock(user_id: int):
+    """At most one coach turn per user, across the bot and every worker - see services/coach_turn.py."""
+    return _redis().lock(f"coach-lock:{user_id}", timeout=COACH_LOCK_TIMEOUT_SECONDS)
 
 
 def named_lock(name: str, timeout_seconds: int):

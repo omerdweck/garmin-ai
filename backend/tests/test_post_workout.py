@@ -85,6 +85,7 @@ def sync_bringing(session, make_activity):
 @pytest.fixture
 def outbox():
     with patch.object(tasks, "send_telegram_message") as sent, \
+         patch("app.services.delivery.send_telegram_message", new=sent), \
          patch.object(tasks.deliver_coach_event_task, "delay") as delivered, \
          patch.object(tasks, "_warn_if_watch_stale"):
         yield sent, delivered

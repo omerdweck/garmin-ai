@@ -23,13 +23,14 @@ from app.core.claude_client import (
     ClaudeNotConfiguredError,
     ClaudeOutOfCreditError,
     ClaudeUnavailableError,
-    chat_with_coach,
 )
 from app.core.config import settings
 from app.db.session import engine
 # Aliased: activity_view exports a type_label too, and a bare import of both
 # silently left whichever came last in force.
-from app.services.usage_limits import QuotaExceeded, check_quota
+from app.services.usage_limits import QuotaExceeded
+from app.models.chat_message import CHANNEL_TELEGRAM
+from app.services import coach_turn
 from app.bot.calories import CALORIE_KEY
 from app.bot.common import CHAT_KEYBOARD, CHAT_MODE_KEY, MAIN_KEYBOARD, _find_user, _reply, _require_active
 from app.bot.manual_activity import MANUAL_KEY
@@ -163,15 +164,17 @@ async def run_coach_turn(update: Update, context: ContextTypes.DEFAULT_TYPE, tex
     """
     chat_id = update.effective_chat.id
 
-    def _run() -> str:
+    def _run() -> tuple[str, set[str]]:
         # A fresh session inside the worker thread: SQLModel/SQLAlchemy
         # sessions are not safe to share across threads.
         with Session(engine) as session:
             user = _find_user(session, chat_id)
-            # Before the call, not after: a ceiling enforced afterwards has
-            # already spent the money it exists to protect.
-            check_quota(session, user)
-            return chat_with_coach(session, user, text)
+            if user is None:
+                raise LookupError(f"no user for chat_id {chat_id}")
+            user_id = user.id
+        # The same path the website uses: one turn per user across every
+        # process, the quota counted across channels, one shared history.
+        return coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_TELEGRAM)
 
     # Typing runs for as long as the answer takes. A single send_action
     # only holds the indicator for about five seconds, and a tool-using
@@ -182,6 +185,15 @@ async def run_coach_turn(update: Update, context: ContextTypes.DEFAULT_TYPE, tex
     try:
         started = clock.now_utc()
         reply, tools_used = await asyncio.get_running_loop().run_in_executor(coach_executor, _run)
+    except coach_turn.CoachBusy:
+        # Only when the same person asked from the website a moment ago and
+        # that answer is still being written - Telegram's own messages are
+        # already queued one by one before they get here.
+        await update.effective_chat.send_message(
+            "⏳ אני עוד עונה על השאלה הקודמת שלך (מהאתר). נסה שוב בעוד רגע.",
+            reply_markup=MAIN_KEYBOARD,
+        )
+        return
     except QuotaExceeded as exc:
         # Not an error: the ceiling did its job. Leave chat mode on so the
         # user can keep the thread when the window resets, and keep the menu
