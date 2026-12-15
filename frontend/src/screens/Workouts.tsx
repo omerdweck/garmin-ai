@@ -11,6 +11,8 @@ import {
 } from "../charts/workoutCharts";
 import { ActivityList } from "../components/ActivityList";
 import { HistoryBanner } from "../components/HistoryBanner";
+import { ManualCard } from "../components/ManualCard";
+import { ScheduleCard } from "../components/ScheduleCard";
 import { RangeSelector } from "../components/RangeSelector";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY, Stat, type Delta } from "../components/ui";
 import { useApi } from "../hooks/useApi";
@@ -112,6 +114,9 @@ export function Workouts() {
     <>
       <PageHeader title="אימונים" subtitle="כל מה שחשוב, בעמוד אחד." />
       <HistoryBanner />
+      <div className="grid" style={{ marginBottom: 14 }}>
+        <ScheduleCard />
+      </div>
       <RangeSelector />
       <div className="grid">
         {(summary.error || load.error) && (
@@ -140,6 +145,8 @@ export function Workouts() {
         <Card id="workouts-form" title="Form" caption={`Fitness פחות Fatigue. מתחת לאפס: סופגים עבודה. אדום: מעבר לקו ה-30-, אזור סיכון.${loadSpan}`}>
           {days ? days.length ? <Chart build={buildForm} height={160} /> : <NoLoad /> : <ChartPlaceholder height={160} />}
         </Card>
+
+        <ManualCard />
 
         <ActivityList id="workouts-list" />
 

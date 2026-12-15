@@ -1045,3 +1045,16 @@ def web_account_task(user_id: int, action: str, note_id: int | None = None) -> d
         except Exception:
             logger.exception("Website account action %s failed for user %s", action, user_id)
             return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def web_planner_task(user_id: int, action: str, params: dict | None = None) -> dict:
+    """The website's schedule, calorie and manual-workout changes."""
+    from app.services import web_planner
+
+    with Session(engine) as session:
+        try:
+            return web_planner.act(session, user_id, action, params or {})
+        except Exception:
+            logger.exception("Website planner action %s failed for user %s", action, user_id)
+            return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}

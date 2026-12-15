@@ -1,0 +1,300 @@
+/* The training week, manual workouts and calories: cards shared by the website and the Mini App. */
+
+.pl-notice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pl-notice.bad {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 35%, var(--line));
+}
+
+.pl-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.pl-nav span {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.pl-btn {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pl-btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+.pl-btn.danger {
+  color: var(--bad);
+}
+
+.pl-btn.small {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.pl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pl-btn.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.pl-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pl-day {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.pl-day.today {
+  border-color: var(--accent);
+}
+
+.pl-day.past {
+  opacity: 0.8;
+}
+
+.pl-day h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.pl-day h3 small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.pl-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pl-items .muted {
+  color: var(--muted);
+}
+
+.pl-planned {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pl-planned > button.pl-open {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.pl-planned > button.pl-open:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+
+.pl-tag {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 2px;
+}
+
+.pl-actions select {
+  font: inherit;
+  font-size: 16px; /* iOS zooms into smaller fields */
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+
+.pl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pl-form label,
+.pl-form .pl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pl-input {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pl-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.pl-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pl-inline .pl-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.pl-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.pl-list li button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 15px;
+  padding: 2px 4px;
+}
+
+.pl-list li button:disabled {
+  opacity: 0.5;
+}
+
+.pl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pl-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.cal-bar {
+  height: 10px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.cal-bar > div {
+  height: 100%;
+  border-radius: 6px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.cal-bar.over > div {
+  background: var(--bad);
+}
+
+.cal-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0 4px;
+  text-align: center;
+}
+
+.cal-numbers b {
+  display: block;
+  font-size: 20px;
+}
+
+.cal-numbers span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cal-line {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cal-line.muted {
+  color: var(--muted);
+  font-size: 13px;
+}

@@ -326,3 +326,62 @@ export const settingsApi = {
     return (await res.json()) as { job: string };
   },
 };
+
+// --- the training week, calories and manual workouts -------------------------------
+
+export type PickDay = { date: string; label: string };
+export type PlannedItem = {
+  id: number;
+  name: string;
+  emoji: string;
+  state: "planned" | "done" | "missed";
+  on_watch: boolean;
+  can_send: boolean;
+};
+export type ScheduleDay = {
+  date: string;
+  name: string;
+  short: string;
+  is_today: boolean;
+  is_past: boolean;
+  done: { id: number; label: string; minutes: number | null; km: number | null; manual: boolean }[];
+  planned: PlannedItem[];
+  template: { label: string; title: string; rest: boolean }[];
+};
+export type Schedule = { offset: number; can_prev: boolean; can_next: boolean; days: ScheduleDay[]; pick_days: PickDay[] };
+
+export type CalorieDay =
+  | { tracking: false; reminders: number[] }
+  | {
+      tracking: true;
+      target: number;
+      consumed: number;
+      entries: { id: number; calories: number; at: string }[];
+      burned: number | null;
+      burn_source: "garmin" | "manual" | "none";
+      burn_provisional: boolean;
+      weekly_average: number | null;
+      reminders: number[];
+    };
+
+export type ManualData = {
+  types: { key: string; label: string; distance: boolean; swim: boolean }[];
+  days: { offset: number; label: string }[];
+  recent: { id: number; label: string; day: string; minutes: number; distance_m: number | null }[];
+};
+
+export type PlannerAction =
+  | "workout_move" | "workout_send" | "workout_delete"
+  | "cal_target" | "cal_add" | "cal_delete" | "cal_burn" | "cal_burn_average" | "cal_reminders"
+  | "manual_add" | "manual_delete";
+
+/** Queues a change in the worker and waits for its answer (a Garmin call can take a few seconds). */
+export async function planner(action: PlannerAction, params: Record<string, unknown> = {}): Promise<JobResult> {
+  try {
+    const { job } = await apiPost<{ job: string }>("/api/planner/action", { action, ...params });
+    return await waitForJob(job, 90_000);
+  } catch (err) {
+    if (err instanceof LoggedOutError) throw err;
+    return { ok: false, message: "לא הצלחתי לשמור. בדוק את החיבור ונסה שוב." };
+  }
+}
