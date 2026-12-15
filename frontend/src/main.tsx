@@ -13,8 +13,11 @@ import "./theme.css";
 function applyTheme() {
   const dark = tg ? tg.colorScheme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  // The phone's status bar and the app switcher take this color when the
+  // website is installed on the home screen.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
   if (tg) {
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     try {
       tg.setHeaderColor(bg);
       tg.setBackgroundColor(bg);
@@ -25,6 +28,14 @@ function applyTheme() {
 }
 
 applyTheme();
+if (!tg) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  // The website only: notifications and the offline page (public/sw.js).
+  // Inside Telegram the bot is the notification channel.
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  }
+}
 if (tg) {
   tg.onEvent("themeChanged", applyTheme);
   tg.ready();

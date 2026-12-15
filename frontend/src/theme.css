@@ -44,7 +44,9 @@
   --tabbar-height: 74px;
   /* Telegram sets these on new clients; env() covers the rest. */
   --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-  --safe-top: var(--tg-content-safe-area-inset-top, 0px);
+  /* Inside Telegram, Telegram's own inset; opened from the home screen, the
+     phone's (the clock and the notch sit over the page there). */
+  --safe-top: var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 0px));
 }
 
 [dir="rtl"] {

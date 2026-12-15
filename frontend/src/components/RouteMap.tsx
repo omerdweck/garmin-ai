@@ -22,6 +22,11 @@ function tiles(): L.TileLayer {
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     className: "osm-dark",
+    // OSM's tile policy refuses requests with no Referer ("Access blocked").
+    // The site sends none by default (Referrer-Policy: no-referrer in the
+    // Caddyfile, so tokens in our URLs never leak); the tiles alone send
+    // the bare origin - no path, no query.
+    referrerPolicy: "strict-origin",
     attribution: OSM,
   });
 }
