@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { Origin } from "../screens/Notifications";
 import { refreshUnread, useUnread } from "../screens/Notifications";
 import "../screens/notifications.css";
+import "../screens/webauth.css";
 import { tg } from "../telegram";
 import { Icon } from "./icons";
 
@@ -10,11 +11,21 @@ const POLL_MS = 60_000;
 
 /**
  * The top bar of every tab: the Garmin Assistant wordmark on the left, the
- * person's Telegram photo and the notifications bell on the right. The bell
+ * person's Telegram photo and the notifications bell on the right (and, on
+ * the website, a log-out button). The bell
  * carries the number of unread messages from the bot and opens the
  * notifications screen.
  */
-export function AppBar({ name, onAlerts }: { name: string; onAlerts(origin: Origin | null): void }) {
+export function AppBar({
+  name,
+  onAlerts,
+  onLogout,
+}: {
+  name: string;
+  onAlerts(origin: Origin | null): void;
+  /** Website only: inside Telegram there is nothing to log out of. */
+  onLogout?: () => void;
+}) {
   const unread = useUnread();
   const photo = tg?.initDataUnsafe.user?.photo_url;
   const initial = (name || tg?.initDataUnsafe.user?.first_name || "").trim().charAt(0);
@@ -41,6 +52,7 @@ export function AppBar({ name, onAlerts }: { name: string; onAlerts(origin: Orig
   return (
     <div className="app-bar">
       <div className="app-actions">
+        {onLogout && <button className="logout-button" onClick={onLogout}>התנתק</button>}
         <span className="avatar" aria-hidden="true">
           {photo ? <img src={photo} alt="" referrerPolicy="no-referrer" /> : initial || <Icon name="heart" size={18} />}
         </span>

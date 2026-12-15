@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { authenticate, NotMemberError } from "./api";
+import { authenticate, LoggedOutError, NotMemberError, webAuth, webMe } from "./api";
 import { AppBar } from "./components/AppBar";
 import { TabBar, type Tab } from "./components/TabBar";
 import { RangeProvider } from "./range";
@@ -7,6 +7,7 @@ import { reducedMotion } from "./hooks/useCountUp";
 import { Notifications, type NotificationLink, type Origin } from "./screens/Notifications";
 import { Records } from "./screens/Records";
 import { Today } from "./screens/Today";
+import { takeTokenFromUrl, WebAuth, type WebStart } from "./screens/WebAuth";
 import { activityFromUrl, NavContext, scrollToFocus, type Nav } from "./nav";
 import { tg } from "./telegram";
 
@@ -19,27 +20,52 @@ const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ 
 
 type Session =
   | { state: "loading" }
-  | { state: "outside" } // opened in a normal browser
+  | { state: "web-auth"; start: WebStart } // a browser with no session: the login screens
   | { state: "not-member" } // Telegram knows them, we don't (403)
   | { state: "error" }
   | { state: "ready"; name: string; garminLinked: boolean };
 
-function useSession(): Session {
+// Read before anything else runs, so an emailed token leaves the address bar at once.
+const webStart: WebStart | null = tg ? null : takeTokenFromUrl();
+
+function useSession(): [Session, () => void, () => void] {
   const [session, setSession] = useState<Session>({ state: "loading" });
+
+  const loadWeb = useCallback(() => {
+    setSession({ state: "loading" });
+    webMe()
+      .then((me) => setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked }))
+      .catch((err) => {
+        if (err instanceof LoggedOutError) setSession({ state: "web-auth", start: { kind: "login" } });
+        else if (err instanceof NotMemberError) setSession({ state: "not-member" });
+        else setSession({ state: "error" });
+      });
+  }, []);
+
+  const logOut = useCallback(() => {
+    void webAuth.logout().finally(() => setSession({ state: "web-auth", start: { kind: "login" } }));
+  }, []);
 
   useEffect(() => {
     if (!tg) {
-      // `npm run dev` in a normal browser: show the screens without data,
-      // so layout work doesn't need a phone. Production builds never do this.
-      setSession(import.meta.env.DEV ? { state: "ready", name: "", garminLinked: true } : { state: "outside" });
+      // `npm run dev` with ?demo: the screens without data or a login, so
+      // layout work needs neither a phone nor a backend. Never in production.
+      if (import.meta.env.DEV && new URLSearchParams(location.search).has("demo")) {
+        setSession({ state: "ready", name: "", garminLinked: true });
+      } else if (webStart && webStart.kind !== "login") {
+        // An emailed link: its own screen first, whether or not someone is logged in.
+        setSession({ state: "web-auth", start: webStart });
+      } else {
+        loadWeb();
+      }
       return;
     }
     authenticate()
       .then((me) => setSession({ state: "ready", name: me.first_name, garminLinked: me.garmin_linked }))
       .catch((err) => setSession({ state: err instanceof NotMemberError ? "not-member" : "error" }));
-  }, []);
+  }, [loadWeb]);
 
-  return session;
+  return [session, loadWeb, logOut];
 }
 
 /**
@@ -91,8 +117,16 @@ function Message({ title, text }: { title: string; text: string }) {
   );
 }
 
+function LogoutCorner({ onLogout }: { onLogout(): void }) {
+  return (
+    <button className="logout-button" style={{ position: "fixed", top: 16, insetInlineEnd: 16 }} onClick={onLogout}>
+      התנתק
+    </button>
+  );
+}
+
 export function App() {
-  const session = useSession();
+  const [session, loadWeb, logOut] = useSession();
   // Opened from a post-workout message (?activity=123): straight to that workout.
   const [activityId, setActivityId] = useState<number | null>(activityFromUrl);
   const [tab, setTab] = useState<Tab>(() => (activityFromUrl() ? "workouts" : "today"));
@@ -156,16 +190,26 @@ export function App() {
   switch (session.state) {
     case "loading":
       return <Message title="…" text="" />;
-    case "outside":
-      return <Message title="פתח אותי מתוך הבוט" text="הדשבורד עובד רק מתוך טלגרם." />;
+    case "web-auth":
+      return <WebAuth start={session.start} onLoggedIn={loadWeb} />;
     case "not-member":
-      return <Message title="עוד לא מחובר" text="פתח את הבוט וחבר את Garmin." />;
+      return tg
+        ? <Message title="עוד לא מחובר" text="פתח את הבוט וחבר את Garmin." />
+        : <Message title="החשבון לא פעיל" text="החשבון הזה הושבת. לפרטים, פנה למנהל." />;
     case "error":
-      return <Message title="משהו השתבש" text="נסה לסגור ולפתוח שוב." />;
+      return <Message title="משהו השתבש" text={tg ? "נסה לסגור ולפתוח שוב." : "נסה לרענן את הדף."} />;
   }
 
   if (!session.garminLinked) {
-    return <Message title={`שלום ${session.name}`.trim()} text="כדי לראות נתונים, חבר את Garmin בבוט." />;
+    return (
+      <>
+        <Message
+          title={`שלום ${session.name}`.trim()}
+          text={tg ? "כדי לראות נתונים, חבר את Garmin בבוט." : "החשבון מוכן. חיבור Garmin מהאתר יתווסף בקרוב."}
+        />
+        {!tg && <LogoutCorner onLogout={logOut} />}
+      </>
+    );
   }
 
   if (activityId !== null) {
@@ -182,7 +226,7 @@ export function App() {
     <NavContext.Provider value={nav}>
     <RangeProvider>
       <main className="app" inert={notificationsOpen}>
-        <AppBar name={session.name} onAlerts={openNotifications} />
+        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
           {tab === "workouts" && <Workouts />}
