@@ -50,6 +50,7 @@ from app.models.plan_session import DAY_KEYS, DAY_NAMES_HE, PlanSession, week_in
 from app.models.training_plan import TrainingPlan
 from app.models.usage_event import UsageEvent
 from app.services.anomalies import health_overview
+from app.services import readiness
 from app.services.workout_schema import parse_workout, search_exercises, tool_input_schema
 from app.services.workout_view import describe as describe_workout
 from app.services.schedule import schedule_as_dict
@@ -493,6 +494,19 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {}},
     },
     {
+        "name": "get_readiness_today",
+        "description": (
+            "Returns today's readiness snapshot, already computed: fitness, fatigue and form "
+            "(42/7-day load averages; manual workouts counted by duration x perceived effort), "
+            "how fast fitness rose this week, 7-day HRV and last resting HR against the athlete's "
+            "own normal, sleep debt against their sleep target, and a verdict "
+            "(push / normal / easy / rest) with the reasons behind it. Call it FIRST whenever the "
+            "athlete asks whether to train, how hard, or how they are doing, and before "
+            "prescribing any workout. Explain the numbers; do not recompute them."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "build_workout",
         "description": (
             "Builds ONE structured workout the athlete can send to their Garmin watch or download "
@@ -702,6 +716,8 @@ def _activity_to_dict(activity: Activity) -> dict:
         # would be tokens spent restating the default. Its presence is the
         # signal that the missing fields below are missing by nature.
         "manually_entered": True if activity.source == SOURCE_MANUAL else None,
+        # How hard a manual workout felt (1-10); its load estimate rests on it.
+        "perceived_effort": activity.perceived_effort,
         # The watch's own start time (Garmin's startTimeLocal), with the day
         # named here rather than left for the model to work out.
         **clock.describe_day(activity.start_time.date()),
@@ -1127,6 +1143,9 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
     if name == "search_exercises":
         return json.dumps({"exercises": search_exercises(str((tool_input or {}).get("query", "")))}, ensure_ascii=False)
 
+    if name == "get_readiness_today":
+        return json.dumps(readiness.snapshot(session, user.id, clock.today()), ensure_ascii=False)
+
     if name == "get_health_alerts":
         return json.dumps(health_overview(session, user.id), ensure_ascii=False)
 
@@ -1381,6 +1400,9 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
         # The athlete's own normal and anything outside it, so the summary
         # can say "still recovering" with the same numbers the alert used.
         "health": health_overview(session, user.id),
+        # The same computed verdict the app's readiness card shows, so the
+        # advice for tomorrow cannot contradict the screen.
+        "readiness": readiness.snapshot(session, user.id, today_date),
         "recent_activities": activities,
         # The whole plan, so adherence can be judged against what was
         # actually prescribed rather than a general sense of "enough".

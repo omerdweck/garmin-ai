@@ -183,3 +183,18 @@ def test_snapshot_defaults_to_eight_hours(session, make_user):
     session.add(DailyMetric(user_id=user.id, date=TODAY, sleep_duration_minutes=450))
     session.commit()
     assert r.snapshot(session, user.id, TODAY)["sleep"]["target_minutes"] == 480
+
+
+# --- the coach sees the same snapshot -------------------------------------------
+
+
+def test_the_coach_tool_returns_the_snapshot(session, make_user):
+    import json
+
+    from app.core import clock
+    from app.core.claude_client import _execute_tool
+
+    me = make_user(sleep_target_minutes=420)
+    out = json.loads(_execute_tool(session, me, "get_readiness_today", {}))
+    assert out == json.loads(json.dumps(r.snapshot(session, me.id, clock.today())))
+    assert out["sleep"] is None or out["sleep"]["target_minutes"] == 420
