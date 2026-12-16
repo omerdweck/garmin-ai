@@ -198,3 +198,33 @@ def test_the_coach_tool_returns_the_snapshot(session, make_user):
     out = json.loads(_execute_tool(session, me, "get_readiness_today", {}))
     assert out == json.loads(json.dumps(r.snapshot(session, me.id, clock.today())))
     assert out["sleep"] is None or out["sleep"]["target_minutes"] == 420
+
+
+# --- the Today card -------------------------------------------------------------
+
+
+def test_the_card_has_a_row_per_known_part_and_flags_what_is_off():
+    snap = r.assess(
+        today=TODAY,
+        fitness_series=[(50.0, 85.0, -35.0)],
+        estimated_share=0.0,
+        hrv={},
+        rhr={},
+        sleep={TODAY - timedelta(days=i): 300.0 for i in range(7)},
+        hrv_base=None,
+        rhr_base=None,
+        sleep_target=480,
+        garmin={},
+        hrv_std_factor=0.5,
+        rhr_delta=5,
+    )
+    card = r.card(snap)
+    assert [row["key"] for row in card["rows"]] == ["load", "sleep"]  # no HRV data: no HRV row
+    assert all(row["bad"] for row in card["rows"])
+    assert card["level"] == "rest"
+    assert card["reasons"]
+    assert card["estimated"] is False
+
+
+def test_no_verdict_means_no_card():
+    assert r.card({"verdict": None}) is None

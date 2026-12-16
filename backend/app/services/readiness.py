@@ -325,3 +325,64 @@ def snapshot(session: Session, user_id: int, today: date) -> dict:
         hrv_std_factor=settings.anomaly_hrv_std_factor,
         rhr_delta=settings.anomaly_rhr_delta,
     )
+
+
+# --- the app's card ------------------------------------------------------------
+
+def card(snap: dict) -> Optional[dict]:
+    """
+    The snapshot cut down to what the Today screen shows: the verdict, why,
+    and one row each for load, HRV and sleep. Built here rather than in the
+    frontend so the words match the coach's - the coach reads the same
+    snapshot. A row whose data is missing is left out, not shown empty.
+    """
+    verdict = snap.get("verdict")
+    if verdict is None:
+        return None
+
+    rows = []
+    load = snap.get("load")
+    if load:
+        rows.append({
+            "key": "load",
+            "label": "עומס",
+            "value": load["zone_word"],
+            "note": f"רעננות {load['form']:+.0f} · כושר {load['fitness']:.0f} · עייפות {load['fatigue']:.0f}",
+            "bad": load["zone"] == "high",
+        })
+    hrv = snap.get("hrv")
+    if hrv:
+        diff = abs(hrv["diff_pct"])
+        note = {
+            "low": f"נמוך ב־{diff:.0f}% מהרגיל שלך ({hrv['baseline']:.0f})",
+            "high": f"גבוה ב־{diff:.0f}% מהרגיל שלך ({hrv['baseline']:.0f})",
+        }.get(hrv["status"], f"בטווח הרגיל שלך ({hrv['baseline']:.0f})")
+        rows.append({
+            "key": "hrv",
+            "label": "HRV",
+            "value": f"{hrv['avg_7d']:.0f} ממוצע שבועי",
+            "note": note,
+            "bad": hrv["status"] == "low",
+        })
+    sleep = snap.get("sleep")
+    if sleep:
+        debt = sleep["debt_minutes_7d"]
+        rows.append({
+            "key": "sleep",
+            "label": "שינה",
+            "value": f"חוב של {_hours(debt)} שעות" if debt else "בלי חוב שינה",
+            "note": f"ב־{sleep['nights']} הלילות האחרונים, מול יעד של {_hours(sleep['target_minutes'])}",
+            "bad": debt >= SLEEP_DEBT_FLAG_MINUTES,
+        })
+
+    share = (load or {}).get("estimated_share_7d") or 0
+    return {
+        "level": verdict["level"],
+        "emoji": verdict["emoji"],
+        "title": verdict["title"],
+        "advice": verdict["advice"],
+        "reasons": [f["text"] for f in snap.get("flags", [])][:3],
+        "rows": rows,
+        # Most of the week's load is our estimate for manual workouts.
+        "estimated": share >= 0.5,
+    }

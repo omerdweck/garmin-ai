@@ -33,6 +33,8 @@ from app.services.achievements import (
 from app.services.records import format_value, record_meta
 from app.services.workout_schema import DEFAULT_SECONDS_PER_KM
 from app.services.readiness import LOAD_ZONE_TEXT, load_zone  # noqa: F401  (re-exported)
+from app.services.readiness import card as readiness_card
+from app.services.readiness import snapshot as readiness_snapshot
 from app.services.workout_stats import SPORT_KEYS, dashboard_sport, load_series, period_for
 
 # --- shared -------------------------------------------------------------------
@@ -459,6 +461,8 @@ def today(session: Session, user_id: int, today_: date) -> dict:
         "week": week,
         "activity_rings": activity_rings(session, user_id, today_, week_done),
         "load_balance": balance,
+        # Same snapshot the coach's get_readiness_today returns.
+        "readiness": readiness_card(readiness_snapshot(session, user_id, today_)),
         "streak_weeks": weeks,
         "streak_rule": STREAK_MIN_WORKOUTS,
     }
