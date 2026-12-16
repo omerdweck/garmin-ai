@@ -26,6 +26,7 @@ from app.services.account_lifecycle import (
 from app.services.metrics_view import (
     format_status,
 )
+from app.services.readiness import DEFAULT_SLEEP_TARGET_MINUTES, SLEEP_TARGET_CHOICES
 from app.tasks import sync_one_user_task
 from app.bot.common import MAIN_KEYBOARD, _find_user, _reconnect_keyboard, _reply, _settings_keyboard, _summary_hour_keyboard
 
@@ -322,3 +323,59 @@ async def on_notify_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         keyboard = _notify_keyboard(user)
 
     await query.message.reply_text(NOTIFY_TEXT, parse_mode="Markdown", reply_markup=keyboard)
+
+
+# --------------------------------------------------------------------------
+# Sleep target - what sleep debt in the readiness snapshot is measured against
+# --------------------------------------------------------------------------
+
+
+def _sleep_label(minutes: int) -> str:
+    return f"{minutes // 60}:{minutes % 60:02d}"
+
+
+def _sleep_keyboard(current: int) -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(
+            f"{'✅ ' if m == current else ''}{_sleep_label(m)}", callback_data=f"sleep:set:{m}"
+        )
+        for m in SLEEP_TARGET_CHOICES
+    ]
+    return InlineKeyboardMarkup([buttons[i : i + 4] for i in range(0, len(buttons), 4)])
+
+
+SLEEP_TEXT = (
+    "😴 *יעד שינה*\n\n"
+    "כמה שעות שינה בלילה אתה מכוון אליהן? מול המספר הזה המאמן מחשב חוב שינה "
+    "(כמה שעות חסרו לך בשבוע האחרון).\n\n"
+    "ברירת המחדל היא 8 שעות."
+)
+
+
+async def on_sleep_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    parts = query.data.split(":")
+
+    with Session(engine) as session:
+        user = _find_user(session, query.message.chat_id)
+        if user is None:
+            await query.edit_message_text("עדיין לא התחלנו - שלח /start 🔗")
+            return
+
+        if len(parts) == 3 and parts[1] == "set" and parts[2].isdigit():
+            minutes = int(parts[2])
+            # The value arrives from a button, which a client can forge.
+            if minutes not in SLEEP_TARGET_CHOICES:
+                return
+            user.sleep_target_minutes = minutes
+            session.add(user)
+            session.commit()
+            await query.edit_message_text(
+                f"✅ יעד השינה עודכן ל־{_sleep_label(minutes)} שעות בלילה.",
+            )
+            return
+
+        current = user.sleep_target_minutes or DEFAULT_SLEEP_TARGET_MINUTES
+
+    await query.message.reply_text(SLEEP_TEXT, parse_mode="Markdown", reply_markup=_sleep_keyboard(current))

@@ -208,6 +208,8 @@ def manual_recent(session: Session, user_id: int) -> dict:
             {"key": key, "label": label, "distance": manual.takes_distance(key), "swim": key == "lap_swimming"}
             for key, label in manual.MANUAL_TYPES
         ],
+        "efforts": [{"value": value, "label": label} for value, label in manual.EFFORT_LEVELS],
+        "default_effort": manual.DEFAULT_EFFORT,
         "days": [
             {"offset": i, "label": ("היום", "אתמול")[i] if i < 2 else f"לפני {i} ימים"}
             for i in range(MANUAL_DAYS_BACK + 1)
@@ -420,10 +422,14 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
             limit = manual.MAX_SWIM_DISTANCE_M if kind == "lap_swimming" else manual.MAX_DISTANCE_KM * 1000
             if not manual.takes_distance(kind) or not isinstance(distance, (int, float)) or not 0 < distance <= limit:
                 raise PlannerError("המרחק לא נראה נכון.")
+        effort = p.get("effort", manual.DEFAULT_EFFORT)
+        if effort not in dict(manual.EFFORT_LEVELS):
+            raise PlannerError("צריך לבחור כמה קשה היה.")
         manual.create_manual_activity(
-            session, uid, kind, manual.build_start_time(offset), minutes, float(distance) if distance else None
+            session, uid, kind, manual.build_start_time(offset), minutes, float(distance) if distance else None,
+            perceived_effort=effort,
         )
-        return "✅ האימון נוסף לרשימה. מדדי העומס של Garmin לא כוללים אימונים שהוזנו ידנית."
+        return "✅ האימון נוסף לרשימה, ונספר בכושר ובעייפות לפי משך × מאמץ."
 
     if action == "manual_delete":
         if not manual.delete_manual_activity(session, uid, int(p.get("activity_id") or 0)):

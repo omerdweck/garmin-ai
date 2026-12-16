@@ -40,7 +40,15 @@ from app.bot.profile import on_profile_action, show_profile
 from app.bot.plans import on_plan_action, on_plan_cancel
 from app.bot.schedule import on_schedule_nav, on_week_review, show_schedule
 from app.bot.workouts import on_builder_step, on_workout_action
-from app.bot.preferences import on_account_action, on_notify_setting, on_settings_action, on_summary_hour, on_weekly_setting, show_settings
+from app.bot.preferences import (
+    on_account_action,
+    on_notify_setting,
+    on_settings_action,
+    on_sleep_setting,
+    on_summary_hour,
+    on_weekly_setting,
+    show_settings,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +135,7 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(on_settings_action, pattern=r"^settings:"))
     application.add_handler(CallbackQueryHandler(on_weekly_setting, pattern=r"^weekly:"))
     application.add_handler(CallbackQueryHandler(on_notify_setting, pattern=r"^notify:"))
+    application.add_handler(CallbackQueryHandler(on_sleep_setting, pattern=r"^sleep:"))
     application.add_handler(CallbackQueryHandler(on_talk_about_it, pattern=r"^talk:"))
     application.add_handler(CallbackQueryHandler(on_profile_action, pattern=r"^profile:"))
     # plancancel: before plan: - the narrower pattern has to win.

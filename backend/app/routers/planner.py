@@ -45,6 +45,7 @@ class PlannerAction(BaseModel):
     day_offset: Optional[int] = Field(default=None, ge=0, le=web_planner.MANUAL_DAYS_BACK)
     minutes: Optional[int] = Field(default=None, ge=1, le=24 * 60)
     distance_m: Optional[float] = Field(default=None, gt=0, le=1_000_000)
+    effort: Optional[int] = Field(default=None, ge=1, le=10)
     format: Optional[Literal["fit", "zwo", "erg", "mrc"]] = None
 
 

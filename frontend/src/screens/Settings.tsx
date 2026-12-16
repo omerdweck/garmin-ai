@@ -25,6 +25,12 @@ import "./webauth.css";
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06:00-23:00
+// Sleep targets in half hours, 6:00-9:00 - the same choices as the bot.
+const SLEEP_TARGETS = Array.from({ length: 7 }, (_, i) => 360 + i * 30);
+
+function sleepLabel(minutes: number) {
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} שעות`;
+}
 
 const FIELD_LABELS: Record<string, string> = {
   sports: "ענפים",
@@ -148,6 +154,20 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
             </label>
           )}
         </div>
+      </section>
+
+      <section className="card settings-card">
+        <h2>😴 שינה</h2>
+        <label className="auth-field">
+          יעד שינה ללילה
+          <select
+            value={data.sleep_target_minutes}
+            onChange={(e) => save({ sleep_target_minutes: Number(e.target.value) })}
+          >
+            {SLEEP_TARGETS.map((m) => <option key={m} value={m}>{sleepLabel(m)}</option>)}
+          </select>
+        </label>
+        <p className="settings-hint">חוב השינה בכרטיס המוכנות נמדד מול היעד הזה.</p>
       </section>
 
       <section className="card settings-card">

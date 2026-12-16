@@ -86,6 +86,52 @@ def test_saving_offers_delete(session, make_user):
     assert button.callback_data == f"manual:del:{saved.id}"
 
 
+def test_the_confirm_step_asks_how_hard_and_each_answer_saves():
+    data = [b.callback_data for b in _buttons(bot._manual_confirm_keyboard())]
+    assert data == [f"manual:save:{v}" for v, _ in bot.EFFORT_LEVELS] + ["manual:abort"]
+
+
+def test_saving_with_an_effort_keeps_it(session, make_user):
+    user = make_user()
+    query, _, _ = _press(user, "manual:save:7", {bot.MANUAL_KEY: {"type": "running", "day_offset": 0, "duration": 30}})
+    saved = session.exec(select(Activity).where(Activity.user_id == user.id)).one()
+    assert saved.perceived_effort == 7
+    assert "קשה" in query.edit_message_text.call_args.args[0]
+
+
+def test_an_old_save_button_still_saves_as_moderate(session, make_user):
+    user = make_user()
+    _press(user, "manual:save", {bot.MANUAL_KEY: {"type": "running", "day_offset": 0, "duration": 30}})
+    assert session.exec(select(Activity).where(Activity.user_id == user.id)).one().perceived_effort == bot.DEFAULT_EFFORT
+
+
+def test_a_forged_effort_is_not_stored(session, make_user):
+    user = make_user()
+    _press(user, "manual:save:99", {bot.MANUAL_KEY: {"type": "running", "day_offset": 0, "duration": 30}})
+    assert session.exec(select(Activity).where(Activity.user_id == user.id)).one().perceived_effort == bot.DEFAULT_EFFORT
+
+
+# --- the sleep target in the bot settings ---------------------------------------
+
+
+def test_the_bot_sets_the_sleep_target(session, make_user):
+    from app.bot import preferences
+
+    user = make_user()
+    query = SimpleNamespace(
+        data="sleep:set:450", answer=AsyncMock(), edit_message_text=AsyncMock(),
+        message=SimpleNamespace(chat_id=user.telegram_chat_id, reply_text=AsyncMock()),
+    )
+    asyncio.run(preferences.on_sleep_setting(SimpleNamespace(callback_query=query), SimpleNamespace(user_data={})))
+    session.refresh(user)
+    assert user.sleep_target_minutes == 450
+
+    query.data = "sleep:set:30"  # not a choice
+    asyncio.run(preferences.on_sleep_setting(SimpleNamespace(callback_query=query), SimpleNamespace(user_data={})))
+    session.refresh(user)
+    assert user.sleep_target_minutes == 450
+
+
 # --- deleting -------------------------------------------------------------------
 
 

@@ -177,3 +177,9 @@
 .auth-field textarea:focus {
   border-color: var(--accent);
 }
+
+.settings-hint {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}

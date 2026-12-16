@@ -73,6 +73,7 @@ function ManualForm({ data, onClose }: { data: ManualData; onClose: (text?: stri
   const [day, setDay] = useState(0);
   const [minutes, setMinutes] = useState("");
   const [distance, setDistance] = useState("");
+  const [effort, setEffort] = useState(data.default_effort);
   const [busy, setBusy] = useState(false);
   const chosen = data.types.find((t) => t.key === type);
 
@@ -87,7 +88,7 @@ function ManualForm({ data, onClose }: { data: ManualData; onClose: (text?: stri
       distance_m = chosen.swim ? Math.round(value) : Math.round(value * 1000);
     }
     setBusy(true);
-    const result = await planner("manual_add", { type: chosen.key, day_offset: day, minutes: mins, distance_m });
+    const result = await planner("manual_add", { type: chosen.key, day_offset: day, minutes: mins, distance_m, effort });
     setBusy(false);
     onClose(result.message, !result.ok);
   };
@@ -137,11 +138,21 @@ function ManualForm({ data, onClose }: { data: ManualData; onClose: (text?: stri
           />
         </label>
       )}
+      <div className="pl-field" role="group" aria-label="כמה קשה היה?">
+        <span>כמה קשה היה?</span>
+        <span className="pl-chips">
+          {data.efforts.map((e) => (
+            <button key={e.value} type="button" className={`pl-btn small${effort === e.value ? " selected" : ""}`} onClick={() => setEffort(e.value)}>
+              {e.label}
+            </button>
+          ))}
+        </span>
+      </div>
       <div className="pl-inline">
         <button className="pl-btn primary" disabled={busy || !type} onClick={save}>{busy ? "⏳ שומר…" : "💾 שמירה"}</button>
         <button className="pl-btn" disabled={busy} onClick={() => onClose()}>ביטול</button>
       </div>
-      <p className="cal-line muted">מדדי העומס של Garmin לא כוללים אימונים שהוזנו ידנית.</p>
+      <p className="cal-line muted">האימון נספר בכושר ובעייפות לפי הערכה: משך × מאמץ. מדדי העומס של Garmin עצמם לא כוללים אותו.</p>
     </div>
   );
 }
