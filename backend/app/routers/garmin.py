@@ -12,14 +12,14 @@ from sqlmodel import Session, select
 
 from app.core import clock
 from app.api.deps import get_current_user
-from app.core.crypto import decrypt, encrypt
+from app.core.crypto import encrypt
 from app.core.garmin_client import (
     GarminAuthError,
     GarminRateLimitError,
     get_daily_summary,
     login_to_garmin,
-    resume_garmin_session,
 )
+from app.services.garmin_session import open_garmin
 from app.db.session import get_session
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
@@ -117,7 +117,7 @@ def test_garmin_pull(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No Garmin account linked")
 
     try:
-        garmin_session = resume_garmin_session(decrypt(account.encrypted_token))
+        garmin_session = open_garmin(account.user_id, account.encrypted_token)
         return get_daily_summary(garmin_session, clock.today().isoformat())
     except GarminAuthError:
         raise HTTPException(

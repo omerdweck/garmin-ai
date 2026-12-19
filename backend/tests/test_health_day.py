@@ -104,8 +104,7 @@ def garmin():
             return _garmin_day(day)[["hr", "stress", "steps"].index(kind)]
         return call
 
-    with patch("app.services.health_day.resume_garmin_session", return_value=object()), \
-         patch("app.services.health_day.decrypt", return_value="token"), \
+    with patch("app.services.health_day.open_garmin", return_value=object()), \
          patch("app.services.health_day.get_day_heart_rate", side_effect=answer("hr")), \
          patch("app.services.health_day.get_day_stress", side_effect=answer("stress")), \
          patch("app.services.health_day.get_day_steps", side_effect=answer("steps")), \
@@ -202,12 +201,11 @@ def test_no_garmin_no_paused_account_no_calls(session, make_user, garmin):
 
 def test_throttling_backs_everyone_off(session, make_user):
     user = make_user()
-    with patch("app.services.health_day.resume_garmin_session", side_effect=GarminRateLimitError("429")), \
-         patch("app.services.health_day.decrypt", return_value="token"):
+    with patch("app.services.health_day.open_garmin", side_effect=GarminRateLimitError("429")):
         with pytest.raises(health_day.HealthDayError, match="עמוס"):
             health_day.load(session, user.id, 0, NOW)
     assert garmin_throttle.is_throttled()
-    with patch("app.services.health_day.resume_garmin_session") as resume:
+    with patch("app.services.health_day.open_garmin") as resume:
         with pytest.raises(health_day.HealthDayError):
             health_day.load(session, make_user().id, 0, NOW)
         resume.assert_not_called()

@@ -16,15 +16,14 @@ from sqlmodel import Session, col, select
 
 from app.core import clock
 from app.core.config import settings
-from app.core.crypto import decrypt
 from app.core.garmin_client import (
     delete_workout,
     download_workout_fit,
-    resume_garmin_session,
     schedule_workout,
     unschedule_workout,
     upload_workout,
 )
+from app.services.garmin_session import open_garmin
 from app.models.athlete_profile import AthleteProfile
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
@@ -93,7 +92,7 @@ def _garmin(session: Session, user_id: int):
     account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user_id)).first()
     if account is None or account.disconnected_at is not None:
         raise WorkoutNotFound("no connected Garmin account")
-    return resume_garmin_session(decrypt(account.encrypted_token))
+    return open_garmin(account.user_id, account.encrypted_token)
 
 
 def send_to_watch(session: Session, user: User, workout_id: int, day: date) -> StoredWorkout:

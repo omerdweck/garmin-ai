@@ -14,7 +14,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core import clock
-from app.core.crypto import decrypt
 from app.core.garmin_client import (
     GarminAuthError,
     GarminRateLimitError,
@@ -33,8 +32,9 @@ from app.core.garmin_client import (
     get_sleep_data,
     get_training_load,
     get_watch_last_upload,
-    resume_garmin_session,
 )
+from app.services.garmin_session import open_garmin
+from app.services import audit
 from app.models.activity import SOURCE_GARMIN, Activity
 from app.models.daily_metric import DailyMetric
 from app.models.garmin_account import GarminAccount
@@ -403,7 +403,7 @@ def ensure_exercise_sets(session: Session, activity: Activity) -> Activity:
         return activity
 
     try:
-        garmin_session = resume_garmin_session(decrypt(account.encrypted_token))
+        garmin_session = open_garmin(account.user_id, account.encrypted_token)
         activity.exercise_sets = get_exercise_sets(garmin_session, activity.garmin_activity_id)
         session.add(activity)
         session.commit()
@@ -438,7 +438,7 @@ def sync_user_garmin_data(
         raise ValueError(f"No Garmin account linked for user {user_id}")
 
     try:
-        garmin_session = resume_garmin_session(decrypt(account.encrypted_token))
+        garmin_session = open_garmin(account.user_id, account.encrypted_token)
 
         # Read this first, before pulling anything: it is what tells the user
         # whether an empty result means "nothing happened" or "your watch
@@ -480,15 +480,30 @@ def sync_user_garmin_data(
         session.add(account)
         session.commit()
         raise
-    except GarminAuthError:
+    except GarminAuthError as exc:
         # The stored token is definitively invalid (not throttling - Garmin
         # actually rejected it), so there's nothing a retry would fix.
         # Delete the account rather than leaving a dead link around: this
         # is what makes /start correctly offer to relink instead of saying
         # "already linked" forever, and what a caller (e.g. the Celery task)
         # uses as the signal to notify the user they need to reconnect.
+        #
+        # Garmin's own words go to the security log first. Deleting the row
+        # takes last_sync_error with it and container logs vanish on every
+        # deploy, so without this a disconnect leaves no trace of its cause.
+        logger.warning("Garmin rejected the stored token of user %s: %s", user_id, exc)
+        linked_at = account.linked_at
         session.delete(account)
         session.commit()
+        audit.record(
+            session,
+            audit.GARMIN_REJECTED,
+            user_id=user_id,
+            detail={
+                "error": str(exc)[:300],
+                "linked_at": linked_at.isoformat() if linked_at else None,
+            },
+        )
         raise
 
     account.last_sync_at = datetime.now(timezone.utc)

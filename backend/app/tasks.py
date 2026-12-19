@@ -25,14 +25,13 @@ from app.core.claude_client import (
 )
 from app.core.config import settings
 from app.core.email import EmailNotConfiguredError, send_email
-from app.core.crypto import decrypt
 from app.core.garmin_client import (
     GarminAuthError,
     GarminRateLimitError,
     GarminRequestError,
     get_watch_last_upload,
-    resume_garmin_session,
 )
+from app.services.garmin_session import open_garmin
 from app.core.telegram_client import send_telegram_document, send_telegram_message
 from app.db.session import engine
 from app.models.garmin_account import GarminAccount
@@ -378,7 +377,7 @@ def fetch_activity_detail_task(activity_id: int) -> None:
             if account is None or account.disconnected_at is not None:
                 return
             try:
-                garmin = resume_garmin_session(decrypt(account.encrypted_token))
+                garmin = open_garmin(account.user_id, account.encrypted_token)
                 fetch_activity_detail(session, activity, garmin)
             except (GarminRateLimitError, GarminConnectTooManyRequestsError):
                 mark_garmin_throttled()
@@ -447,7 +446,7 @@ def _import_history_chunk(user_id: int) -> None:
         if record is None or account is None or account.disconnected_at is not None:
             return
         try:
-            garmin_session = resume_garmin_session(decrypt(account.encrypted_token))
+            garmin_session = open_garmin(account.user_id, account.encrypted_token)
             history_import.run_chunk(
                 session,
                 record,
@@ -880,7 +879,7 @@ def check_watch_upload_task(user_id: int) -> None:
         token = account.encrypted_token
 
     try:
-        latest = get_watch_last_upload(resume_garmin_session(decrypt(token)))
+        latest = get_watch_last_upload(open_garmin(user_id, token))
     except GarminRateLimitError:
         mark_garmin_throttled()
         return
