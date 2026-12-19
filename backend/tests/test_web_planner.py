@@ -12,6 +12,7 @@ from sqlmodel import select
 from app.core import clock
 from app.core.garmin_client import GarminRateLimitError
 from app.models.activity import SOURCE_MANUAL, Activity
+from app.services import manual_activity as manual_service
 from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry
 from app.models.daily_metric import DailyMetric
 from app.models.user import User
@@ -236,9 +237,18 @@ def test_adding_and_deleting_a_manual_workout(session, make_user):
     row = session.exec(select(Activity).where(Activity.user_id == me.id)).one()
     assert (row.source, row.activity_type, row.duration_seconds, row.distance_meters) == (SOURCE_MANUAL, "lap_swimming", 2400, 1500)
     assert row.start_time.date() == clock.today() - timedelta(days=1)
+    assert row.perceived_effort == manual_service.DEFAULT_EFFORT  # not sent: moderate
 
     assert web_planner.act(session, me.id, "manual_delete", {"activity_id": row.id})["ok"]
     assert session.exec(select(Activity).where(Activity.user_id == me.id)).first() is None
+
+
+def test_a_manual_workout_keeps_how_hard_it_was(session, make_user):
+    me = make_user()
+    assert web_planner.act(session, me.id, "manual_add", {"type": "running", "day_offset": 0, "minutes": 45, "effort": 9})["ok"]
+    assert session.exec(select(Activity).where(Activity.user_id == me.id)).one().perceived_effort == 9
+    form = web_planner.manual_recent(session, me.id)
+    assert [e["value"] for e in form["efforts"]] == [v for v, _ in manual_service.EFFORT_LEVELS]
 
 
 def test_manual_input_is_checked(session, make_user):
@@ -249,6 +259,7 @@ def test_manual_input_is_checked(session, make_user):
         {"type": "running", "day_offset": 0, "minutes": 0},
         {"type": "strength_training", "day_offset": 0, "minutes": 30, "distance_m": 5000},  # no distance for strength
         {"type": "running", "day_offset": 0, "minutes": 30, "distance_m": 900_000},
+        {"type": "running", "day_offset": 0, "minutes": 30, "effort": 4},  # not one of the buttons
     ]
     for params in bad:
         assert web_planner.act(session, me.id, "manual_add", params)["ok"] is False, params

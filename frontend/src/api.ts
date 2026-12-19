@@ -327,6 +327,8 @@ export type Settings = {
   weekly_summary_hour: number | null;
   notify_post_workout: boolean;
   notify_anomalies: boolean;
+  /** What sleep debt is measured against; 480 (8 hours) unless the user changed it. */
+  sleep_target_minutes: number;
   telegram_linked: boolean;
   email: string | null;
   garmin: { linked: boolean; paused: boolean; last_sync_at: string | null };
@@ -407,6 +409,9 @@ export type CalorieDay =
 export type ManualData = {
   types: { key: string; label: string; distance: boolean; swim: boolean }[];
   days: { offset: number; label: string }[];
+  /** How hard it felt, as four choices (perceived effort 1-10). */
+  efforts: { value: number; label: string }[];
+  default_effort: number;
   recent: { id: number; label: string; day: string; minutes: number; distance_m: number | null }[];
 };
 

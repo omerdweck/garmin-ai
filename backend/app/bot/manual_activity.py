@@ -27,13 +27,16 @@ from app.db.session import engine
 from app.models.activity import SOURCE_MANUAL, Activity
 from app.services.activity_view import summary_line
 from app.services.manual_activity import (
+    DEFAULT_EFFORT,
     DISTANCE_CHOICES_KM,
     DURATION_CHOICES,
+    EFFORT_LEVELS,
     MANUAL_TYPES,
     SWIM_CHOICES_M,
     build_start_time,
     create_manual_activity,
     delete_manual_activity,
+    effort_label,
     parse_distance,
     parse_duration,
     takes_distance,
@@ -286,6 +289,11 @@ async def on_manual_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     if step == "save":
+        # "manual:save" alone is a button from before the effort question;
+        # it still saves, as a moderate effort.
+        effort = int(parts[2]) if len(parts) == 3 and parts[2].isdigit() else DEFAULT_EFFORT
+        if effort not in dict(EFFORT_LEVELS):
+            effort = DEFAULT_EFFORT
         with Session(engine) as session:
             user = _find_user(session, query.message.chat_id)
             if user is None:
@@ -298,8 +306,9 @@ async def on_manual_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 start_time=build_start_time(draft.get("day_offset", 0)),
                 duration_minutes=draft["duration"],
                 distance_meters=draft.get("distance_m"),
+                perceived_effort=effort,
             )
-            summary = _manual_summary(draft)
+            summary = f"{_manual_summary(draft)} · {effort_label(effort)}"
             saved_id = saved.id
 
         context.user_data.pop(MANUAL_KEY, None)
@@ -310,7 +319,7 @@ async def on_manual_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
         await query.message.chat.send_message(
             "האימון נוסף לרשימת האימונים שלך 💪\n\n"
-            "_שים לב: מדדי העומס של גרמין לא כוללים אימונים שהוזנו ידנית._",
+            "_הוא נספר בכושר ובעייפות לפי ההערכה שלנו (משך × מאמץ). מדדי העומס של גרמין עצמם לא כוללים אותו._",
             parse_mode="Markdown",
             reply_markup=MAIN_KEYBOARD,
         )
@@ -368,13 +377,16 @@ def _distance_prompt(is_swim: bool) -> str:
 
 
 def _manual_confirm_keyboard() -> InlineKeyboardMarkup:
+    """
+    Saving and rating are one tap: each effort button saves. A separate
+    "how hard was it?" step after "save" would be one more message to
+    answer, and the one people would skip - leaving the load estimate blind.
+    """
+    efforts = [
+        InlineKeyboardButton(label, callback_data=f"manual:save:{value}") for value, label in EFFORT_LEVELS
+    ]
     return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton("✅ שמור", callback_data="manual:save"),
-                InlineKeyboardButton("ביטול", callback_data="manual:abort"),
-            ]
-        ]
+        [efforts[:2], efforts[2:], [InlineKeyboardButton("ביטול", callback_data="manual:abort")]]
     )
 
 
@@ -435,7 +447,7 @@ async def on_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
         if not takes_distance(draft["type"]):
             await update.message.reply_text(
-                f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*",
+                f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*\n\nכמה קשה היה? הלחיצה שומרת 👇",
                 parse_mode="Markdown",
                 reply_markup=_manual_confirm_keyboard(),
             )
@@ -467,7 +479,7 @@ async def on_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         draft["distance_m"] = meters
         draft.pop("awaiting")
         await update.message.reply_text(
-            f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*",
+            f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*\n\nכמה קשה היה? הלחיצה שומרת 👇",
             parse_mode="Markdown",
             reply_markup=_manual_confirm_keyboard(),
         )
@@ -476,7 +488,7 @@ async def on_manual_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def _manual_confirm(query, draft: dict) -> None:
     await query.edit_message_text(
-        f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*",
+        f"לשמור את האימון הזה?\n\n*{_manual_summary(draft)}*\n\nכמה קשה היה? הלחיצה שומרת 👇",
         parse_mode="Markdown",
         reply_markup=_manual_confirm_keyboard(),
     )

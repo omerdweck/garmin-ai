@@ -12,7 +12,9 @@ Training load comes from Garmin's own per-workout figure
 (raw_json["activityTrainingLoad"]). It exists for every Garmin workout,
 including the year the history import brought in, so Fitness/Fatigue can
 be drawn without a single extra request. Manually entered workouts have no
-load - they count in hours and distance, not in the load lines.
+Garmin load; they get an estimate from duration and how hard they felt
+(manual_activity.estimated_load), flagged on the row so it is never shown
+as a measurement.
 """
 
 from collections import defaultdict
@@ -22,8 +24,9 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from app.models.activity import Activity
+from app.models.activity import SOURCE_MANUAL, Activity
 from app.services.achievements import SPORT_FAMILIES
+from app.services.manual_activity import estimated_load
 
 # The tab's sports. Achievements know four families; the dashboard also
 # separates walking from everything else, as in the video.
@@ -76,6 +79,8 @@ class Row:
     distance_m: float
     elevation_m: float
     load: float
+    # True when `load` is our estimate for a manual workout, not Garmin's figure.
+    estimated: bool = False
 
 
 def _num(value) -> float:
@@ -86,7 +91,7 @@ def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
     """Every workout between start and end, inclusive, as plain numbers."""
     activities = session.exec(
         select(Activity.start_time, Activity.activity_type, Activity.duration_seconds,
-               Activity.distance_meters, Activity.raw_json)
+               Activity.distance_meters, Activity.raw_json, Activity.source, Activity.perceived_effort)
         .where(
             Activity.user_id == user_id,
             Activity.start_time >= start,
@@ -94,9 +99,10 @@ def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
         )
     ).all()
     rows = []
-    for start_time, activity_type, duration, distance, raw in activities:
+    for start_time, activity_type, duration, distance, raw, source, effort in activities:
         raw = raw or {}
         seconds = _num(duration)
+        estimated = source == SOURCE_MANUAL
         rows.append(Row(
             day=start_time.date(),
             sport=dashboard_sport(activity_type),
@@ -104,7 +110,8 @@ def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
             seconds=seconds,
             distance_m=_num(distance),
             elevation_m=_num(raw.get("elevationGain")),
-            load=_num(raw.get("activityTrainingLoad")),
+            load=estimated_load(seconds, effort) if estimated else _num(raw.get("activityTrainingLoad")),
+            estimated=estimated,
         ))
     return rows
 

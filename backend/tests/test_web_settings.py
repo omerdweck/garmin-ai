@@ -63,6 +63,16 @@ def test_out_of_range_values_are_refused(client, admin_db, outbox):
     assert client.put("/api/settings", json={"weekly_summary_day": 7}, headers=CSRF).status_code == 422
 
 
+def test_the_sleep_target_defaults_to_8_hours_and_can_change(client, admin_db, outbox):
+    _logged_in(client, admin_db, outbox)
+    assert client.get("/api/settings").json()["sleep_target_minutes"] == 480
+    # Written as web_rw: this also proves the column grant in the migration.
+    changed = client.put("/api/settings", json={"sleep_target_minutes": 420}, headers=CSRF).json()
+    assert changed["sleep_target_minutes"] == 420
+    assert client.put("/api/settings", json={"sleep_target_minutes": 120}, headers=CSRF).status_code == 422
+    assert client.put("/api/settings", json={"sleep_target_minutes": 900}, headers=CSRF).status_code == 422
+
+
 def test_settings_need_a_login_and_the_header(client, admin_db, outbox):
     assert client.get("/api/settings").status_code == 401
     _logged_in(client, admin_db, outbox)

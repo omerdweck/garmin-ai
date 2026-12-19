@@ -25,6 +25,7 @@ from app.models.user import User
 from app.routers.chat import JobResponse, _start
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import rate_limit, web_settings
+from app.services.readiness import MAX_SLEEP_TARGET_MINUTES, MIN_SLEEP_TARGET_MINUTES
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,10 @@ class SettingsUpdate(BaseModel):
     weekly_summary_hour: Optional[int] = Field(default=None, ge=0, le=23)
     notify_post_workout: Optional[bool] = None
     notify_anomalies: Optional[bool] = None
+    # Minutes; null resets to the default (8 hours).
+    sleep_target_minutes: Optional[int] = Field(
+        default=None, ge=MIN_SLEEP_TARGET_MINUTES, le=MAX_SLEEP_TARGET_MINUTES
+    )
 
 
 class ActionRequest(BaseModel):

@@ -50,6 +50,18 @@ type TodayData = {
   week: WeekDay[];
   activity_rings: ActivityRings;
   load_balance: LoadBalanceData | null;
+  readiness: ReadinessData | null;
+};
+
+/** The computed readiness verdict - the same snapshot the coach reads. */
+type ReadinessData = {
+  level: "push" | "normal" | "easy" | "rest";
+  emoji: string;
+  title: string;
+  advice: string;
+  reasons: string[];
+  rows: { key: "load" | "hrv" | "sleep"; label: string; value: string; note: string; bad: boolean }[];
+  estimated: boolean;
 };
 
 const STATE_COLOR = { good: "#4fd1a1", normal: "#f5f3ef", low: "#ff8a7a", unknown: "rgba(245,243,239,0.5)" };
@@ -341,25 +353,42 @@ function ActivityRingsCard({ rings }: { rings: ActivityRings }) {
   );
 }
 
-// --- 4. load balance --------------------------------------------------------------
+// --- 4. readiness ----------------------------------------------------------------
+// The verdict first (what to do today), then why: load, HRV against the
+// athlete's own normal, and sleep debt against their own target. The Form
+// gauge stays at the bottom for the picture of where the load sits.
 
-function LoadBalanceCard({ data }: { data: LoadBalanceData | null }) {
+function ReadinessCard({ data, balance }: { data: ReadinessData | null; balance: LoadBalanceData | null }) {
   const nav = useNav();
+  if (!data) {
+    return (
+      <section className="card home-load">
+        <div className="card-head"><h2 className="card-title">מוכנות להיום</h2></div>
+        <p className="card-caption" style={{ margin: "6px 0 0" }}>
+          אין עדיין מספיק נתונים. אחרי כמה ימים עם השעון (שינה, HRV ואימונים) יופיע כאן אם היום מתאים לאימון קשה.
+        </p>
+      </section>
+    );
+  }
   return (
-    <section className="card home-load" {...tappable(() => nav.openTab("workouts", "workouts-form"))}>
+    <section className={`card home-load readiness level-${data.level}`} {...tappable(() => nav.openTab("workouts", "workouts-form"))}>
       <div className="card-head">
-        <h2 className="card-title">מאזן עומס</h2>
-        {data && <span className="load-number">Form <span className="num">{data.form > 0 ? "+" : ""}{Math.round(data.form)}</span></span>}
+        <h2 className="card-title">מוכנות להיום</h2>
+        {data.estimated && <span className="load-number">חלק מהעומס מוערך</span>}
       </div>
-      {data ? (
-        <>
-          <div className={`load-word zone-${data.zone}`}>{data.word}</div>
-          <p className="load-advice">{data.advice}</p>
-          <LoadGauge data={data} />
-        </>
-      ) : (
-        <p className="card-caption" style={{ margin: "6px 0 0" }}>אין עדיין אימונים עם עומס. אחרי כמה אימונים יופיע כאן כמה הגוף ספג.</p>
-      )}
+      <div className="readiness-verdict">{data.emoji} {data.title}</div>
+      <p className="load-advice">{data.advice}</p>
+      {data.reasons.length > 0 && <p className="readiness-reasons">למה: {data.reasons.join(" · ")}</p>}
+      <ul className="readiness-rows">
+        {data.rows.map((r) => (
+          <li key={r.key} className={r.bad ? "bad" : undefined}>
+            <span className="readiness-label">{r.label}</span>
+            <span className="readiness-value">{r.value}</span>
+            <span className="readiness-note">{r.note}</span>
+          </li>
+        ))}
+      </ul>
+      {balance && <LoadGauge data={balance} />}
     </section>
   );
 }
@@ -378,7 +407,7 @@ export function Today({ name }: { name: string }) {
         <Readiness data={data} />
         {data ? <TodayWorkout data={data} /> : <div className="skeleton" style={{ height: 200, borderRadius: 22 }} />}
         {data ? <ActivityRingsCard rings={data.activity_rings} /> : <div className="skeleton" style={{ height: 320, borderRadius: 22 }} />}
-        {data && <LoadBalanceCard data={data.load_balance} />}
+        {data && <ReadinessCard data={data.readiness} balance={data.load_balance} />}
         <CaloriesCard />
       </div>
     </>

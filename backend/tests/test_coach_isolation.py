@@ -34,6 +34,7 @@ READ_TOOLS = {
     "get_meal_plan": {},
     "get_athlete_profile": {},
     "get_health_alerts": {},
+    "get_readiness_today": {},
     "get_training_schedule": {},
     "get_activity_splits": {"activity_id": 0},
 }

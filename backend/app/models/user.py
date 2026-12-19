@@ -113,4 +113,10 @@ class User(SQLModel, table=True):
     notify_post_workout: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
     notify_anomalies: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
 
+    # Minutes of sleep a night the athlete aims for - what sleep debt is
+    # measured against. None = never chosen; readers use 8 hours
+    # (readiness.DEFAULT_SLEEP_TARGET_MINUTES) rather than storing a copy of
+    # the default on every row.
+    sleep_target_minutes: Optional[int] = None
+
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
