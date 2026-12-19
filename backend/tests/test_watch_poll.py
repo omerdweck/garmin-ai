@@ -71,8 +71,7 @@ def garmin_says():
     def _setup(latest=None, error=None):
         return patch.multiple(
             tasks,
-            resume_garmin_session=lambda token: object(),
-            decrypt=lambda token: token,
+            open_garmin=lambda user_id, token: object(),
             get_watch_last_upload=(lambda g: (_ for _ in ()).throw(error)) if error else (lambda g: latest),
         )
     return _setup

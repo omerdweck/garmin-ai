@@ -15,7 +15,7 @@ This module never touches encryption or the DB - it only knows about Garmin.
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from garminconnect import Garmin
 from garminconnect import exercises as _exercises
@@ -32,6 +32,10 @@ __all__ = [
     "GarminRateLimitError",
     "login_to_garmin",
     "resume_garmin_session",
+    "RefreshGuard",
+    "session_tokens",
+    "load_tokens",
+    "tokens_expire_soon",
     "get_daily_summary",
     "get_sleep_data",
     "get_hrv_data",
@@ -102,14 +106,38 @@ def login_to_garmin(email: str, password: str) -> str:
     return client.client.dumps()
 
 
-def resume_garmin_session(token_bundle: str) -> Garmin:
+RefreshGuard = Callable[[Garmin, Callable[[], None]], None]
+
+
+def resume_garmin_session(token_bundle: str, refresh_guard: Optional[RefreshGuard] = None) -> Garmin:
     """
     Restores a previously saved session from a token bundle (as returned
     by login_to_garmin) - no password involved. Garmin's client library
     auto-refreshes the underlying token if it's close to expiring.
+
+    That refresh is why `refresh_guard` exists. Garmin answers a refresh
+    with a NEW refresh token and retires the old one, but the library only
+    writes the new pair back when it loaded them from a file - we hand it a
+    string, so the new pair lived in memory and died with the process. The
+    next load used the retired token and Garmin rejected it: that is what
+    disconnected every account two or three days after it was linked.
+
+    When given, every refresh the library makes - on load, before a request
+    or after a 401 - is routed through `refresh_guard(client, refresh)`,
+    which must call `refresh()` (or decide it's no longer needed) and keep
+    the result. It is installed before login() because login() itself may
+    refresh. services/garmin_session.py is the guard the app uses.
     """
     try:
         client = Garmin(retry_attempts=1)
+        if refresh_guard is not None:
+            inner = client.client
+            original = inner._refresh_session
+
+            def guarded_refresh() -> None:
+                refresh_guard(client, original)
+
+            inner._refresh_session = guarded_refresh
         client.login(tokenstore=token_bundle)
     except (GarminConnectTooManyRequestsError, GarminConnectConnectionError) as exc:
         # GarminConnectConnectionError also covers Cloudflare bot-challenge
@@ -122,6 +150,21 @@ def resume_garmin_session(token_bundle: str) -> Garmin:
         raise GarminAuthError(str(exc)) from exc
 
     return client
+
+
+def session_tokens(session: Garmin) -> str:
+    """The session's current token bundle - changes whenever the library refreshes it."""
+    return session.client.dumps()
+
+
+def load_tokens(session: Garmin, token_bundle: str) -> None:
+    """Swaps in a token bundle another process refreshed, without logging in again."""
+    session.client.loads(token_bundle)
+
+
+def tokens_expire_soon(session: Garmin) -> bool:
+    """True when the library would refresh before its next request."""
+    return session.client._token_expires_soon()
 
 
 def get_daily_summary(session: Garmin, date: str) -> dict:

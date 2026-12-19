@@ -23,7 +23,6 @@ from typing import Optional
 from sqlmodel import Session, select
 
 from app.core import clock
-from app.core.crypto import decrypt
 from app.core.garmin_client import (
     GarminAuthError,
     GarminRateLimitError,
@@ -33,8 +32,8 @@ from app.core.garmin_client import (
     get_day_steps,
     get_day_stress,
     get_day_totals,
-    resume_garmin_session,
 )
+from app.services.garmin_session import open_garmin
 from app.models.garmin_account import GarminAccount
 from app.services import garmin_throttle
 from app.services.sleep_details import extract_sleep_details
@@ -303,7 +302,7 @@ def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = 
         if garmin_throttle.is_throttled():
             raise HealthDayError("Garmin עמוס כרגע. נסה שוב בעוד כמה דקות.")
         try:
-            garmin = resume_garmin_session(decrypt(account.encrypted_token))
+            garmin = open_garmin(account.user_id, account.encrypted_token)
             iso = day.isoformat()
             parsed = parse_day(
                 get_day_heart_rate(garmin, iso), get_day_stress(garmin, iso), get_day_steps(garmin, iso),

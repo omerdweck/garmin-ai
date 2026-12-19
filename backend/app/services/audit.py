@@ -40,6 +40,7 @@ TELEGRAM_LINKED = "telegram_linked"  # a website member joined their Telegram
 GARMIN_CONNECTED = "garmin_connected"
 GARMIN_PAUSED = "garmin_paused"
 GARMIN_RESUMED = "garmin_resumed"
+GARMIN_REJECTED = "garmin_rejected"  # Garmin refused the stored token; account removed
 ACCOUNT_DELETED = "account_deleted"
 PASSKEY_ADDED = "passkey_added"
 PASSKEY_REMOVED = "passkey_removed"
@@ -63,6 +64,7 @@ LABELS = {
     GARMIN_CONNECTED: "⌚ Garmin חובר",
     GARMIN_PAUSED: "⏸ סנכרון Garmin נעצר",
     GARMIN_RESUMED: "▶️ סנכרון Garmin חזר",
+    GARMIN_REJECTED: "⚠️ Garmin דחה את החיבור, החשבון נותק",
     ACCOUNT_DELETED: "🗑 חשבון נמחק",
     PASSKEY_ADDED: "🔑 נוסף מפתח גישה",
     PASSKEY_REMOVED: "🔑 מפתח גישה נמחק",
