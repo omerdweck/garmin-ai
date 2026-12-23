@@ -158,6 +158,10 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     }
   }
 
+  const proposal = (card: ChatCard) => (
+    <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} />
+  );
+
   if (error) return <p className="chat-empty">{error}</p>;
   if (messages === null) return <div className="skeleton" style={{ height: 320, marginTop: 12 }} />;
 
@@ -173,10 +177,12 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
             <p>אפשר לשאול על האימונים, השינה וההתאוששות, לבקש אימון לשעון או תוכנית לשבוע הקרוב.</p>
           </div>
         )}
+        {cardsAt(cards, messages, -1).map(proposal)}
         {messages.map((m, i) => (
           <Fragment key={m.id}>
             {newDay(messages[i - 1], m) && <div className="chat-day">{dayLabel(m.created_at)}</div>}
             <Bubble message={m} />
+            {cardsAt(cards, messages, i).map(proposal)}
           </Fragment>
         ))}
         {pending && (
@@ -196,9 +202,6 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
             )}
           </>
         )}
-        {cards.map((card) => (
-          <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} />
-        ))}
         <WorkoutBuilder
           disabled={!!pending}
           onBuild={(summary, request) => ask(summary, () => chat.build(request))}
@@ -406,6 +409,35 @@ function dayLabel(iso: string): string {
   if (d.toDateString() === today.toDateString()) return "היום";
   if (d.toDateString() === yesterday.toDateString()) return "אתמול";
   return dayFmt.format(d);
+}
+
+// --- cards in the timeline ------------------------------------------------------
+//
+// A proposal sits where the coach made it, like any other line of the
+// conversation: after the last message sent before it. The coach proposes
+// in the middle of a turn (a tool call), before its reply is stored, so a
+// card that falls between a question and the reply to it goes after the
+// reply - the reply is what introduces it. A card older than every message
+// on screen (its messages are on an older page) goes first; with no
+// messages at all, every card does.
+
+function at(iso: string): number {
+  return asDate(iso).getTime();
+}
+
+/** Index of the message each card follows; -1 for "before them all". */
+function anchorOf(card: ChatCard, messages: ChatMessage[]): number {
+  const t = at(card.created_at);
+  let i = -1;
+  while (i + 1 < messages.length && at(messages[i + 1].created_at) <= t) i++;
+  if (i >= 0 && messages[i].role === "user" && messages[i + 1]?.role === "assistant") i++;
+  return i;
+}
+
+function cardsAt(cards: ChatCard[], messages: ChatMessage[], index: number): ChatCard[] {
+  return cards
+    .filter((c) => anchorOf(c, messages) === index)
+    .sort((a, b) => at(a.created_at) - at(b.created_at));
 }
 
 function newDay(prev: ChatMessage | undefined, m: ChatMessage): boolean {
