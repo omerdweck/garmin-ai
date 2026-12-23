@@ -83,6 +83,31 @@
   background: rgba(240, 123, 63, 0.16);
 }
 
+.home-hero .alert-line {
+  appearance: none;
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 8px 0 2px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: rgba(255, 138, 122, 0.12);
+  border: 1px solid rgba(255, 138, 122, 0.28);
+  color: #ffb3a8;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+
+.home-hero .alert-line > span {
+  flex: 1;
+  min-width: 0;
+}
+
 /* The four signals are buttons here (they open the health tab); theme.css
  * styles .hero-stats children as divs. */
 .home-hero .hero-stats > button {
@@ -91,10 +116,21 @@
   background: none;
   color: inherit;
   text-align: center;
+  /* A button centers its content: keep the four numbers on one line. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   padding: 14px 4px 16px;
   min-width: 0;
   cursor: pointer;
   transition: background 0.15s ease;
+}
+
+.home-hero .hero-stats .age {
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.6;
 }
 
 .home-hero .hero-stats > button + button {
@@ -406,7 +442,7 @@
   font-size: 24px;
   font-weight: 800;
   line-height: 1.2;
-  margin-top: 8px;
+  margin: 8px 0 14px;
   color: var(--verdict);
 }
 
@@ -451,7 +487,7 @@
 }
 
 .readiness-reasons {
-  margin: -10px 0 14px;
+  margin: -6px 0 14px;
   font-size: 13px;
   color: var(--muted);
 }

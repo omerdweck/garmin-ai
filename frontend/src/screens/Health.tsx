@@ -9,7 +9,7 @@ import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../compon
 import { useApi } from "../hooks/useApi";
 import { useRange } from "../range";
 
-type Metric = { days: Point[]; last_week: number | null; band: Band; alerts: Span[] };
+type Metric = { days: Point[]; last_week: number | null; last_week_is_total: boolean; band: Band; alerts: Span[] };
 type Health = {
   start: string; end: string; days_recorded: number; since: string | null;
   metrics: Record<string, Metric>; sleep: SleepNight[]; sleep_last_week_hours: number | null; sleep_alerts: Span[];
@@ -22,7 +22,7 @@ const METRICS: { key: string; name: string; caption: string; unit: string; color
   { key: "avg_hrv", icon: "pulse", name: "HRV", caption: "השונות בין פעימות בשינה. גבוה = התאוששות טובה.", unit: "ms", color: "var(--sport-running)" },
   { key: "avg_stress_level", icon: "gauge", name: "Stress", caption: "ציון 0–100 של Garmin, מ-HRV בזמן מנוחה.", unit: "", color: "var(--sport-other)" },
   { key: "body_battery_high", icon: "battery", name: "שיא Body Battery", caption: "הטעינה הגבוהה ביותר בכל יום.", unit: "/100", color: "var(--sport-swimming)" },
-  { key: "intensity_minutes", icon: "flame", name: "דקות עצימות", caption: "מתונה, ועצימה כפול 2. ההמלצה: 150 בשבוע.", unit: "דק׳", color: "var(--sport-strength)" },
+  { key: "intensity_minutes", icon: "flame", name: "דקות עצימות", caption: "דקות בכל יום, ועצימה נספרת כפול 2. ההמלצה: 150 בשבוע.", unit: "דק׳", color: "var(--sport-strength)" },
   { key: "respiration", icon: "lungs", name: "נשימה", caption: "נשימות לדקה בממוצע, בשינה.", unit: "/דק׳", color: "var(--sport-walking)", digits: 1 },
   { key: "spo2", icon: "drop", name: "SpO2", caption: "רוויית חמצן בדם בשינה.", unit: "%", color: "var(--accent)" },
 ];
@@ -54,7 +54,7 @@ function MetricCard({ data, meta, start, end, year }: {
       <p className="card-caption">{meta.caption}</p>
       <div className="pair">
         <div>
-          <div className="kicker">ממוצע השבוע שעבר</div>
+          <div className="kicker">{data.last_week_is_total ? "סה״כ השבוע שעבר" : "ממוצע השבוע שעבר"}</div>
           {/* "/100" and "/דק׳" read left to right; inside Hebrew they'd flip to "100/". */}
           <div className="big"><span className="num">{lastWeek === null ? "—" : lastWeek.toFixed(meta.digits ?? 0)}</span> <small><bdi dir="ltr">{meta.unit}</bdi></small></div>
         </div>
@@ -75,7 +75,7 @@ function MetricCard({ data, meta, start, end, year }: {
 }
 
 function SleepCard({ data, year }: { data: Health; year: boolean }) {
-  const build = useCallback((p: Palette) => sleepStages(p, data.sleep, year), [data, year]);
+  const build = useCallback((p: Palette) => sleepStages(p, data.sleep, year, data.sleep_alerts), [data, year]);
   const last = data.sleep.at(-1);
   return (
     <section className="card" id="metric-sleep">
@@ -108,6 +108,9 @@ function SleepCard({ data, year }: { data: Health; year: boolean }) {
       )}
       <div className="chart-notes">
         {SLEEP_STAGES.map((s) => <span key={s.key}><i className="swatch" style={{ background: s.color }} />{s.label}</span>)}
+        {data.sleep.length > 0 && data.sleep_alerts.length > 0 && (
+          <span><i className="swatch" style={{ background: "var(--zone-5)", opacity: 0.35 }} />התראה מהמאמן</span>
+        )}
       </div>
     </section>
   );

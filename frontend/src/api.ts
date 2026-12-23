@@ -13,8 +13,11 @@
  * The login sets two HttpOnly cookies that this code never sees - the
  * browser sends them by itself. A 401 means the 15-minute one ran out:
  * one call to /api/web/auth/refresh renews both, then the request is
- * repeated. Every request carries the X-Requested-With header, which the
- * API demands of cookie requests that change something.
+ * repeated.
+ *
+ * In both, every request carries the X-Requested-With header: the API
+ * demands it of anything that changes something, whichever way the user
+ * logged in.
  */
 
 import { tg } from "./telegram";
@@ -69,7 +72,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       headers: {
         ...(init.headers as Record<string, string>),
-        ...(tg ? {} : SAME_SITE),
+        ...SAME_SITE,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });

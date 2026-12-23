@@ -417,7 +417,10 @@ export function ActivityPage({ id }: { id: number }) {
       )}
 
       {a.manual && (
-        <p className="act-caption" style={{ textAlign: "center" }}>אימון ידני אפשר למחוק בבוט: 🏃 האימונים שלי ← האימון ← 🗑</p>
+        <div style={{ textAlign: "center" }}>
+          <p className="act-caption">אימון ידני אפשר למחוק בכרטיס ״אימון בלי שעון״, או בבוט: 🏃 האימונים שלי ← האימון ← 🗑</p>
+          <button type="button" className="pill-button" onClick={() => nav.openTab("workouts", "workouts-manual")}>לכרטיס ״אימון בלי שעון״</button>
+        </div>
       )}
     </div>
   );
