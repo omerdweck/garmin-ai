@@ -32,7 +32,8 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
   echo "BEGIN; SET LOCAL session_replication_role = replica;"
   for t in $KEEP; do echo "CREATE TEMP TABLE keep_$t AS SELECT * FROM $t;"; done
   echo "CREATE TEMP TABLE keep_choice AS SELECT id, gender_choice FROM \"user\";"
-  echo "TRUNCATE \"user\" CASCADE;"
+  # Every copied table is named: not all of them reference "user" (audit_event).
+  echo "TRUNCATE $(cut -d'|' -f1 <<< "$TABLES" | sed 's/.*/"&"/' | paste -sd, -) CASCADE;"
   while IFS='|' read -r table cols; do
     key=user_id; [ "$table" = user ] && key=id
     echo "COPY \"$table\" ($cols) FROM stdin;"
