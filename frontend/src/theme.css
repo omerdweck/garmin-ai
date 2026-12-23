@@ -1,52 +1,92 @@
 /*
- * The look, in one place - after Omer's mockup: off-white page, white
- * rounded cards with a soft shadow, bold sans headlines, one dark "hero"
- * card per screen with an orange accent, black pill controls, line icons.
- * Dark mode is the same layout on charcoal, since most people run Telegram
- * dark. <html data-theme> is set from Telegram's colorScheme (main.tsx).
+ * The look, in one place: always dark, one orange, liquid glass. Numbers and
+ * the active thing are orange, ordinary text is cream or grey, and red is kept
+ * for alerts (with an icon and a word). glass.css holds the material itself
+ * and the redesign's components.
  */
 
 :root {
   /* Inline direction as a sign, for transforms that move along it: in RTL
      the next item is to the left. */
   --dir: 1;
-  /* The sliding knobs: settles fast and without overshoot (close to a
-     critically damped spring, ~0.35s response). */
-  --knob-move: 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+  /* The sliding knobs: settle fast and without overshoot (close to a
+     critically damped spring). */
+  --spring: 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  --knob-move: var(--spring);
   --font-brand: "Montserrat", "Heebo", system-ui, sans-serif;
   --font-display: "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  /* One color per sport - see sports.ts. */
-  --sport-running: #3b6fe0;
-  --sport-cycling: #e8572a;
-  --sport-swimming: #1ba39c;
-  --sport-strength: #e0a21b;
-  --sport-walking: #e0679a;
-  --sport-other: #7b5cd6;
+  --bg: #0a0b0c;
+  /* Solid, for the few places glass can't be used (color-mix, canvas gaps). */
+  --card: #181412;
+  --text: #f4efe6;
+  --muted: #aaa59b;
+  --line: rgba(255, 244, 230, 0.1);
+  --skeleton: rgba(255, 246, 236, 0.09);
+  --orange: #ff6a1a;
+  --orange-hi: #ff8a45;
+  --ember: #b9551f;
+  --on-orange: #1a0a02;
+  --accent: var(--orange-hi);
+  --good: var(--orange-hi);
+  --bad: #ff6b62;
+  --warn: #ffc38f;
+  /* The primary button and every sliding knob. */
+  --fill: linear-gradient(180deg, #ff9350, #ff6a1a 65%);
+  --fill-shadow: inset 0 1px 0 rgba(255, 235, 220, 0.75), inset 0 -1px 0 rgba(120, 45, 10, 0.35), 0 10px 24px -12px rgba(255, 106, 26, 0.8);
 
-  /* Heart-rate zones 1-5, the same scale everywhere. */
-  --zone-1: #9aa0a6;
-  --zone-2: #3b82f6;
-  --zone-3: #22a861;
-  --zone-4: #f08c2a;
-  --zone-5: #e5484d;
+  /* Glass: a card, a smaller square inside it, a floating control, and a
+     sunken field to type in. */
+  --surface: linear-gradient(165deg, rgba(255, 246, 236, 0.075), rgba(255, 246, 236, 0.025) 55%), rgba(16, 15, 15, 0.6);
+  --surface-shadow: inset 0 1px 1px rgba(255, 244, 232, 0.2), inset 0 22px 34px -30px rgba(255, 236, 220, 0.5), inset 0 -22px 34px -28px rgba(255, 130, 60, 0.4), 0 22px 44px -24px rgba(0, 0, 0, 0.95);
+  --tile: linear-gradient(170deg, rgba(255, 246, 236, 0.1), rgba(255, 246, 236, 0.025) 60%), rgba(8, 8, 9, 0.35);
+  --tile-shadow: inset 0 1px 0 rgba(255, 244, 232, 0.24), inset 0 0 0 1px rgba(255, 244, 232, 0.05), inset 0 -12px 18px -16px rgba(255, 150, 90, 0.55);
+  --control: linear-gradient(170deg, rgba(255, 246, 236, 0.13), rgba(255, 246, 236, 0.04)), rgba(18, 18, 19, 0.5);
+  --well: rgba(0, 0, 0, 0.34);
+  --glass-blur: blur(18px) saturate(1.7);
+  --rim-hi: rgba(255, 244, 230, 0.6);
+  --rim-lo: rgba(255, 244, 230, 0.1);
+  --shadow: 0 0 0 transparent;
+  --card-border: transparent;
+  --glass-bg: var(--control);
+  --glass-rim: rgba(255, 244, 230, 0.14);
 
-  /* The mockup's orange, and the dark hero card (dark in both themes). */
-  --orange: #f07b3f;
-  --hero-text: #f5f3ef;
-  --hero-muted: rgba(245, 243, 239, 0.62);
-  --hero-line: rgba(255, 255, 255, 0.14);
+  /* One shade per sport - see sports.ts. */
+  --sport-running: #ff6a1a;
+  --sport-cycling: #ffd2b0;
+  --sport-swimming: #b04c1a;
+  --sport-strength: #ff9f63;
+  --sport-walking: #96918a;
+  --sport-other: #625c55;
 
-  --radius: 22px;
+  /* Heart-rate zones 1-5: one hue, brighter is harder. */
+  --zone-1: #6b645d;
+  --zone-2: #8f4218;
+  --zone-3: #c4551a;
+  --zone-4: #ff7a2a;
+  --zone-5: #ffd2b0;
+
+  /* Sleep stages, deep to awake: the same scale. */
+  --stage-deep: #8f4218;
+  --stage-light: #c4551a;
+  --stage-rem: #ff7a2a;
+  --stage-awake: #ffd2b0;
+
+  --hero-text: var(--text);
+  --hero-muted: var(--muted);
+  --hero-line: var(--line);
+
+  --radius: 24px;
   --radius-sm: 14px;
   --gap: 14px;
-  --tabbar-height: 74px;
+  --tabbar-height: 68px;
   /* Telegram sets these on new clients; env() covers the rest. */
   --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   /* Inside Telegram, Telegram's own inset; opened from the home screen, the
      phone's (the clock and the notch sit over the page there). */
   --safe-top: var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 0px));
+  color-scheme: dark;
 }
 
 [dir="rtl"] {
@@ -57,54 +97,19 @@
   --dir: 1;
 }
 
-:root[data-theme="light"] {
-  --bg: #f5f4f0;
-  --card: #ffffff;
-  --text: #141414;
-  --muted: #7a7873;
-  --line: #ecebe6;
-  --skeleton: #eeede8;
-  --accent: #f07b3f;
-  --good: #1f9d55;
-  --bad: #d93f3f;
-  --warn: #c2410c;
-  --hero-bg: linear-gradient(160deg, #1c1d20 0%, #2b2c30 100%);
-  --shadow: 0 1px 2px rgba(20, 20, 20, 0.04), 0 8px 24px rgba(20, 20, 20, 0.05);
-  --card-border: rgba(20, 20, 20, 0.03);
-  --glass-bg: rgba(255, 255, 255, 0.58);
-  --glass-rim: rgba(255, 255, 255, 0.75);
-  --glass-highlight: rgba(255, 255, 255, 0.9);
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  --bg: #111214;
-  --card: #1c1e21;
-  --text: #f1efea;
-  --muted: #9a978f;
-  --line: #2a2d31;
-  --skeleton: #272a2e;
-  --accent: #f48a52;
-  --good: #3ccb7f;
-  --bad: #f06a6a;
-  --warn: #f59e5b;
-  --hero-bg: linear-gradient(160deg, #24262a 0%, #2f3135 100%);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --card-border: #26292d;
-  --glass-bg: rgba(38, 40, 44, 0.58);
-  --glass-rim: rgba(255, 255, 255, 0.1);
-  --glass-highlight: rgba(255, 255, 255, 0.12);
-  color-scheme: dark;
-}
-
 * {
   box-sizing: border-box;
+}
+
+/* Only the root is painted: a background on the body too would cover the
+   embers that the glass refracts (.aurora, behind everything). */
+html {
+  background: var(--bg);
 }
 
 html,
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
   font-size: 16px;
@@ -133,7 +138,7 @@ button {
 /* ---- layout ---------------------------------------------------------- */
 
 .app {
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: calc(14px + var(--safe-top)) 16px calc(var(--tabbar-height) + var(--safe-bottom) + 36px);
   max-width: 560px;
   margin: 0 auto;
@@ -180,8 +185,7 @@ button {
   height: 44px;
   border-radius: 50%;
   border: 0;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  background: var(--control);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -206,11 +210,11 @@ button {
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--fill);
+  color: var(--on-orange);
   font-weight: 700;
   font-size: 17px;
-  box-shadow: 0 0 0 2px var(--card), var(--shadow);
+  box-shadow: var(--fill-shadow);
 }
 
 .avatar img {
@@ -268,11 +272,8 @@ button {
 /* ---- cards ------------------------------------------------------------ */
 
 .card {
-  background: var(--card);
   border-radius: var(--radius);
-  padding: 18px;
-  border: 1px solid var(--card-border);
-  box-shadow: var(--shadow);
+  padding: 20px;
   min-width: 0;
 }
 
@@ -301,6 +302,7 @@ button {
 }
 
 .stat-value {
+  color: var(--orange-hi);
   font-family: var(--font-display);
   font-size: 30px;
   font-weight: 800;
@@ -332,7 +334,7 @@ button {
 }
 
 .delta.down {
-  color: var(--bad);
+  color: var(--muted);
 }
 
 /* The small stat tile: tinted icon circle, big number, label, change. */
@@ -405,37 +407,11 @@ button {
 }
 
 .pill.dark {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--fill);
+  color: var(--on-orange);
 }
 
-/* ---- the dark hero card ------------------------------------------------- */
-
-.hero-card {
-  position: relative;
-  border-radius: 24px;
-  padding: 20px 20px 0;
-  color: var(--hero-text);
-  background:
-    radial-gradient(90% 70% at 0% 0%, rgba(240, 123, 63, 0.2), transparent 60%),
-    var(--hero-bg);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
-  overflow: hidden;
-}
-
-/* A faint track line in the corner - the mockup's photo, without a photo. */
-.hero-card::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: -40px;
-  top: -60px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: 0 0 0 26px rgba(255, 255, 255, 0.025), 0 0 0 52px rgba(255, 255, 255, 0.02);
-  pointer-events: none;
-}
+/* ---- the hero card ------------------------------------------------------- */
 
 .hero-kicker {
   color: var(--orange);
@@ -506,6 +482,7 @@ button {
 }
 
 .hero-stats .value {
+  color: var(--orange-hi);
   font-size: 22px;
   font-weight: 700;
   line-height: 1.2;
@@ -550,8 +527,7 @@ button {
   height: 40px;
   border-radius: 50%;
   border: 0;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  background: var(--control);
   display: grid;
   place-items: center;
   color: var(--text);
@@ -566,9 +542,7 @@ button {
 /* ---- history banner ---------------------------------------------------- */
 
 .banner {
-  background: var(--card);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow);
   padding: 12px 14px;
   margin-bottom: 16px;
   font-size: 14px;
@@ -585,7 +559,7 @@ button {
 .bar > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: linear-gradient(270deg, #d9500c, #ff8a45);
   border-radius: 999px;
   /* As .hero-progress: slid, not resized. */
   transform: translateX(calc(-1 * var(--dir) * (100% - var(--p, 0%))));
@@ -614,109 +588,10 @@ button {
   display: inline-block;
 }
 
-/* ---- tab bar ------------------------------------------------------------ */
-
-/* A floating "liquid glass" pill, after the owner's second mockup: frosted
-   and translucent so the page shows through, a bright rim of light on top,
-   and a dark circle that slides to the active tab. */
-.tabbar {
-  --pad: 6px;
-  --cell: calc((100% - 2 * var(--pad)) / var(--count, 5));
-  --knob: 62px;
-  position: fixed;
-  inset-inline: 12px;
-  bottom: calc(var(--safe-bottom) + 10px);
-  max-width: 520px;
-  margin-inline: auto;
-  height: var(--tabbar-height);
-  padding: var(--pad);
-  border-radius: 999px;
-  display: grid;
-  /* minmax(0, 1fr): six tabs on a phone must shrink, not push the bar wider than the screen. */
-  grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr));
-  z-index: 1000;
-  background: var(--glass-bg);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  box-shadow:
-    inset 0 1px 1px var(--glass-highlight),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.04),
-    0 12px 32px rgba(0, 0, 0, 0.14),
-    0 2px 6px rgba(0, 0, 0, 0.06);
-}
-
-/* The sliding dark circle. --i is the active tab's index (0 = first, which
-   sits on the right in RTL), set from TabBar.tsx. The knob itself is one
-   cell wide and moves by whole cells with a transform (no layout per frame);
-   the circle is drawn centred inside it. The curve settles without
-   overshooting: a tap carries no momentum, so nothing should bounce. */
-.tabbar-knob {
-  position: absolute;
-  top: calc((var(--tabbar-height) - var(--knob)) / 2 - 1px);
-  inset-inline-start: var(--pad);
-  width: var(--cell);
-  height: var(--knob);
-  transform: translateX(calc(var(--i, 0) * 100% * var(--dir)));
-  transition: transform var(--knob-move);
-  pointer-events: none;
-}
-
-.tabbar-knob::before {
-  content: "";
-  display: block;
-  width: min(var(--knob), 100%);
-  height: var(--knob);
-  margin-inline: auto;
-  border-radius: 50%;
-  background: var(--text);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.18);
-}
-
-.tabbar button {
-  position: relative;
-  border: 0;
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  font-size: 12px;
-  color: var(--text);
-  opacity: 0.75;
-  cursor: pointer;
-  transition: color 0.25s ease, opacity 0.25s ease, transform 0.15s ease;
-}
-
-.tabbar button:active {
-  transform: scale(0.92);
-}
-
-.tabbar button[aria-current="page"] {
-  color: var(--bg);
-  opacity: 1;
-  font-weight: 700;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tabbar-knob,
-  .tabbar button {
-    transition: none;
-  }
-}
-
-/* Browsers without backdrop-filter get a solid pill rather than an unreadable one. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .tabbar {
-    background: var(--card);
-  }
-}
-
 /* ---- full-screen states (loading, errors) ------------------------------- */
 
 .center {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   text-align: center;
@@ -771,6 +646,7 @@ button {
 }
 
 .pair .big {
+  color: var(--orange-hi);
   font-size: 24px;
   font-weight: 800;
   line-height: 1.2;
@@ -807,8 +683,8 @@ button {
 }
 
 .alert {
-  background: color-mix(in srgb, var(--zone-5) 7%, var(--card));
-  border-color: color-mix(in srgb, var(--zone-5) 30%, var(--line));
+  background: color-mix(in srgb, var(--bad) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--bad) 30%, var(--line));
 }
 
 .alert-row {
@@ -829,7 +705,7 @@ button {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: linear-gradient(270deg, #d9500c, #ff8a45);
 }
 
 .list {
@@ -887,8 +763,9 @@ button {
 }
 
 .week-circle.done {
-  background: var(--text);
-  border-color: var(--text);
+  background: var(--fill);
+  border-color: transparent;
+  color: var(--on-orange);
 }
 
 .week-circle.planned {
@@ -897,16 +774,14 @@ button {
 }
 
 .week-circle.today {
-  border: 2.5px solid var(--skeleton);
-  border-top-color: var(--orange);
-  border-inline-start-color: var(--orange);
-  color: var(--orange);
+  border: 2px solid var(--orange);
+  color: var(--orange-hi);
 }
 
 .week-circle.today.done {
   border-color: var(--orange);
-  background: var(--orange);
-  color: #fff;
+  background: var(--fill);
+  color: var(--on-orange);
 }
 
 .week-day-name {
@@ -988,143 +863,6 @@ button {
   }
 }
 
-/* ---- liquid glass everywhere ------------------------------------------------
-
-   The tab bar's material (above) for every control: switchers get the same
-   frosted pill with a sliding dark knob, round buttons the same frosted
-   surface, primary buttons the knob's dark finish. One set of rules, so a
-   control looks the same on every page. */
-
-.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  box-shadow:
-    inset 0 1px 1px var(--glass-highlight),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.04),
-    0 8px 22px rgba(0, 0, 0, 0.1),
-    0 1px 4px rgba(0, 0, 0, 0.05);
-}
-
-.glass-seg {
-  --pad: 5px;
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--n), 1fr);
-  padding: var(--pad);
-  border-radius: 999px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  box-shadow:
-    inset 0 1px 1px var(--glass-highlight),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.04),
-    0 8px 22px rgba(0, 0, 0, 0.1),
-    0 1px 4px rgba(0, 0, 0, 0.05);
-}
-
-/* The sliding knob. --i is the chosen option (0 = first, on the right in
-   RTL), --n how many there are; both set inline by GlassSegmented. */
-.glass-seg-knob {
-  position: absolute;
-  top: var(--pad);
-  bottom: var(--pad);
-  width: calc((100% - 2 * var(--pad)) / var(--n));
-  inset-inline-start: var(--pad);
-  transform: translateX(calc(var(--i) * 100% * var(--dir)));
-  border-radius: 999px;
-  background: var(--text);
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.18);
-  transition: transform var(--knob-move);
-  pointer-events: none;
-}
-
-.glass-seg button {
-  position: relative;
-  border: 0;
-  background: transparent;
-  border-radius: 999px;
-  font-weight: 500;
-  color: var(--text);
-  opacity: 0.72;
-  cursor: pointer;
-  transition: color 0.25s ease, opacity 0.25s ease, transform 0.15s ease;
-}
-
-.glass-seg-md button {
-  padding: 10px 0;
-  font-size: 15px;
-}
-
-.glass-seg-sm {
-  --pad: 3px;
-  display: inline-grid;
-  flex: none;
-}
-
-.glass-seg-sm button {
-  padding: 5px 13px;
-  font-size: 13px;
-}
-
-.glass-seg button:active {
-  transform: scale(0.94);
-}
-
-.glass-seg button[aria-pressed="true"],
-.glass-seg button[aria-selected="true"] {
-  color: var(--bg);
-  opacity: 1;
-  font-weight: 700;
-}
-
-/* Round and small buttons: the same frosted surface. */
-.arrow,
-.icon-button,
-.sync-button {
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  box-shadow:
-    inset 0 1px 1px var(--glass-highlight),
-    0 6px 16px rgba(0, 0, 0, 0.09),
-    0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-/* Primary buttons: the knob's dark finish, with its rim of light. */
-.pill-button,
-.notif-pill {
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.18);
-  transition: transform 0.15s ease;
-}
-
-.pill-button:active,
-.notif-pill:active,
-.icon-button:active,
-.sync-button:active {
-  transform: scale(0.94);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .glass-seg-knob,
-  .glass-seg button {
-    transition: none;
-  }
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass,
-  .glass-seg,
-  .arrow,
-  .icon-button,
-  .sync-button {
-    background: var(--card);
-  }
-}
-
 /* A phone on the website: the top bar also carries "Telegram" and "log out",
    and the full wordmark no longer fits beside them. The wordmark gives way
    first - it must never push the page wider than the screen. */
@@ -1134,7 +872,7 @@ button {
   }
 
   .app-bar .brand {
-    font-size: 18px;
+    font-size: 16px;
     min-width: 0;
     overflow: hidden;
   }

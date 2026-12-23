@@ -32,3 +32,6 @@ export function when(iso: string): string {
   return d.toLocaleDateString("he-IL", { weekday: "short", day: "numeric", month: "numeric" }) +
     " · " + d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
 }
+
+/** The worker words its answers for the bot, emoji first; the app shows the sentence alone. */
+export const plain = (text: string): string => text.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, "");

@@ -2,8 +2,8 @@ import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { hapticSelect } from "../telegram";
 
 /**
- * A switcher in the tab bar's "liquid glass" style: a frosted pill with a
- * dark knob that slides to the chosen option. One component for every
+ * A switcher in the tab bar's "liquid glass" style: a sunken pill with an
+ * orange knob that slides to the chosen option. One component for every
  * switcher in the app - week/month/year, a workout's tabs, the rings' day
  * or week - so they all look and move the same.
  *

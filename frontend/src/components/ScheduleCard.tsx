@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { plain } from "../format";
+import { iconOfEmoji } from "../sports";
+import { Icon } from "./icons";
 import { planner, type PlannedItem, type PickDay, type Schedule, type ScheduleDay } from "../api";
 import { useApi, refreshAll } from "../hooks/useApi";
 import { useNav } from "../nav";
@@ -8,7 +11,7 @@ import "./planner.css";
 import { WorkoutFiles } from "./WorkoutFiles";
 
 /**
- * The training week, Sunday to Saturday - the bot's 🗓 screen. What was done,
+ * The training week, Sunday to Saturday - the bot's calendar screen. What was done,
  * what is planned (saved, or already on the watch), and the old weekly
  * template where one is still active. A planned workout opens its actions.
  */
@@ -20,7 +23,7 @@ export function ScheduleCard() {
   const nav = useNav();
 
   const done = (text: string, bad: boolean) => {
-    setNotice({ text, bad });
+    setNotice({ text: plain(text), bad });
     if (!bad) setOpen(null);
     void refreshAll();
   };
@@ -29,11 +32,11 @@ export function ScheduleCard() {
   const title = offset === 0 ? "השבוע" : offset === -1 ? "שבוע שעבר" : offset === 1 ? "שבוע הבא" : range;
 
   return (
-    <Card id="workouts-schedule" className="card-wide" title="לו״ז אימונים" caption="מה עשית ומה מתוכנן. לחיצה על אימון מתוכנן פותחת אפשרויות.">
+    <Card id="workouts-schedule" title="השבוע באימונים" icon="calendar" caption="לחיצה על אימון מתוכנן פותחת אפשרויות.">
       <div className="pl-nav">
-        <button className="pl-btn small" disabled={!data?.can_prev} onClick={() => setOffset(offset - 1)} aria-label="שבוע קודם">→</button>
+        <button className="pl-btn small" disabled={!data?.can_prev} onClick={() => setOffset(offset - 1)} aria-label="שבוע קודם"><Icon name="chevronRight" size={18} /></button>
         <span>{title}{range && title !== range ? ` · ${range}` : ""}</span>
-        <button className="pl-btn small" disabled={!data?.can_next} onClick={() => setOffset(offset + 1)} aria-label="שבוע הבא">←</button>
+        <button className="pl-btn small" disabled={!data?.can_next} onClick={() => setOffset(offset + 1)} aria-label="שבוע הבא"><Icon name="chevronLeft" size={18} /></button>
       </div>
       {notice && <p className={`pl-notice${notice.bad ? " bad" : ""}`} role="status">{notice.text}</p>}
       {error ? (
@@ -49,7 +52,7 @@ export function ScheduleCard() {
       )}
       <div className="pl-actions" style={{ marginTop: 10 }}>
         {/* In Telegram the chat is the bot itself; on the website it's the coach tab. */}
-        {!tg && <button className="pl-btn" onClick={() => nav.openTab("chat")}>🗓 בניית שבוע עם המאמן</button>}
+        {!tg && <button className="pl-btn" onClick={() => nav.openTab("chat")}>בניית שבוע עם המאמן</button>}
         {offset !== 0 && <button className="pl-btn" onClick={() => setOffset(0)}>חזרה לשבוע הזה</button>}
       </div>
     </Card>
@@ -77,16 +80,14 @@ function Day({ day, pick, open, setOpen, onDone }: {
         ))}
         {day.done.map((a) => (
           <li key={`a${a.id}`}>
-            ✅ {a.label}
-            {a.km ? ` · ${a.km} ק"מ` : ""}
-            {a.minutes ? ` · ${a.minutes} דק'` : ""}
-            {a.manual && <span className="pl-tag"> · הוזן ידנית</span>}
+            <span className="icon-inline"><Icon name="check" size={16} stroke={2.4} />{a.label}</span>
+            <span className="pl-tag">{[a.km && `${a.km} ק״מ`, a.minutes && `${a.minutes} דק׳`, a.manual && "ידני"].filter(Boolean).join(", ")}</span>
           </li>
         ))}
         {day.template.map((t, i) => (
-          <li key={`t${i}`} className="muted">📋 {t.label} {t.title}{t.rest ? " 😴" : ""}</li>
+          <li key={`t${i}`} className="muted">{t.label} {t.title}</li>
         ))}
-        {empty && <li className="muted">—</li>}
+        {empty && <li className="muted icon-inline"><Icon name="rest" size={16} />מנוחה</li>}
       </ul>
     </div>
   );
@@ -107,49 +108,49 @@ function Planned({ item, pick, open, toggle, onDone }: {
     const result = await planner(action, { workout_id: item.id, ...extra });
     setBusy(false);
     setConfirmDelete(false);
-    onDone(result.message ?? (result.ok ? "✅ בוצע." : "משהו השתבש."), !result.ok);
+    onDone(result.message ?? (result.ok ? "בוצע." : "משהו השתבש."), !result.ok);
   };
 
   const status =
-    item.state === "done" ? "בוצע" : item.state === "missed" ? "לא בוצע" : item.on_watch ? "📲 בשעון" : "💾 שמור";
-  const lead = item.state === "done" ? "✅" : item.state === "missed" ? "⏭" : "🗓";
+    item.state === "done" ? "בוצע" : item.state === "missed" ? "לא בוצע" : item.on_watch ? "בשעון" : "שמור";
+  const icon = <Icon name={item.state === "done" ? "check" : iconOfEmoji(item.emoji)} size={17} />;
   const actionable = item.state === "planned";
 
   return (
     <div className="pl-planned">
       {actionable ? (
         <button className="pl-open" onClick={toggle} aria-expanded={open}>
-          {lead} {item.emoji} <b>{item.name}</b> <span className="pl-tag">· {status} {open ? "▴" : "▾"}</span>
+          <span className="icon-inline">{icon}<b>{item.name}</b></span><span className="pl-tag">{status}</span>
         </button>
       ) : (
-        <span>{lead} {item.emoji} {item.name} <span className="pl-tag">· {status}</span></span>
+        <span><span className="icon-inline">{icon}{item.name}</span> <span className="pl-tag">{status}</span></span>
       )}
       {open && actionable && (
         <div className="pl-actions">
           {item.can_send && (
-            <button className="pl-btn small primary" disabled={busy} onClick={() => run("workout_send")}>📲 שלח לשעון</button>
+            <button className="pl-btn small primary" disabled={busy} onClick={() => run("workout_send")}>שליחה לשעון</button>
           )}
           <select
-            aria-label="העבר ליום אחר"
+            aria-label="העברה ליום אחר"
             disabled={busy}
             value=""
             onChange={(e) => e.target.value && run("workout_move", { date: e.target.value })}
           >
-            <option value="">📅 העבר ליום…</option>
+            <option value="">העברה ליום…</option>
             {pick.map((d) => <option key={d.date} value={d.date}>{d.label}</option>)}
           </select>
           {confirmDelete ? (
             <>
               <button className="pl-btn small danger" disabled={busy} onClick={() => run("workout_delete")}>
-                {item.on_watch ? "🗑 כן, גם מהשעון" : "🗑 כן, למחוק"}
+                {item.on_watch ? "למחוק גם מהשעון" : "למחוק"}
               </button>
               <button className="pl-btn small" disabled={busy} onClick={() => setConfirmDelete(false)}>ביטול</button>
             </>
           ) : (
-            <button className="pl-btn small danger" disabled={busy} onClick={() => setConfirmDelete(true)}>🗑 מחיקה</button>
+            <button className="pl-btn small danger" disabled={busy} onClick={() => setConfirmDelete(true)}>מחיקה</button>
           )}
           <WorkoutFiles id={item.id} files={item.files} onError={(text) => onDone(text, true)} />
-          {busy && <span className="pl-tag">⏳ רגע…</span>}
+          {busy && <span className="pl-tag">רגע…</span>}
         </div>
       )}
     </div>

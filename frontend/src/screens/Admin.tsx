@@ -114,7 +114,7 @@ async function adminWrite(path: string, body?: unknown): Promise<WriteResult> {
     return (await waitForJob(job, 60_000)) as WriteResult;
   } catch (err) {
     if (err instanceof LoggedOutError) window.location.reload();
-    return { ok: false, message: err instanceof Error && err.message ? err.message : "הפעולה לא הצליחה. נסה שוב." };
+    return { ok: false, message: err instanceof Error && err.message ? err.message : "הפעולה לא הצליחה. אפשר לנסות שוב." };
   }
 }
 
@@ -179,7 +179,7 @@ export function Admin({ initial = "overview" }: { initial?: Section }) {
 function Failed({ message, retry }: { message: string; retry(): void }) {
   return (
     <Card caption={message} title="לא הצלחתי לטעון">
-      <button className="admin-refresh" onClick={retry}>נסה שוב</button>
+      <button className="admin-refresh" onClick={retry}>לנסות שוב</button>
     </Card>
   );
 }
@@ -428,7 +428,7 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
                 <td className="num">{num(u.messages)}</td>
                 <td className="num">{compact(u.tokens)}</td>
                 <td className="num">{usd(u.cost)}</td>
-                <td className="num">{u.blocked ? "0" : u.daily_limit}{u.custom_limit && !u.blocked ? " ✎" : ""}</td>
+                <td className="num">{u.blocked ? "0" : u.daily_limit}{u.custom_limit && !u.blocked ? " (אישי)" : ""}</td>
                 <td>
                   {!u.garmin ? (
                     <span className="muted">לא מחובר</span>
@@ -457,7 +457,7 @@ function RequestsCard({ requests, room, retry, say }: { requests: Requests; room
     setBusy(key);
     const result = await adminWrite(path, { approve });
     setBusy(null);
-    say(result.ok ? (approve ? `✅ אושר: ${who}. נשלחה לו הודעה.` : `נדחה: ${who}. נשלחה לו הודעה.`) : (result.message ?? "לא הצליח. נסה שוב."));
+    say(result.ok ? (approve ? `אושר: ${who}. נשלחה לו הודעה.` : `נדחה: ${who}. נשלחה לו הודעה.`) : (result.message ?? "לא הצליח. אפשר לנסות שוב."));
     if (result.ok) retry();
   };
   const row = (key: string, who: string, how: string, at: string | null, path: string) => (
@@ -539,7 +539,7 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
     setNotice(null);
     const result = await adminWrite(path, body);
     setBusy(false);
-    if (!result.ok) return setNotice(result.message ?? "לא הצליח. נסה שוב.");
+    if (!result.ok) return setNotice(result.message ?? "לא הצליח. אפשר לנסות שוב.");
     setNotice(said);
     retry();
   };
@@ -561,7 +561,7 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
     const result = await adminWrite(`/api/admin/users/${u.id}/delete`, { confirm: confirm.trim() });
     setBusy(false);
     if (!result.ok) return setNotice(result.message ?? "המחיקה לא הצליחה.");
-    back(`🗑 ${result.name ?? u.name} נמחק/ה עם כל הנתונים.`);
+    back(`${result.name ?? u.name} נמחק/ה עם כל הנתונים.`);
     retry();
   };
 
@@ -1123,7 +1123,7 @@ function Issues({ days, attempt, retry }: { days: Days; attempt: number; retry()
       retry();
     } catch (err) {
       if (err instanceof LoggedOutError) window.location.reload();
-      else setProblem("לא הצלחתי לסמן. נסה שוב.");
+      else setProblem("לא הצלחתי לסמן. אפשר לנסות שוב.");
     } finally {
       setBusy(null);
     }
@@ -1140,7 +1140,7 @@ function Issues({ days, attempt, retry }: { days: Days; attempt: number; retry()
       >
         {problem && <p className="admin-error" role="alert">{problem}</p>}
         {r.open.length === 0 ? (
-          <p className="muted">✅ כל הבדיקות עוברות.</p>
+          <p className="muted">כל הבדיקות עוברות.</p>
         ) : (
           <ul className="admin-incidents">
             {r.open.map((i) => (
@@ -1153,7 +1153,7 @@ function Issues({ days, attempt, retry }: { days: Days; attempt: number; retry()
                 <p>{i.text}</p>
                 {i.severity === "critical" &&
                   (i.acknowledged_at ? (
-                    <span className="muted small">✓ סימנת שראית {ago(i.acknowledged_at)}. לא תגיע תזכורת.</span>
+                    <span className="muted small">סימנת שראית {ago(i.acknowledged_at)}. לא תגיע תזכורת.</span>
                   ) : (
                     <button className="admin-refresh" disabled={busy === i.id} onClick={() => acknowledge(i.id)}>
                       {busy === i.id ? "מסמן…" : "ראיתי, בלי תזכורות"}
@@ -1264,7 +1264,7 @@ function FeedbackRow({ item, retry, say }: { item: FeedbackItem; retry(): void; 
     say(null);
     const result = await adminWrite(path, body);
     setBusy(false);
-    say(result.ok ? said : (result.message ?? "לא הצליח. נסה שוב."));
+    say(result.ok ? said : (result.message ?? "לא הצליח. אפשר לנסות שוב."));
     if (result.ok) retry();
   };
   return (
@@ -1292,7 +1292,7 @@ function FeedbackRow({ item, retry, say }: { item: FeedbackItem; retry(): void; 
             <button
               className="admin-button good"
               disabled={busy || !text.trim()}
-              onClick={() => run(`/api/admin/feedback/${item.id}/reply`, { text: text.trim() }, `✅ התשובה נשלחה ל${item.name}.`).then(() => setReplying(false))}
+              onClick={() => run(`/api/admin/feedback/${item.id}/reply`, { text: text.trim() }, `התשובה נשלחה ל${item.name}.`).then(() => setReplying(false))}
             >
               {busy ? "שולח…" : "שליחה"}
             </button>

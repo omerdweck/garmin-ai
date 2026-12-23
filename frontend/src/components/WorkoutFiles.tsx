@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { downloadWorkout, type WorkoutFormat } from "../api";
 import { tg } from "../telegram";
+import { Icon } from "./icons";
 
 /**
  * Download buttons for a workout (.fit and trainer files). Website only:
@@ -27,7 +28,7 @@ export function WorkoutFiles({ id, files, onError }: {
       {files.map((f) => (
         <button key={f} className="pl-btn small" disabled={busy !== null} onClick={() => get(f)}
           title={f === "fit" ? "קובץ לשעון Garmin" : "קובץ לטריינר"}>
-          {busy === f ? "⏳" : "📄"} .{f}
+          <Icon name="file" size={16} /><bdi dir="ltr">{busy === f ? "…" : `.${f}`}</bdi>
         </button>
       ))}
     </span>

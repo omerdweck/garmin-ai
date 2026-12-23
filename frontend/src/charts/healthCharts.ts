@@ -3,7 +3,7 @@
  * palette in, ECharts option out.
  */
 
-import { base, type Palette } from "./Chart";
+import { alpha, bounds, barFill, base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
 
 export type Point = [string, number];
@@ -24,16 +24,17 @@ const axisX = (p: Palette, dates: string[]) => ({
   type: "category" as const,
   data: dates,
   boundaryGap: false,
-  axisLine: { lineStyle: { color: p.line } },
+  axisLine: { show: false },
   axisTick: { show: false },
-  axisLabel: { color: p.muted, fontSize: 10, formatter: dayMonth, hideOverlap: true },
+  axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
 });
 
 const axisY = (p: Palette, extra: object = {}) => ({
   type: "value" as const,
   scale: true,
-  axisLabel: { color: p.muted, fontSize: 10 },
-  splitLine: { lineStyle: { color: p.line, type: "dashed" as const } },
+  axisLabel: { color: p.muted, fontSize: 11 },
+  splitNumber: 4,
+  splitLine: { lineStyle: { color: "rgba(255,244,230,0.07)" } },
   ...extra,
 });
 
@@ -70,37 +71,27 @@ export function metricLine(
     silent: true,
     data: [
       ...(opts.band
-        ? [[{ yAxis: opts.band.low, itemStyle: { color: opts.color, opacity: 0.1 } }, { yAxis: opts.band.high }]]
+        ? [[{ yAxis: opts.band.low, itemStyle: { color: p.cream, opacity: 0.08 } }, { yAxis: opts.band.high }]]
         : []),
       ...opts.alerts.map((a) => [
-        { xAxis: a.start, itemStyle: { color: p.zone5, opacity: 0.14 } },
+        { xAxis: a.start, itemStyle: { color: p.bad, opacity: 0.2 } },
         { xAxis: a.end },
       ]),
     ],
   };
 
-  const series: object[] = opts.year
-    ? [
-        { type: "scatter", symbolSize: 3, itemStyle: { color: opts.color, opacity: 0.25 }, data: values, silent: true },
-        {
-          name: "ממוצע 7 ימים", type: "line", smooth: true, showSymbol: false, connectNulls: true,
-          lineStyle: { width: 2, color: opts.color }, itemStyle: { color: opts.color },
-          data: movingAverage(values, 7), markArea,
-        },
-      ]
-    : [
-        {
-          type: "line", showSymbol: dates.length <= 31, symbolSize: 5, connectNulls: false,
-          lineStyle: { width: 2, color: opts.color }, itemStyle: { color: opts.color },
-          data: values, markArea,
-        },
-      ];
+  const range = bounds([...values, opts.band?.low, opts.band?.high]);
+  const shown = opts.year ? movingAverage(values, 7) : values;
+  const series: object[] = [
+    ...(opts.year ? [{ id: "days", type: "scatter", symbolSize: 3, itemStyle: { color: opts.color, opacity: 0.3 }, data: values, silent: true, tooltip: { show: false } }] : []),
+    { ...glowLine({ id: "main", name: opts.year ? "ממוצע 7 ימים" : undefined, xs: dates, values: shown, color: opts.color, floor: range.min }), connectNulls: opts.year, markArea },
+  ];
 
   return {
     ...base(p),
     grid: { left: 34, right: 8, top: 10, bottom: 22 },
     xAxis: axisX(p, dates),
-    yAxis: axisY(p),
+    yAxis: axisY(p, range),
     tooltip: {
       ...(base(p).tooltip as object),
       valueFormatter: (v: unknown) => (v === null || v === undefined || v === "-" ? "—" : `${v} ${opts.unit}`),
@@ -110,19 +101,20 @@ export function metricLine(
 }
 
 const STAGES = [
-  { key: "deep", label: "עמוקה", color: "#3b4fa8" },
-  { key: "light", label: "קלה", color: "#7c9be6" },
-  { key: "rem", label: "REM", color: "#a77be0" },
-  { key: "awake", label: "ער", color: "#e9a07a" },
+  { key: "deep", label: "עמוקה", color: "#8f4218" },
+  { key: "light", label: "קלה", color: "#c4551a" },
+  { key: "rem", label: "REM", color: "#ff7a2a" },
+  { key: "awake", label: "ערות", color: "#ffd2b0" },
 ] as const;
 
 export const SLEEP_STAGES = STAGES;
 
 /**
- * Hours by stage per night (per week, averaged, over a year), the sleep
- * score on its own axis, and the nights the coach raised an alert about.
+ * Hours by stage per night (per week, averaged, over a year), and the nights
+ * the coach raised an alert about. The score has a chart of its own: two
+ * scales in one chart are read wrong.
  */
-export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, alerts: Span[] = []): ChartOption {
+export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, alerts: Span[] = [], hidden: string[] = []): ChartOption {
   let rows = nights;
   if (year) {
     const weeks = new Map<string, SleepNight[]>();
@@ -152,8 +144,7 @@ export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, ale
   const alerted = dates.map((d) => alerts.some((a) => a.start <= lastDayOf(d) && a.end >= d));
   return {
     ...base(p),
-    grid: { left: 30, right: 30, top: 34, bottom: 22 },
-    legend: { data: [...STAGES.map((s) => s.label), "ציון"], top: 0, left: "center", icon: "circle", itemWidth: 9, itemHeight: 9, textStyle: { color: p.text, fontSize: 11 } },
+    grid: { left: 34, right: 8, top: 10, bottom: 22 },
     // The second axis is hidden and carries only the alert shading: bars on
     // an axis of their own can fill the whole night without pushing the
     // stage bars aside, and a single night is still visible.
@@ -162,26 +153,21 @@ export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, ale
       { type: "category", data: dates, show: false, axisPointer: { show: false } },
     ],
     yAxis: [
-      axisY(p, { scale: false, axisLabel: { color: p.muted, fontSize: 10, formatter: "{value}ש׳" } }),
-      { type: "value", min: 0, max: 100, splitLine: { show: false }, axisLabel: { color: p.muted, fontSize: 10 } },
+      axisY(p, { scale: false, axisLabel: { color: p.muted, fontSize: 11, formatter: "{value}" } }),
+      { type: "value", min: 0, max: 100, show: false },
     ],
     tooltip: { ...(base(p).tooltip as object), axisPointer: { type: "shadow" } },
     series: [
       {
-        name: "התראה", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "100%", silent: true, z: 0,
-        itemStyle: { color: p.zone5, opacity: 0.25 }, tooltip: { show: false },
+        id: "alert", name: "התראה", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "100%", silent: true, z: 0,
+        itemStyle: { color: p.bad, opacity: 0.25 }, tooltip: { show: false },
         data: alerted.map((on) => (on ? 100 : null)),
       },
-      ...STAGES.map((s) => ({
-        name: s.label, type: "bar", stack: "sleep", barMaxWidth: 14, itemStyle: { color: s.color, borderColor: p.card, borderWidth: 0.5 },
+      ...STAGES.filter((s) => !hidden.includes(s.key)).map((s) => ({
+        id: s.key, name: s.label, type: "bar", stack: "sleep", barMaxWidth: 16, itemStyle: { color: s.color, borderColor: p.card, borderWidth: 1, borderRadius: 3 },
         tooltip: { valueFormatter: (v: unknown) => `${Number(v).toFixed(1)} ש׳` },
         data: rows.map((r) => +(r[s.key] / 60).toFixed(2)),
       })),
-      {
-        name: "ציון", type: "line", yAxisIndex: 1, smooth: true, showSymbol: false,
-        lineStyle: { width: 2, color: p.text }, itemStyle: { color: p.text },
-        data: rows.map((r) => r.score),
-      },
     ],
   };
 }
@@ -196,26 +182,28 @@ export const clock = (seconds: number) => {
 
 /** A predicted finish time over the year. Faster is lower, so the axis is flipped: up means better. */
 export function raceTrend(p: Palette, days: Point[], color: string): ChartOption {
+  const range = bounds(days.map((d) => d[1]));
   return {
     ...base(p),
     grid: { left: 46, right: 8, top: 8, bottom: 22 },
     xAxis: axisX(p, days.map((d) => d[0])),
-    yAxis: axisY(p, { inverse: true, axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => clock(v) } }),
+    yAxis: axisY(p, { ...range, inverse: true, axisLabel: { color: p.muted, fontSize: 11, formatter: (v: number) => clock(v) } }),
     tooltip: { ...(base(p).tooltip as object), valueFormatter: (v: unknown) => clock(Number(v)) },
     series: [{
-      type: "line", smooth: true, showSymbol: false, lineStyle: { width: 2, color }, itemStyle: { color },
-      areaStyle: { color, opacity: 0.06 }, data: days.map((d) => d[1]),
+      ...glowLine({ id: "main", xs: days.map((d) => d[0]), values: days.map((d) => d[1]), color, floor: range.max }),
+      areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(color, 0.4) }, { offset: 1, color: alpha(color, 0) }] }, origin: "end" },
     }],
   };
 }
 
 export function simpleTrend(p: Palette, days: Point[], color: string): ChartOption {
+  const range = bounds(days.map((d) => d[1]));
   return {
     ...base(p),
     grid: { left: 34, right: 8, top: 8, bottom: 22 },
     xAxis: axisX(p, days.map((d) => d[0])),
-    yAxis: axisY(p),
-    series: [{ type: "line", step: "end", showSymbol: false, lineStyle: { width: 2, color }, itemStyle: { color }, data: days.map((d) => d[1]) }],
+    yAxis: axisY(p, range),
+    series: [glowLine({ id: "main", xs: days.map((d) => d[0]), values: days.map((d) => d[1]), color, floor: range.min })],
   };
 }
 
@@ -236,7 +224,7 @@ const hhmm = (ms: number) => {
  */
 export function dayLine(
   p: Palette,
-  opts: { points: TimePoint[]; start: number; end: number; color: string; unit: string; bars?: boolean; area?: boolean; max?: number; restLine?: number | null },
+  opts: { points: TimePoint[]; start: number; end: number; color: string; unit: string; bars?: boolean; max?: number; restLine?: number | null },
 ): ChartOption {
   const data: (TimePoint | [number, null])[] = [];
   opts.points.forEach((pt, i) => {
@@ -244,19 +232,20 @@ export function dayLine(
     if (!opts.bars && prev && pt[0] - prev[0] > 20 * 60_000) data.push([prev[0] + 60_000, null]);
     data.push(pt);
   });
+  const range = opts.max !== undefined ? { min: 0, max: opts.max } : bounds(opts.points.map((pt) => pt[1]));
   return {
     ...base(p),
-    grid: { left: 34, right: 8, top: 10, bottom: 22 },
+    grid: { left: 34, right: 12, top: 12, bottom: 22 },
     xAxis: {
       type: "time",
       min: opts.start,
       max: opts.end,
-      axisLine: { lineStyle: { color: p.line } },
+      axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { show: false },
-      axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => hhmm(v), hideOverlap: true },
+      axisLabel: { color: p.muted, fontSize: 11, formatter: (v: number) => hhmm(v), hideOverlap: true },
     },
-    yAxis: axisY(p, opts.max !== undefined ? { scale: false, min: 0, max: opts.max } : opts.bars ? { scale: false, min: 0 } : {}),
+    yAxis: axisY(p, opts.bars ? { scale: false, min: 0 } : range),
     tooltip: {
       ...(base(p).tooltip as object),
       formatter: (params: unknown) => {
@@ -268,13 +257,11 @@ export function dayLine(
     },
     series: [
       opts.bars
-        ? { type: "bar", data, barMaxWidth: 6, itemStyle: { color: opts.color, borderRadius: [2, 2, 0, 0] } }
+        ? { id: "main", type: "bar", data, barMaxWidth: 8, itemStyle: { color: barFill(), borderRadius: [4, 4, 0, 0] } }
         : {
-            type: "line", data, showSymbol: false, connectNulls: false, smooth: 0.2,
-            lineStyle: { width: 2, color: opts.color }, itemStyle: { color: opts.color },
-            ...(opts.area ? { areaStyle: { color: opts.color, opacity: 0.15 } } : {}),
+            ...glowLine({ id: "main", time: true, xs: data.map((d) => d[0]), values: data.map((d) => d[1]), color: opts.color, floor: range.min, smooth: 0.25, width: 2.5 }),
             ...(opts.restLine
-              ? { markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: opts.color, type: "dashed", opacity: 0.6 }, data: [{ yAxis: opts.restLine }] } }
+              ? { markArea: { silent: true, data: [[{ yAxis: opts.restLine - 0.25, itemStyle: { color: p.cream, opacity: 0.35 } }, { yAxis: opts.restLine + 0.25 }]] } }
               : {}),
           },
     ],

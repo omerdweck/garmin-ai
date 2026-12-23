@@ -1,36 +1,38 @@
 /*
  * Wide screens: a computer, or a tablet held sideways.
  *
- * Everything else in the app is drawn for a phone first - one column, 560px
- * at most. Here the same screens spread out: the page gets up to 1180px and
- * each tab's cards flow into two columns. Only the layout changes; no screen
- * has a second version, so the phone (and the Telegram Mini App, which is
- * always a phone or a narrow window) is untouched.
+ * Everything in the app is drawn for a phone first - one column, tabs at the
+ * bottom. Here the tabs become a sidebar on the right and each tab's cards
+ * take their place on a 12-column board. Only the layout changes; no screen
+ * has a second version, so the phone and the Mini App are untouched.
  */
 
-@media (min-width: 960px) {
+.side {
+  display: none;
+}
+
+/* Tablets, held upright: the phone's order, with some cards side by side. */
+@media (min-width: 700px) {
   .app {
-    max-width: 1180px;
-    padding-inline: 32px;
-    padding-top: calc(22px + var(--safe-top));
+    max-width: 900px;
+    padding-inline: 22px;
   }
 
-  .app-bar {
-    margin-bottom: 28px;
+  .app:has(.chat) {
+    max-width: 760px;
   }
 
-  /* Each tab's list of cards: two columns, each card its own height. */
-  .app > .grid:not(.grid-2) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 18px;
+  .board > .c6,
+  .board > .m6 {
+    grid-column: span 6;
   }
 
-  /* What belongs across the whole page: the hero cards, headings over a
-     group of cards, messages, and the loading placeholder of a whole tab. */
-  .app > .grid > :is(.hero-card, .section-title, .section-caption, .empty-state, .skeleton, .grid),
-  .app > .grid > .home-hero,
-  .app > .grid > .card-wide {
+  .board > .c4,
+  .board > .m4 {
+    grid-column: span 4;
+  }
+
+  .board > .m12 {
     grid-column: 1 / -1;
   }
 
@@ -39,14 +41,178 @@
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
+}
 
-  /* A row of small stats reads better as one line of four than two of two. */
-  .app > .grid > .grid.grid-2 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+@media (min-width: 1000px) {
+  :root {
+    --gap: 16px;
   }
 
-  .page-header {
-    margin-bottom: 18px;
+  .shell {
+    display: grid;
+    grid-template-columns: 214px minmax(0, 1fr);
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+
+  .shell .app,
+  .shell .app:has(.chat) {
+    position: relative;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: calc(22px + var(--safe-top)) 26px 40px;
+  }
+
+  .shell ~ .tabbar {
+    display: none;
+  }
+
+  .side {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 30px 14px 22px;
+    border-inline-end: 1px solid var(--line);
+    background: linear-gradient(200deg, rgba(255, 246, 236, 0.04), transparent 60%);
+    overflow-y: auto;
+  }
+
+  .side .brand {
+    display: block;
+    padding: 0 12px 26px;
+    font-size: 20px;
+    line-height: 1.15;
+    text-align: right;
+  }
+
+  .side .brand span {
+    display: block;
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+  }
+
+  .side-nav {
+    position: relative;
+    display: grid;
+    gap: 6px;
+  }
+
+  .side button {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+    transition: color 0.2s, background 0.2s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .side button:hover {
+    background: rgba(255, 246, 236, 0.05);
+  }
+
+  .side button:active {
+    transform: scale(0.97);
+    transition-duration: 0.08s;
+  }
+
+  .side button[aria-current="page"] {
+    color: var(--orange-hi);
+    font-weight: 700;
+    background: none;
+  }
+
+  /* One row is 50px plus the 6px gap; --i is the active tab. */
+  .side-knob {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 50px;
+    border-radius: 16px;
+    transform: translateY(calc(var(--i, 0) * 56px));
+    transition: transform var(--spring);
+    background: var(--knob-soft);
+    box-shadow: var(--knob-soft-shadow);
+  }
+
+  .side-end {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 2px;
+  }
+
+  .side-end button {
+    min-height: 44px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+  /* The sidebar has the brand and the account buttons; what stays of the top
+     bar sits on the title's line, at the far side. */
+  .shell .app-bar {
+    position: absolute;
+    top: calc(22px + var(--safe-top));
+    inset-inline-end: 26px;
+    margin: 0;
+    z-index: 5;
+  }
+
+  .shell .app-bar .brand,
+  .shell .app-bar .in-side {
+    display: none;
+  }
+
+  .shell .page-header {
+    min-height: 48px;
+    padding-inline-end: 120px;
+  }
+
+  .board > .d3 {
+    grid-column: span 3;
+  }
+
+  .board > .d4 {
+    grid-column: span 4;
+  }
+
+  .board > .d5 {
+    grid-column: span 5;
+  }
+
+  .board > .d6 {
+    grid-column: span 6;
+  }
+
+  .board > .d7 {
+    grid-column: span 7;
+  }
+
+  .board > .d8 {
+    grid-column: span 8;
+  }
+
+  .board > .d9 {
+    grid-column: span 9;
+  }
+
+  .board > .d12 {
+    grid-column: 1 / -1;
   }
 
   /* The single-workout page and the notifications: wider, still one column -
@@ -61,12 +227,6 @@
   }
 }
 
-@media (min-width: 1400px) {
-  .app {
-    max-width: 1320px;
-  }
-}
-
 /* The website's back button over a layered screen (App.tsx, useWebBack):
    the Telegram Mini App uses Telegram's own button instead. */
 .web-back {
@@ -74,23 +234,18 @@
   top: calc(var(--safe-top) + 12px);
   inset-inline-start: 12px;
   z-index: 1300;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
+  border: 0;
   border-radius: 999px;
-  border: 1px solid var(--glass-rim);
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  background: var(--control);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--tile-shadow), 0 10px 22px -10px rgba(0, 0, 0, 0.8);
   color: var(--text);
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-}
-
-.web-back:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 @media (min-width: 960px) {

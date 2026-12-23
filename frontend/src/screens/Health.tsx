@@ -1,12 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import { Chart, type Palette } from "../charts/Chart";
 import { metricLine, sleepStages, SLEEP_STAGES, type Band, type Point, type SleepNight, type Span } from "../charts/healthCharts";
-import { Icon, type IconName } from "../components/icons";
+import type { IconName } from "../components/icons";
 import { HealthDay } from "../components/HealthDay";
 import { HistoryBanner } from "../components/HistoryBanner";
 import { RangeSelector, type DayOption } from "../components/RangeSelector";
+import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../components/ui";
+import { g, useGender } from "../gender";
 import { useApi } from "../hooks/useApi";
+import { useBoard } from "../hooks/useBoard";
 import { useRange } from "../range";
 
 type Metric = { days: Point[]; last_week: number | null; last_week_is_total: boolean; band: Band; alerts: Span[] };
@@ -15,145 +18,154 @@ type Health = {
   metrics: Record<string, Metric>; sleep: SleepNight[]; sleep_last_week_hours: number | null; sleep_alerts: Span[];
 };
 
-// Order, wording and color of each card. The explanation line is what makes
-// a chart readable without knowing what the metric is (plan, part C4).
-const METRICS: { key: string; name: string; caption: string; unit: string; color: string; icon: IconName; digits?: number }[] = [
-  { key: "resting_heart_rate", icon: "heart", name: "דופק מנוחה", caption: "ממוצע 30 הדקות הנמוכות בכל יום. נמוך יותר = לב יעיל יותר.", unit: "bpm", color: "var(--zone-5)" },
-  { key: "avg_hrv", icon: "pulse", name: "HRV", caption: "השונות בין פעימות בשינה. גבוה = התאוששות טובה.", unit: "ms", color: "var(--sport-running)" },
-  { key: "avg_stress_level", icon: "gauge", name: "Stress", caption: "ציון 0–100 של Garmin, מ-HRV בזמן מנוחה.", unit: "", color: "var(--sport-other)" },
-  { key: "body_battery_high", icon: "battery", name: "שיא Body Battery", caption: "הטעינה הגבוהה ביותר בכל יום.", unit: "/100", color: "var(--sport-swimming)" },
-  { key: "intensity_minutes", icon: "flame", name: "דקות עצימות", caption: "דקות בכל יום, ועצימה נספרת כפול 2. ההמלצה: 150 בשבוע.", unit: "דק׳", color: "var(--sport-strength)" },
-  { key: "respiration", icon: "lungs", name: "נשימה", caption: "נשימות לדקה בממוצע, בשינה.", unit: "/דק׳", color: "var(--sport-walking)", digits: 1 },
-  { key: "spo2", icon: "drop", name: "SpO2", caption: "רוויית חמצן בדם בשינה.", unit: "%", color: "var(--accent)" },
+// The same order as the day view: recovery first, then the day's effort. The
+// caption is what makes a chart readable without knowing the metric.
+type Meta = { key: string; name: string; caption: string; unit: string; icon: IconName; digits?: number };
+const METRICS: Meta[] = [
+  { key: "avg_hrv", icon: "pulse", name: "HRV", caption: "השונות בין פעימות בשינה. גבוה = התאוששות טובה.", unit: "ms" },
+  { key: "respiration", icon: "lungs", name: "נשימה", caption: "נשימות לדקה בממוצע, בשינה.", unit: "/דק׳", digits: 1 },
+  { key: "resting_heart_rate", icon: "heart", name: "דופק מנוחה", caption: "ממוצע 30 הדקות הנמוכות בכל יום. נמוך יותר = לב יעיל יותר.", unit: "bpm" },
+  { key: "body_battery_high", icon: "battery", name: "שיא Body Battery", caption: "הטעינה הגבוהה ביותר בכל יום.", unit: "/100" },
+  { key: "avg_stress_level", icon: "gauge", name: "Stress", caption: "ציון 0–100 של Garmin, מ־HRV בזמן מנוחה.", unit: "/100" },
+  { key: "intensity_minutes", icon: "zap", name: "דקות עצימות", caption: "דקות בכל יום. עצימה גבוהה נספרת כפול. ההמלצה: 150 בשבוע.", unit: "דק׳" },
+  { key: "spo2", icon: "drop", name: "SpO2", caption: "רוויית חמצן בדם בשינה.", unit: "%" },
 ];
 
 const fullDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
+const dayMonth = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
 
-/** CSS variables can't go into a canvas: resolve "var(--x)" to its color. */
-function resolve(p: Palette, color: string): string {
-  const name = color.match(/--sport-(\w+)/)?.[1];
-  if (name && p.sport[name]) return p.sport[name];
-  if (color.includes("--zone-5")) return p.zone5;
-  return color.includes("--accent") ? p.accent : color;
+/** The day `index` days after `start`: the charts put every calendar day on the axis. */
+function dayAt(start: string, index: number): string {
+  const d = new Date(`${start}T00:00:00`);
+  d.setDate(d.getDate() + index);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function MetricCard({ data, meta, start, end, year }: {
-  data: Metric; meta: (typeof METRICS)[number]; start: string; end: string; year: boolean;
+function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }: {
+  data: Metric; meta: Meta; start: string; end: string; year: boolean; id?: string;
 }) {
   const build = useCallback(
-    (p: Palette) => metricLine(p, { start, end, days: data.days, band: data.band, alerts: data.alerts, color: resolve(p, meta.color), year, unit: meta.unit }),
+    (p: Palette) => metricLine(p, { start, end, days: data.days, band: data.band, alerts: data.alerts, color: p.orange, year, unit: meta.unit }),
     [data, meta, start, end, year],
   );
-  const lastWeek = data.last_week;
+  const [at, setAt] = useState<number | null>(null);
+  const day = at === null ? null : dayAt(start, at);
+  const value = day ? data.days.find(([d]) => d === day)?.[1] ?? null : data.last_week;
   return (
-    <section className="card" id={`metric-${meta.key}`}>
-      <h2 className="card-title">
-        {meta.name}
-        <span style={{ color: meta.color }}><Icon name={meta.icon} size={18} stroke={2.2} /></span>
-      </h2>
-      <p className="card-caption">{meta.caption}</p>
-      <div className="pair">
-        <div>
-          <div className="kicker">{data.last_week_is_total ? "סה״כ השבוע שעבר" : "ממוצע השבוע שעבר"}</div>
-          {/* "/100" and "/דק׳" read left to right; inside Hebrew they'd flip to "100/". */}
-          <div className="big"><span className="num">{lastWeek === null ? "—" : lastWeek.toFixed(meta.digits ?? 0)}</span> <small><bdi dir="ltr">{meta.unit}</bdi></small></div>
-        </div>
-        {data.band && (
-          <div>
-            <div className="kicker">הנורמה שלך</div>
-            <div className="big"><bdi dir="ltr" className="num">{data.band.low}–{data.band.high}</bdi></div>
-          </div>
-        )}
-      </div>
-      <Chart build={build} height={140} />
+    <Card
+      id={id} title={meta.name} icon={meta.icon} caption={meta.caption} className="m6 d6"
+      read={(
+        <>
+          {/* "/100" reads left to right; inside Hebrew it would flip to "100/". */}
+          <b><bdi dir="ltr"><span className="num">{value === null ? "—" : value.toFixed(meta.digits ?? 0)}</span> <small>{meta.unit}</small></bdi></b>
+          <span className="sub">{day ? dayMonth(day) : data.last_week_is_total ? "סך השבוע שעבר" : "ממוצע השבוע שעבר"}</span>
+        </>
+      )}
+    >
+      <Chart build={build} height={180} onPointer={setAt} label={`${meta.name} לאורך התקופה`} />
       <div className="chart-notes">
-        {data.band && <span><i className="swatch" style={{ background: meta.color, opacity: 0.3 }} />טווח הנורמה</span>}
-        {data.alerts.length > 0 && <span><i className="swatch" style={{ background: "var(--zone-5)", opacity: 0.35 }} />התראה מהמאמן</span>}
+        {data.band && <span><i className="swatch" style={{ background: "var(--sport-cycling)", opacity: 0.35 }} />הנורמה שלך: <bdi dir="ltr" className="num">{data.band.low}–{data.band.high}</bdi></span>}
+        {data.alerts.length > 0 && <span><i className="swatch" style={{ background: "var(--bad)" }} />התראה מהמאמן</span>}
       </div>
-    </section>
+    </Card>
   );
 }
 
+const SCORE: Meta = { key: "sleep_score", icon: "moon", name: "ציון השינה", caption: "הציון של Garmin לכל לילה.", unit: "/100" };
+
 function SleepCard({ data, year }: { data: Health; year: boolean }) {
-  const build = useCallback((p: Palette) => sleepStages(p, data.sleep, year, data.sleep_alerts), [data, year]);
+  const [hidden, toggle] = useHidden();
+  const build = useCallback((p: Palette) => sleepStages(p, data.sleep, year, data.sleep_alerts, hidden), [data, year, hidden]);
   const last = data.sleep.at(-1);
   return (
-    <section className="card" id="metric-sleep">
-      <h2 className="card-title">
-        שינה
-        <span style={{ color: "#7c9be6" }}><Icon name="moon" size={18} stroke={2.2} /></span>
-      </h2>
-      <p className="card-caption">{year ? "ממוצע לילה בכל שבוע, לפי שלבים." : "שעות בכל לילה לפי שלבים. הקו: ציון השינה."}</p>
-      <div className="pair">
-        <div>
-          <div className="kicker">ממוצע השבוע שעבר</div>
-          <div className="big"><span className="num">{data.sleep_last_week_hours ?? "—"}</span> <small>שעות</small></div>
-        </div>
-        {last?.score != null && (
-          <div>
-            <div className="kicker">ציון הלילה האחרון</div>
-            <div className="big"><span className="num">{last.score}</span> <small>/100</small></div>
-          </div>
-        )}
-      </div>
+    <Card
+      id="metric-sleep" title="שינה" icon="moon" className="m12 d12"
+      caption={year ? "ממוצע לילה בכל שבוע, לפי שלבים." : "שעות בכל לילה, לפי שלבים."}
+      read={<><b><span className="num">{data.sleep_last_week_hours ?? "—"}</span> <small>שעות</small></b><span className="sub">ממוצע השבוע שעבר</span></>}
+    >
       {data.sleep.length ? (
-        <Chart build={build} height={200} />
+        <>
+          <Chart build={build} height={210} label="שעות שינה לפי שלבים" />
+          <Switches items={SLEEP_STAGES} hidden={hidden} onToggle={toggle} />
+        </>
       ) : (
-        <EmptyState icon="moon" text="אין נתוני שינה בתקופה הזו. ישנים עם השעון? הלילה יופיע כאן אחרי הסנכרון של הבוקר." />
+        <EmptyState icon="moon" text="אין נתוני שינה בתקופה הזו. אם ישנים עם השעון, הלילה יופיע כאן אחרי הסנכרון של הבוקר." />
       )}
       {last?.bed && last.wake && (
-        <p className="stat-sub" style={{ marginTop: 8 }}>
-          הלילה האחרון: נרדמת ב-<span className="num">{last.bed}</span>, קמת ב-<span className="num">{last.wake}</span>
+        <p className="sub" style={{ marginTop: 8 }}>
+          בלילה האחרון {g("נרדמת", "נרדמת", "ההירדמות הייתה")} ב־<span className="num">{last.bed}</span>, {g("קמת", "קמת", "והקימה")} ב־<span className="num">{last.wake}</span>
         </p>
       )}
-      <div className="chart-notes">
-        {SLEEP_STAGES.map((s) => <span key={s.key}><i className="swatch" style={{ background: s.color }} />{s.label}</span>)}
-        {data.sleep.length > 0 && data.sleep_alerts.length > 0 && (
-          <span><i className="swatch" style={{ background: "var(--zone-5)", opacity: 0.35 }} />התראה מהמאמן</span>
-        )}
-      </div>
-    </section>
+    </Card>
   );
 }
 
 // How far back the day view goes; matches health_day.MAX_OFFSET on the server.
 const DAY_MAX_OFFSET = 6;
 const DAY_KEY = "health-day-view";
+const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 
-function dayLabel(offset: number): string {
+function daysAgo(offset: number): Date {
   const d = new Date();
   d.setDate(d.getDate() - offset);
-  const name = d.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
-  return offset === 0 ? `היום · ${name}` : offset === 1 ? `אתמול · ${name}` : name;
+  return d;
+}
+
+function dayLabel(offset: number): string {
+  const name = daysAgo(offset).toLocaleDateString("he-IL", { day: "numeric", month: "long" });
+  return offset === 0 ? `היום, ${name}` : offset === 1 ? `אתמול, ${name}` : name;
 }
 
 /** The tab's own day / not-day switch, remembered like the shared range is. */
-function useDayOption(): [DayOption, number] {
+function useDayOption(): [DayOption, number, (offset: number) => void] {
   const [active, setActive] = useState(() => {
-    try { return localStorage.getItem(DAY_KEY) === "1"; } catch { return false; }
+    try { return localStorage.getItem(DAY_KEY) !== "0"; } catch { return true; }
   });
   const [offset, setOffset] = useState(0);
+  const select = (on: boolean, at = 0) => {
+    setActive(on);
+    setOffset(at);
+    try { localStorage.setItem(DAY_KEY, on ? "1" : "0"); } catch { /* no storage */ }
+  };
   return [{
     active,
     label: dayLabel(offset),
     canGoBack: offset < DAY_MAX_OFFSET,
     canGoForward: offset > 0,
-    select(on) {
-      setActive(on);
-      setOffset(0);
-      try { localStorage.setItem(DAY_KEY, on ? "1" : "0"); } catch { /* no storage */ }
-    },
+    select: (on) => select(on),
     back: () => setOffset((o) => Math.min(o + 1, DAY_MAX_OFFSET)),
     forward: () => setOffset((o) => Math.max(o - 1, 0)),
-  }, offset];
+  }, offset, (at) => select(true, at)];
 }
+
+/** The last seven days as buttons, oldest first: one tap instead of six arrows. */
+function Days({ active, offset, onPick }: { active: boolean; offset: number; onPick(offset: number): void }) {
+  return (
+    <div className="days" role="group" aria-label="בחירת יום">
+      {Array.from({ length: DAY_MAX_OFFSET + 1 }, (_, i) => DAY_MAX_OFFSET - i).map((back) => {
+        const d = daysAgo(back);
+        return (
+          <button key={back} type="button" className="day" aria-pressed={active && offset === back} onClick={() => onPick(back)}>
+            <span>{DAY_NAMES[d.getDay()]}</span><b className="num">{d.getDate()}</b>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const SIDE_PHOTO = { male: "gym-m", female: "gym-f", none: "gym-n" };
+const SIDE_FOCUS = { male: "50% 0%", female: "50% 60%", none: "50% 50%" };
 
 export function Health() {
   const range = useRange();
-  const [day, dayOffset] = useDayOption();
-  const { data, error } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`);
+  const gender = useGender();
+  const board = useBoard("health");
+  const [day, dayOffset, pickDay] = useDayOption();
+  const { data, error, stale } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`, true);
   const year = range.kind === "year";
   const shown = data ? METRICS.filter((m) => data.metrics[m.key]?.days.length) : [];
+  const scores: Point[] = data ? data.sleep.flatMap((n) => (n.score === null ? [] : [[n.date, n.score] as Point])) : [];
 
   return (
     <>
@@ -164,27 +176,37 @@ export function Health() {
           : "הסיכום היומי של השעון, יום אחרי יום."}
       />
       <HistoryBanner />
-      <RangeSelector day={day} />
-      {day.active ? (
-        <div className="grid">
-          <HealthDay offset={dayOffset} />
-        </div>
-      ) : (
-      <div className="grid">
-        {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} caption={m.caption}><ChartPlaceholder height={130} /></Card>)}
-        {error && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
-        {data && <SleepCard data={data} year={year} />}
-        {shown.map((m) => (
-          <MetricCard key={m.key} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
-        ))}
-        {data && shown.length === 0 && (
-          <EmptyState
-            card icon="heart" title="אין מדדים בתקופה הזו"
-            text="השעון מעביר אותם ל-Garmin Connect בכל סנכרון. אפשר לחזור לתקופה קודמת עם החצים."
-          />
+      <div className="health">
+        <section className="dates card">
+          <RangeSelector day={day} />
+          <Days active={day.active} offset={dayOffset} onPick={pickDay} />
+          <div className="photo side-photo" aria-hidden="true"><img className="warm" src={`/photos/${SIDE_PHOTO[gender ?? "none"]}.jpg`} alt="" loading="lazy" style={{ objectPosition: SIDE_FOCUS[gender ?? "none"] }} /></div>
+        </section>
+        {day.active ? (
+          <div className={board}><HealthDay offset={dayOffset} /></div>
+        ) : (
+          <div className={board} aria-busy={stale} style={stale ? ({ opacity: 0.55 } as CSSProperties) : undefined}>
+            {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} caption={m.caption} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}
+            {error && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
+            {data && <SleepCard data={data} year={year} />}
+            {data && scores.length > 0 && (
+              <MetricCard
+                meta={SCORE} start={data.start} end={data.end} year={year}
+                data={{ days: scores, last_week: Math.round(scores.slice(-7).reduce((a, [, v]) => a + v, 0) / Math.min(7, scores.length)), last_week_is_total: false, band: null, alerts: data.sleep_alerts }}
+              />
+            )}
+            {shown.map((m) => (
+              <MetricCard key={m.key} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
+            ))}
+            {data && shown.length === 0 && (
+              <EmptyState
+                card icon="heart" title="אין מדדים בתקופה הזו"
+                text="השעון מעביר אותם ל־Garmin Connect בכל סנכרון. אפשר לחזור לתקופה קודמת עם החצים."
+              />
+            )}
+          </div>
         )}
       </div>
-      )}
     </>
   );
 }

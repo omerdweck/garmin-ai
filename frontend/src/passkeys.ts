@@ -86,7 +86,7 @@ export async function loginWithPasskey(): Promise<void> {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const hebrew = typeof data.detail === "string" && /[֐-׿]/.test(data.detail);
-      throw new ApiError(res.status, hebrew ? data.detail : res.status === 429 ? "יותר מדי ניסיונות. נסה שוב בעוד כמה דקות." : "הכניסה עם מפתח הגישה נכשלה.");
+      throw new ApiError(res.status, hebrew ? data.detail : res.status === 429 ? "יותר מדי ניסיונות. אפשר לנסות שוב בעוד כמה דקות." : "הכניסה עם מפתח הגישה נכשלה.");
     }
     return data;
   };

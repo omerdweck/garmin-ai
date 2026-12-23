@@ -34,7 +34,7 @@
   margin: 0 0 12px;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--card);
+  background: var(--well);
   border: 1px solid var(--line);
   font-size: 14px;
 }
@@ -57,7 +57,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--bg);
+  background: var(--well);
   border: 1px solid var(--line);
 }
 
@@ -78,7 +78,7 @@
   font: inherit;
   font-weight: 600;
   color: var(--text);
-  background: var(--bg);
+  background: var(--well);
   cursor: pointer;
 }
 
@@ -93,7 +93,7 @@
 }
 
 .auth-primary.danger {
-  background: var(--bad);
+  background: linear-gradient(180deg, #ff8f88, var(--bad));
 }
 
 .settings-danger {
@@ -147,26 +147,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.feedback-kinds button {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 8px 14px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--bg);
-  cursor: pointer;
-}
-.feedback-kinds button.on {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-}
 .auth-field textarea {
   font: inherit;
   font-size: 16px;
   font-weight: 400;
   color: var(--text);
-  background: var(--bg);
+  background: var(--well);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;

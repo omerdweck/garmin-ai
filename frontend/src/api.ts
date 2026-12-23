@@ -20,9 +20,10 @@
  * logged in.
  */
 
+import type { Gender } from "./gender";
 import { tg } from "./telegram";
 
-export type AuthResult = { first_name: string; garmin_linked: boolean };
+export type AuthResult = { first_name: string; garmin_linked: boolean; gender?: Gender };
 
 /** Telegram vouches for this person, but they aren't an approved user (403). */
 export class NotMemberError extends Error {}
@@ -52,7 +53,7 @@ export async function authenticate(): Promise<AuthResult> {
   if (!res.ok) throw new Error(`auth failed: ${res.status}`);
   const body = (await res.json()) as AuthResult & { token: string };
   token = body.token;
-  return { first_name: body.first_name, garmin_linked: body.garmin_linked };
+  return { first_name: body.first_name, garmin_linked: body.garmin_linked, gender: body.gender };
 }
 
 /** Several requests can hit a 401 at once: they share one refresh, since each refresh retires the token before it. */
@@ -119,6 +120,7 @@ export type WebMe = {
   email: string | null;
   garmin_linked: boolean;
   is_admin?: boolean;
+  gender?: Gender;
 };
 
 /** Who is logged in, or LoggedOutError. Called once on load, outside Telegram. */
@@ -147,13 +149,13 @@ function describe(status: number, detail: unknown): string {
     case 403:
       return "הבקשה שלך עדיין ממתינה לאישור.";
     case 429:
-      return "יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.";
+      return "יותר מדי ניסיונות. אפשר לנסות שוב בעוד כמה דקות.";
     case 400:
       return "הקישור לא תקף או שפג תוקפו.";
     case 422:
       return "יש לבדוק את הפרטים שהוזנו.";
     default:
-      return "משהו השתבש. נסה שוב.";
+      return "משהו השתבש. אפשר לנסות שוב.";
   }
 }
 
@@ -286,7 +288,7 @@ export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<Jo
       // A blip on the way (the phone changed networks): keep asking.
     }
   }
-  return { ok: false, message: "זה לוקח יותר מדי זמן. רענן את הדף בעוד רגע - התשובה תופיע בשיחה." };
+  return { ok: false, message: "זה לוקח יותר מדי זמן. אפשר לרענן את הדף בעוד רגע, והתשובה תופיע בשיחה." };
 }
 
 // --- connecting Garmin from the website ----------------------------------------
@@ -334,6 +336,9 @@ export type Settings = {
   notify_anomalies: boolean;
   /** What sleep debt is measured against; 480 (8 hours) unless the user changed it. */
   sleep_target_minutes: number;
+  /** From the Garmin profile; the choice below wins over it, null = follow Garmin. */
+  gender_garmin: Gender;
+  gender_choice: "male" | "female" | "none" | null;
   telegram_linked: boolean;
   email: string | null;
   garmin: { linked: boolean; paused: boolean; last_sync_at: string | null };
@@ -365,8 +370,8 @@ export const settingsApi = {
       const message =
         detail === "password" ? "הסיסמה לא נכונה."
         : detail === "confirm" ? "צריך להקליד את המילה מחק."
-        : res.status === 429 ? "יותר מדי ניסיונות. נסה שוב בעוד שעה."
-        : "לא הצלחתי למחוק. נסה שוב.";
+        : res.status === 429 ? "יותר מדי ניסיונות. אפשר לנסות שוב בעוד שעה."
+        : "לא הצלחתי למחוק. אפשר לנסות שוב.";
       throw new ApiError(res.status, message);
     }
     return (await res.json()) as { job: string };
@@ -423,7 +428,8 @@ export type ManualData = {
 export type PlannerAction =
   | "workout_move" | "workout_send" | "workout_delete" | "workout_file"
   | "cal_target" | "cal_add" | "cal_delete" | "cal_burn" | "cal_burn_average" | "cal_reminders"
-  | "manual_add" | "manual_delete";
+  | "manual_add" | "manual_delete"
+  | "race_save" | "race_delete";
 
 /** Queues a change in the worker and waits for its answer (a Garmin call can take a few seconds). */
 export async function planner(action: PlannerAction, params: Record<string, unknown> = {}): Promise<JobResult> {
@@ -432,7 +438,7 @@ export async function planner(action: PlannerAction, params: Record<string, unkn
     return await waitForJob(job, 90_000);
   } catch (err) {
     if (err instanceof LoggedOutError) throw err;
-    return { ok: false, message: "לא הצלחתי לשמור. בדוק את החיבור ונסה שוב." };
+    return { ok: false, message: "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב." };
   }
 }
 

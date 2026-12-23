@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiGet, LoggedOutError, waitForJob } from "../api";
 import { onRefresh } from "../hooks/useApi";
 import { Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
 import { dayLine, SLEEP_STAGES, type TimePoint } from "../charts/healthCharts";
+import { g } from "../gender";
+import { useCountUp } from "../hooks/useCountUp";
 import { Card, ChartPlaceholder, EmptyState } from "./ui";
 import { Icon, type IconName } from "./icons";
+import { Hypnogram, type Segment } from "./marks";
 
 type Totals = {
   steps: number | null; step_goal: number | null; distance_m: number | null;
@@ -18,6 +21,9 @@ type Totals = {
 type Night = {
   minutes: number; deep: number; light: number; rem: number; awake: number;
   score: number | null; qualifier: string | null; bed: string | null; wake: string | null;
+  hrv: number | null; respiration: number | null;
+  /** Stage by stage; empty when Garmin only sent the totals. */
+  timeline: Segment[];
 };
 type Day = {
   start: number; end: number; now: number; empty: boolean; last_reading_at: number | null;
@@ -43,7 +49,8 @@ function useHealthDay(offset: number) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    setState({ loading: true });
+    // The day on screen stays (dimmed) until the next one is here, so its charts move to it.
+    setState((s) => ({ day: s.day, loading: true }));
     (async () => {
       try {
         const answer = await apiGet<Answer>(`/api/health-day?offset=${offset}`);
@@ -82,11 +89,7 @@ function Stat({ label, value, unit, sub }: { label: string; value: string; unit?
 function TotalsCard({ s }: { s: Totals }) {
   const goal = s.steps !== null && s.step_goal ? `${Math.round((s.steps / s.step_goal) * 100)}% מהיעד (${n(s.step_goal)})` : undefined;
   return (
-    <section className="card day-wide" id="day-totals">
-      <h2 className="card-title">
-        סיכום היום
-        <span style={{ color: "var(--accent)" }}><Icon name="calendarCheck" size={18} stroke={2.2} /></span>
-      </h2>
+    <Card id="day-totals" title="סיכום היום" icon="calendarCheck">
       <div className="pair day-totals">
         <Stat label="צעדים" value={n(s.steps)} sub={goal} />
         <Stat label="מרחק" value={s.distance_m === null ? "—" : (s.distance_m / 1000).toFixed(1)} unit="ק״מ" />
@@ -95,66 +98,84 @@ function TotalsCard({ s }: { s: Totals }) {
         {/* Only watches with a barometer count floors. */}
         {s.floors !== null && <Stat label="קומות" value={n(s.floors)} />}
         <Stat label="דופק ממוצע" value={n(s.avg_hr)} unit="bpm" sub={s.min_hr !== null && s.max_hr !== null ? `בין ${s.min_hr} ל־${s.max_hr}` : undefined} />
-        <Stat label="דופק מנוחה" value={n(s.resting_hr)} unit="bpm" />
         <Stat label="Stress ממוצע" value={n(s.avg_stress)} />
-        <Stat
-          label="Body Battery" value={n(s.battery_now)} unit="/100"
-          sub={s.battery_high !== null && s.battery_low !== null ? `שיא ${s.battery_high}, שפל ${s.battery_low}` : undefined}
-        />
       </div>
-    </section>
+    </Card>
   );
 }
 
 function SleepCard({ night }: { night: Night | null }) {
+  const [reading, setReading] = useState<ReactNode | null>(null);
+  if (!night) {
+    return <Card id="day-sleep" title="הלילה" icon="moon" className="d8"><EmptyState icon="moon" text="לא נרשמה שינה בלילה שלפני היום הזה." /></Card>;
+  }
+  const slept = `${hours(night.minutes)} שעות`;
   return (
-    <section className="card" id="day-sleep">
-      <h2 className="card-title">
-        הלילה
-        <span style={{ color: "#7c9be6" }}><Icon name="moon" size={18} stroke={2.2} /></span>
-      </h2>
-      {night ? (
-        <>
-          <p className="card-caption">
-            {night.bed && night.wake ? <>נרדמת ב־<span className="num">{night.bed}</span>, קמת ב־<span className="num">{night.wake}</span></> : "השינה שהסתיימה בבוקר הזה."}
-          </p>
-          <div className="pair">
-            <Stat label="שינה" value={hours(night.minutes)} unit="שעות" />
-            {night.score !== null && (
-              <Stat label="ציון שינה" value={String(night.score)} unit="/100" sub={night.qualifier ? QUALIFIER[night.qualifier] : undefined} />
-            )}
-          </div>
-          <div className="stage-bar" role="img" aria-label="שלבי השינה">
-            {SLEEP_STAGES.map((st) => {
-              const minutes = night[st.key];
-              return minutes > 0 ? <i key={st.key} style={{ flexGrow: minutes, background: st.color }} title={`${st.label}: ${hours(minutes)}`} /> : null;
-            })}
-          </div>
-          <div className="chart-notes">
-            {SLEEP_STAGES.map((st) => (
-              <span key={st.key}><i className="swatch" style={{ background: st.color }} />{st.label} <bdi dir="ltr" className="num">{hours(night[st.key])}</bdi></span>
-            ))}
-          </div>
-        </>
-      ) : (
-        <EmptyState icon="moon" text="לא נרשמה שינה בלילה שלפני היום הזה." />
+    <Card
+      id="day-sleep" title="הלילה" icon="moon" className="d8"
+      caption={night.bed && night.wake ? `${g("ישנת", "ישנת", "שינה של")} ${slept}, מ־${night.bed} עד ${night.wake}` : `${g("ישנת", "ישנת", "שינה של")} ${slept}`}
+      read={night.score !== null && (
+        <><b><bdi dir="ltr"><span className="num">{night.score}</span> <small>/100</small></bdi></b><span className="sub">{night.qualifier ? `ציון ${QUALIFIER[night.qualifier] ?? ""}` : "ציון השינה"}</span></>
       )}
-    </section>
+    >
+      {night.timeline?.length ? (
+        <Hypnogram segments={night.timeline} onHover={setReading} />
+      ) : (
+        <div className="stage-bar" role="img" aria-label="שלבי השינה">
+          {SLEEP_STAGES.map((st) => (night[st.key] > 0 ? <i key={st.key} style={{ flexGrow: night[st.key], background: st.color }} /> : null))}
+        </div>
+      )}
+      <div className="chart-notes" aria-live="polite">
+        {reading ? <span>{reading}</span> : SLEEP_STAGES.map((st) => (
+          <span key={st.key}><i className="swatch" style={{ background: st.color }} />{st.label} <bdi dir="ltr" className="num">{hours(night[st.key])}</bdi></span>
+        ))}
+      </div>
+    </Card>
   );
 }
 
-function CurveCard({ id, title, icon, color, caption, chart, empty }: {
-  id: string; title: string; icon: IconName; color: string; caption: string; chart: (p: Palette) => ChartOption; empty: boolean;
-}) {
+function Vitals({ day }: { day: Day }) {
+  const count = useCountUp<HTMLDivElement>();
+  const rows: [IconName, string, number | null, string][] = [
+    ["pulse", "HRV בשינה", day.sleep?.hrv ?? null, "ms"],
+    ["lungs", "נשימות בשינה", day.sleep?.respiration ?? null, "לדקה"],
+    ["heart", "דופק מנוחה", day.summary.resting_hr, "bpm"],
+  ];
   return (
-    <section className="card" id={`day-${id}`}>
-      <h2 className="card-title">
-        {title}
-        <span style={{ color }}><Icon name={icon} size={18} stroke={2.2} /></span>
-      </h2>
-      <p className="card-caption">{caption}</p>
-      {empty ? <EmptyState icon={icon} text="אין מדידות ביום הזה." /> : <Chart build={chart} height={150} />}
-    </section>
+    <div className="vitals d4" ref={count}>
+      {rows.map(([icon, label, value, unit]) => (
+        <section key={label} className="card vital">
+          <Icon name={icon} size={24} />
+          <b><span className="num">{n(value)}</span> <small>{unit}</small></b>
+          <span className="sub">{label}</span>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// Charts of one day move their markers together.
+const GROUP = "health-day";
+
+function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLabel, wide, height = 170 }: {
+  id: string; title: string; icon: IconName; caption: string; chart: (p: Palette) => ChartOption;
+  points: TimePoint[]; unit: string; rest: number | null; restLabel: string; wide?: boolean; height?: number;
+}) {
+  const [at, setAt] = useState<number | null>(null);
+  const near = at === null ? null : points.reduce<TimePoint | null>((best, pt) => (!best || Math.abs(pt[0] - at) < Math.abs(best[0] - at) ? pt : best), null);
+  // Further than 20 minutes from a reading, the watch wasn't measuring.
+  const hit = near && at !== null && Math.abs(near[0] - at) <= 20 * 60_000 ? near : null;
+  return (
+    <Card
+      id={`day-${id}`} title={title} icon={icon} caption={caption} className={wide ? "m12 d12" : "m6 d6"}
+      read={points.length > 0 && (
+        <><b><bdi dir="ltr"><span className="num">{at === null ? n(rest) : hit ? n(hit[1]) : "—"}</span> <small>{unit}</small></bdi></b><span className="sub">{at === null ? restLabel : hhmm(hit?.[0] ?? at)}</span></>
+      )}
+    >
+      {points.length === 0
+        ? <EmptyState icon={icon} text="אין מדידות ביום הזה." />
+        : <Chart build={chart} height={height} group={GROUP} onPointer={(_, value) => setAt(value)} label={`${title} לאורך היום`} />}
+    </Card>
   );
 }
 
@@ -162,63 +183,65 @@ export function HealthDay({ offset }: { offset: number }) {
   const { day, error, loading, retry } = useHealthDay(offset);
 
   const hrChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.hr, start: day!.start, end: day!.end, color: p.zone5, unit: "bpm", restLine: day!.summary.resting_hr,
+    points: day!.hr, start: day!.start, end: day!.end, color: p.orange, unit: "bpm", restLine: day!.summary.resting_hr,
   }), [day]);
   const stressChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.stress, start: day!.start, end: day!.end, color: p.sport.other, unit: "", area: true, max: 100,
+    points: day!.stress, start: day!.start, end: day!.end, color: p.orange, unit: "", max: 100,
   }), [day]);
   const batteryChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.battery, start: day!.start, end: day!.end, color: p.sport.swimming, unit: "/100", area: true, max: 100,
+    points: day!.battery, start: day!.start, end: day!.end, color: p.orange, unit: "/100", max: 100,
   }), [day]);
   const stepsChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.steps, start: day!.start, end: day!.end, color: p.sport.walking, unit: "צעדים", bars: true,
+    points: day!.steps, start: day!.start, end: day!.end, color: p.orange, unit: "צעדים", bars: true,
   }), [day]);
 
-  if (loading) {
+  if (loading && !day) {
     return (
       <>
-        <p className="stat-sub day-note">מביא את היום מ־Garmin…</p>
-        {["סיכום היום", "הלילה", "דופק"].map((t) => <Card key={t} title={t} caption=""><ChartPlaceholder height={150} /></Card>)}
+        <p className="sub">מביא את היום מ־Garmin…</p>
+        {["הלילה", "דופק", "Body Battery"].map((t) => <Card key={t} title={t}><ChartPlaceholder height={170} /></Card>)}
       </>
     );
   }
   if (error || !day) {
-    return <EmptyState card icon="alert" title="הנתונים לא נטענו" text={error ?? "בדרך כלל זה חולף תוך רגע."} action={{ label: "נסה שוב", run: retry }} />;
+    return <EmptyState card icon="alert" title="הנתונים לא נטענו" text={error ?? "בדרך כלל זה חולף תוך רגע."} action={{ label: "לנסות שוב", run: retry }} />;
   }
   if (day.empty) {
     return (
       <EmptyState
         card icon="heart" title="אין נתונים ביום הזה"
-        text="השעון מעביר אותם ל־Garmin Connect בכל סנכרון. אם ענדת אותו, פתח את Garmin Connect בטלפון ונסה שוב."
+        text="השעון מעביר אותם ל־Garmin Connect בכל סנכרון. אם השעון היה על היד, כדאי לפתוח את Garmin Connect בטלפון ולנסות שוב."
       />
     );
   }
 
+  const s = day.summary;
   return (
-    <>
-      {offset === 0 && day.last_reading_at !== null && (
-        <p className="stat-sub day-note">
-          השעון העביר נתונים ל־Garmin לאחרונה ב־<span className="num">{hhmm(day.last_reading_at)}</span>. מה שנמדד מאז יופיע אחרי שהשעון יסתנכרן שוב עם אפליקציית Garmin Connect בטלפון.
-        </p>
-      )}
-      <TotalsCard s={day.summary} />
-      <SleepCard night={day.sleep} />
+    <div className="board" style={loading ? { opacity: 0.55 } : undefined} aria-busy={loading}>
+      <SleepCard key={day.start} night={day.sleep} />
+      <Vitals day={day} />
       <CurveCard
-        id="hr" title="דופק" icon="heart" color="var(--zone-5)" empty={!day.hr.length} chart={hrChart}
-        caption="ממוצע של כל 5 דקות. הקו המקווקו: דופק המנוחה של היום."
+        id="hr" title="דופק" icon="heart" wide height={200} points={day.hr} chart={hrChart} unit="bpm" rest={s.avg_hr} restLabel="ממוצע היום"
+        caption="ממוצע של כל 5 דקות. הקו הבהיר: דופק המנוחה של היום."
       />
       <CurveCard
-        id="stress" title="Stress" icon="gauge" color="var(--sport-other)" empty={!day.stress.length} chart={stressChart}
-        caption="0–25 מנוחה, 26–50 נמוך, 51–75 בינוני, מעל 75 גבוה. בזמן תנועה השעון לא מודד."
+        id="battery" title="Body Battery" icon="battery" points={day.battery} chart={batteryChart} unit="/100" rest={s.battery_now} restLabel="עכשיו"
+        caption={`נטען ${s.battery_charged}, נפרק ${s.battery_drained}.`}
       />
       <CurveCard
-        id="battery" title="Body Battery" icon="battery" color="var(--sport-swimming)" empty={!day.battery.length} chart={batteryChart}
-        caption={`עולה במנוחה ובשינה, יורדת במאמץ ובלחץ. היום: נטען ${day.summary.battery_charged}, נפרק ${day.summary.battery_drained}.`}
+        id="stress" title="Stress" icon="gauge" points={day.stress} chart={stressChart} unit="/100" rest={s.avg_stress} restLabel="ממוצע היום"
+        caption="עד 25 מנוחה, מעל 75 גבוה."
       />
       <CurveCard
-        id="steps" title="צעדים" icon="route" color="var(--sport-walking)" empty={!day.steps.length} chart={stepsChart}
+        id="steps" title="צעדים" icon="steps" wide height={150} points={day.steps} chart={stepsChart} unit="" rest={s.steps} restLabel="היום"
         caption="כל עמודה היא רבע שעה."
       />
-    </>
+      <TotalsCard s={s} />
+      {offset === 0 && day.last_reading_at !== null && (
+        <p className="sub">
+          השעון העביר נתונים לאחרונה ב־<span className="num">{hhmm(day.last_reading_at)}</span>. מה שנמדד מאז יופיע אחרי שהוא יסתנכרן שוב עם Garmin Connect בטלפון.
+        </p>
+      )}
+    </div>
   );
 }

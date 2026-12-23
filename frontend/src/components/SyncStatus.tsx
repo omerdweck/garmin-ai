@@ -28,7 +28,7 @@ export function ago(iso: string, now: number): string {
 
 const NOTES: Partial<Record<SyncResult, string>> = {
   fresh: "הנתונים כבר עדכניים",
-  busy: "Garmin עמוסים כרגע, נסה שוב בעוד כמה דקות",
+  busy: "Garmin עמוסים כרגע, אפשר לנסות שוב בעוד כמה דקות",
 };
 
 function RefreshGlyph({ spinning }: { spinning: boolean }) {
@@ -120,7 +120,7 @@ export function SyncStatus() {
         status.linked && !status.syncing && (
           <button className="sync-button" onClick={syncNow}>
             <RefreshGlyph spinning={false} />
-            סנכרן עכשיו
+            סנכרון
           </button>
         )
       )}

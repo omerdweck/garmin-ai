@@ -59,15 +59,15 @@ export function PushCard() {
         <>
           <p>הסיכומים, הודעות המאמן וההתראות יגיעו גם כהתראה במכשיר הזה.</p>
           <button className="push-secondary" disabled={busy} onClick={() => void run(async () => { await disablePush(); return "off"; })}>
-            כבה במכשיר הזה
+            כיבוי במכשיר הזה
           </button>
         </>
       )}
       {state === "off" && (
         <>
-          <p>קבל את הסיכומים והודעות המאמן כהתראה, גם כשהאתר סגור.</p>
+          <p>הסיכומים והודעות המאמן מגיעים כהתראה, גם כשהאתר סגור.</p>
           <button className="push-primary" disabled={busy} onClick={() => void run(enablePush)}>
-            הפעל התראות
+            הפעלת התראות
           </button>
         </>
       )}

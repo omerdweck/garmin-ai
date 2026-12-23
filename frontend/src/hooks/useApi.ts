@@ -41,13 +41,19 @@ export function refreshAll(): Promise<void> {
   return Promise.allSettled([...refetchers].map((refetch) => refetch())).then(() => undefined);
 }
 
-/** GETs a path; refetches whenever it changes. data stays null while loading. */
-export function useApi<T>(path: string): { data: T | null; error: boolean } {
+/**
+ * GETs a path; refetches whenever it changes. data stays null while loading,
+ * unless `keep` is set: then the previous answer stays, marked `stale`, so a
+ * chart can move from the old range to the new one. The screen dims it.
+ */
+export function useApi<T>(path: string, keep = false): { data: T | null; error: boolean; stale: boolean } {
   const [state, setState] = useState<{ path: string; data: T | null; error: boolean }>({
     path,
     data: null,
     error: false,
   });
+  const previous = useRef<T | null>(null);
+  if (state.data) previous.current = state.data;
   const current = useRef(path);
   current.current = path;
 
@@ -80,6 +86,7 @@ export function useApi<T>(path: string): { data: T | null; error: boolean } {
     [],
   );
 
-  // Never show the previous period's data under the new period's label.
-  return state.path === path ? state : { data: null, error: false };
+  if (state.path === path && (state.data || state.error || !keep)) return { data: state.data, error: state.error, stale: false };
+  // Never pass the previous period's data off as the new period's.
+  return { data: keep ? previous.current : null, error: false, stale: keep && previous.current !== null };
 }

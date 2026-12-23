@@ -17,8 +17,10 @@ import { SyncStatus } from "./SyncStatus";
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: ReactNode }) {
   return (
     <header className="page-header">
-      <h1 className="page-title">{title}</h1>
-      {subtitle && <p className="page-subtitle">{subtitle}</p>}
+      <div>
+        <h1 className="page-title">{title}</h1>
+        {subtitle && <p className="page-subtitle">{subtitle}</p>}
+      </div>
       <SyncStatus />
       <PullToRefresh />
     </header>
@@ -61,15 +63,16 @@ function Chevron() {
 }
 
 /**
- * Every chart card has a one-line explanation under its title - what it
- * shows and how to read it. It's a required prop on purpose.
+ * A titled glass card. `caption` is one line under the title that says how
+ * to read what's below, for a chart that needs it. `read` is the number at
+ * the far side of the heading, the one that follows the pointer.
  */
 export function Card({
   id,
   title,
   icon,
   caption,
-  soon,
+  read,
   className,
   onClick,
   children,
@@ -77,10 +80,10 @@ export function Card({
   /** A target for nav.openTab(tab, id). */
   id?: string;
   title?: string;
-  /** A small icon after the title, in the given color. */
-  icon?: { name: IconName; color: string };
-  caption: string;
-  soon?: string;
+  /** A line icon before the title. */
+  icon?: IconName;
+  caption?: string;
+  read?: ReactNode;
   className?: string;
   /** Makes the whole card a link somewhere, with a chevron. */
   onClick?: () => void;
@@ -90,15 +93,16 @@ export function Card({
   return (
     <section id={id} className={classes} {...tappable(onClick, title)}>
       {onClick && <Chevron />}
-      {title && (
-        <h2 className="card-title">
-          {title}
-          {icon && <span style={{ color: icon.color }}><Icon name={icon.name} size={18} stroke={2.2} /></span>}
-        </h2>
+      {(title || caption || read) && (
+        <div className="ch">
+          <div>
+            {title && <h2 className="ct">{icon && <Icon name={icon} size={20} />}{title}</h2>}
+            {caption && <p className="sub">{caption}</p>}
+          </div>
+          {read && <div className="read">{read}</div>}
+        </div>
       )}
-      <p className="card-caption">{caption}</p>
       {children}
-      {soon && <span className="soon">בקרוב · {soon}</span>}
     </section>
   );
 }
@@ -148,62 +152,12 @@ export function Stat({ id, icon, tone, label, value, unit, delta, sub, onClick }
   );
 }
 
-export type HeroStat = { value: ReactNode; label: string; state?: { text: string; color: string } };
-
-/**
- * The one dark card at the top of a screen: an orange kicker, a headline,
- * an optional progress bar and a row of numbers split by thin lines.
- */
-export function HeroCard({ id, kicker, title, sub, progress, stats, onClick, children }: {
-  id?: string;
-  kicker: string;
-  title: ReactNode;
-  sub?: ReactNode;
-  /** 0..1, or undefined for no bar. */
-  progress?: number;
-  stats?: HeroStat[];
-  /** Makes the card a link somewhere, with a chevron. */
-  onClick?: () => void;
-  children?: ReactNode;
-}) {
-  const count = useCountUp<HTMLDivElement>();
-  const pct = progress === undefined ? null : Math.round(Math.max(0, Math.min(1, progress)) * 100);
-  return (
-    <section id={id} className={`hero-card${onClick ? " tappable" : ""}`} {...tappable(onClick, kicker)}>
-      {onClick && <Chevron />}
-      <div className="hero-kicker">{kicker}</div>
-      <div className="hero-title">{title}</div>
-      {sub && <div className="hero-sub">{sub}</div>}
-      {pct !== null && (
-        <div className="hero-progress">
-          <span className="num">{pct}%</span>
-          <div className="track" dir="ltr"><span style={{ "--p": `${Math.max(pct, 2)}%` } as CSSProperties} /></div>
-        </div>
-      )}
-      {children}
-      {stats && stats.length > 0 ? (
-        <div className="hero-stats" ref={count}>
-          {stats.map((s) => (
-            <div key={s.label}>
-              <div className="value">{s.value}</div>
-              <div className="label">{s.label}</div>
-              {s.state && <div className="state" style={{ color: s.state.color }}>{s.state.text}</div>}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div style={{ height: 20 }} />
-      )}
-    </section>
-  );
-}
-
 export function ChartPlaceholder({ height = 160 }: { height?: number }) {
   return <div className="skeleton" style={{ height }} aria-hidden="true" />;
 }
 
 /** The two things an empty or failed card can offer. */
-export const RETRY = { label: "נסה שוב", run: () => void refreshAll() };
+export const RETRY = { label: "לנסות שוב", run: () => void refreshAll() };
 // The Mini App is opened from the bot's chat; closing it lands right there.
 export const BACK_TO_BOT = { label: "חזרה לבוט", run: () => tg?.close() };
 

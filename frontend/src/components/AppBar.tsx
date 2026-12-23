@@ -30,7 +30,7 @@ export function AppBar({
   onLogout?: () => void;
   /** Website only: continue the same conversation in the bot. */
   onTelegram?: () => void;
-  /** Website only: the settings page (in Telegram, the bot's ⚙️). */
+  /** Website only: the settings page (in Telegram, the bot's own settings). */
   onSettings?: () => void;
   /** Website, admins only: the owner's dashboard. */
   onAdmin?: () => void;
@@ -61,15 +61,15 @@ export function AppBar({
   return (
     <div className="app-bar">
       <div className="app-actions">
-        {onLogout && <button className="logout-button" onClick={onLogout}>התנתק</button>}
-        {onTelegram && <button className="telegram-button" onClick={onTelegram}>טלגרם ✈️</button>}
+        {onLogout && <button className="icon-button in-side in-settings" onClick={onLogout} aria-label="התנתקות" title="התנתקות"><Icon name="logout" size={19} /></button>}
+        {onTelegram && <button className="icon-button in-side in-settings" onClick={onTelegram} aria-label="המשך בטלגרם" title="המשך בטלגרם"><Icon name="send" size={19} /></button>}
         {onAdmin && (
-          <button className="icon-button" onClick={onAdmin} aria-label="לוח ניהול" title="לוח ניהול">
+          <button className="icon-button in-side" onClick={onAdmin} aria-label="לוח ניהול" title="לוח ניהול">
             <Icon name="gauge" size={20} />
           </button>
         )}
         {onSettings && (
-          <button className="icon-button" onClick={onSettings} aria-label="הגדרות">
+          <button className="icon-button in-side" onClick={onSettings} aria-label="הגדרות">
             <Icon name="gear" size={20} />
           </button>
         )}

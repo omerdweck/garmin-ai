@@ -29,7 +29,7 @@
 .chat-older {
   align-self: center;
   border: 1px solid var(--line);
-  background: var(--card);
+  background: var(--well);
   color: var(--muted);
   border-radius: 999px;
   padding: 6px 14px;
@@ -58,16 +58,15 @@
 /* Right to left: the member's own lines on the right, the coach's on the left. */
 .bubble.mine {
   align-self: flex-start;
-  background: var(--accent);
-  color: #fff;
+  background: var(--fill);
+  color: var(--on-orange);
   border-end-start-radius: 6px;
 }
 
 .bubble.coach {
   align-self: flex-end;
-  background: var(--card);
-  border: 1px solid var(--card-border);
-  box-shadow: var(--shadow);
+  background: var(--surface);
+  box-shadow: var(--tile-shadow);
   border-end-end-radius: 6px;
 }
 
@@ -152,7 +151,7 @@
   border: 1px solid var(--glass-rim);
   backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--shadow);
+  box-shadow: 0 16px 34px -14px rgba(0, 0, 0, 0.9);
   z-index: 999;
 }
 
@@ -173,12 +172,12 @@
 
 .chat-input button {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 0;
-  background: var(--accent);
-  color: #fff;
+  background: var(--fill);
+  color: var(--on-orange);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -239,7 +238,7 @@
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--card);
+  background: var(--well);
   color: var(--text);
 }
 
@@ -251,7 +250,7 @@
 
 .card-action {
   border: 1px solid var(--line);
-  background: var(--card);
+  background: var(--well);
   color: var(--text);
   border-radius: 999px;
   padding: 8px 14px;
@@ -261,8 +260,8 @@
 }
 
 .card-action.primary {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--fill);
+  color: var(--on-orange);
   border-color: transparent;
 }
 
@@ -309,7 +308,7 @@
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--card);
+  background: var(--well);
   color: var(--text);
 }
 

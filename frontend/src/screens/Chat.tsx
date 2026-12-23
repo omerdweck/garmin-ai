@@ -9,6 +9,11 @@ import {
   type WorkoutCardItem,
 } from "../api";
 import "./chat.css";
+import { Icon } from "../components/icons";
+import { PageHeader } from "../components/ui";
+import { plain } from "../format";
+import { g } from "../gender";
+import { sportOf } from "../sports";
 import { WorkoutBuilder } from "../components/WorkoutBuilder";
 import { WorkoutFiles } from "../components/WorkoutFiles";
 
@@ -46,7 +51,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   const fail = useCallback(
     (err: unknown) => {
       if (err instanceof LoggedOutError) onLoggedOut();
-      else setError("לא הצלחתי לטעון את השיחה. נסה לרענן.");
+      else setError("לא הצלחתי לטעון את השיחה. אפשר לרענן את הדף.");
     },
     [onLoggedOut],
   );
@@ -154,7 +159,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
       const busy = err instanceof Error && err.message.endsWith(": 429");
-      setPending({ ...local, failed: busy ? "יותר מדי הודעות ברצף. חכה דקה ונסה שוב." : "ההודעה לא נשלחה. נסה שוב." });
+      setPending({ ...local, failed: busy ? "יותר מדי הודעות ברצף. אפשר לנסות שוב בעוד דקה." : "ההודעה לא נשלחה. אפשר לנסות שוב." });
     }
   }
 
@@ -165,7 +170,13 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   if (error) return <p className="chat-empty">{error}</p>;
   if (messages === null) return <div className="skeleton" style={{ height: 320, marginTop: 12 }} />;
 
+  // The latest proposed workout, open beside the conversation where there is room.
+  const latestWorkout = cards.filter((c) => c.kind !== "plan").sort((a, b) => at(b.created_at) - at(a.created_at))[0];
+
   return (
+    <>
+    <PageHeader title="מאמן" subtitle="אותה שיחה כמו בטלגרם." />
+    <div className="coach-layout">
     <section className="chat" aria-label="שיחה עם המאמן">
       <div className="chat-list" ref={list} aria-live="polite">
         {more && (
@@ -192,7 +203,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
               <div className="bubble coach failed" role="alert">
                 {pending.failed}
                 <button className="chat-retry" onClick={() => { if (pending.retryable) setDraft(pending.text); setPending(null); }}>
-                  {pending.retryable ? "נסה שוב" : "סגור"}
+                  {pending.retryable ? "לנסות שוב" : "סגירה"}
                 </button>
               </div>
             ) : (
@@ -227,18 +238,38 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
               send();
             }
           }}
-          placeholder="כתוב למאמן…"
+          placeholder={g("כתוב למאמן…", "כתבי למאמן…", "הודעה למאמן…")}
           rows={1}
           dir="auto"
           aria-label="הודעה למאמן"
         />
-        <button type="submit" disabled={!draft.trim() || !!pending} aria-label="שלח">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path d="M3 11.5 21 3l-8.5 18-2-7.5Z" fill="currentColor" />
-          </svg>
+        <button type="submit" disabled={!draft.trim() || !!pending} aria-label="שליחה">
+          <Icon name="send" size={20} />
         </button>
       </form>
     </section>
+    <Detail card={latestWorkout} />
+    </div>
+    </>
+  );
+}
+
+/** Desktop only (chat.css): the proposed workout in full. On a phone the same text opens inside its card. */
+function Detail({ card }: { card: ChatCard | undefined }) {
+  const items = !card || card.kind === "plan" ? [] : card.kind === "workout" ? [card] : card.workouts;
+  return (
+    <aside className="card coach-detail" aria-label="האימון שהוצע">
+      <h2 className="ct"><Icon name="watch" size={20} />האימון שהוצע</h2>
+      {items.length === 0 && <p className="sub">כשהמאמן יציע אימון, הפירוט המלא שלו יופיע כאן.</p>}
+      {items.map((w) => (
+        <div key={w.id} className="glass-tile">
+          <h3 className="ct"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</h3>
+          <WorkoutLine item={w} />
+          <div className="proposal-body"><Rich text={w.text} /></div>
+        </div>
+      ))}
+      <div className="photo" aria-hidden="true"><img src="/athletes/trail-n.jpg" alt="" loading="lazy" style={{ objectPosition: "16% 35%" }} /></div>
+    </aside>
   );
 }
 
@@ -272,7 +303,7 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
       if (res.ok) setTimeout(onDone, 2500);
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setResult({ ok: false, text: "הפעולה לא נשלחה. נסה שוב." });
+      setResult({ ok: false, text: "הפעולה לא נשלחה. אפשר לנסות שוב." });
     } finally {
       setBusy(null);
     }
@@ -288,18 +319,18 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
     <article className="card proposal">
       {card.kind === "plan" && (
         <>
-          <h3 className="card-title">📋 {card.title}</h3>
+          <h3 className="ct"><Icon name="bars" size={20} />{plain(card.title)}</h3>
           <div className="proposal-body"><Rich text={card.text} /></div>
           <div className="proposal-actions">
-            {button("plan_approve", "✅ אשר", {}, "primary")}
-            {button("plan_discard", "🗑 בטל")}
+            {button("plan_approve", "אישור", {}, "primary")}
+            {button("plan_discard", "ביטול")}
           </div>
         </>
       )}
 
       {card.kind === "workout" && (
         <>
-          <h3 className="card-title">{card.emoji} {card.name}</h3>
+          <h3 className="ct"><Icon name={sportOf(card.sport).icon} size={20} />{card.name}</h3>
           <WorkoutLine item={card} />
           <details className="proposal-body">
             <summary>פירוט האימון</summary>
@@ -314,9 +345,9 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
             </select>
           </label>
           <div className="proposal-actions">
-            {card.can_send && button("workout_send", "📲 לשעון", { workout_id: card.id, day }, "primary")}
-            {button("workout_save", "💾 שמור בלו״ז", { workout_id: card.id, day }, card.can_send ? "" : "primary")}
-            {button("workout_discard", "🗑 לא צריך", { workout_id: card.id })}
+            {card.can_send && button("workout_send", "שליחה לשעון", { workout_id: card.id, day }, "primary")}
+            {button("workout_save", "שמירה בלו״ז", { workout_id: card.id, day }, card.can_send ? "" : "primary")}
+            {button("workout_discard", "לא צריך", { workout_id: card.id })}
           </div>
           <div className="proposal-actions">
             <WorkoutFiles id={card.id} files={card.files} />
@@ -326,29 +357,29 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
 
       {card.kind === "week" && (
         <>
-          <h3 className="card-title">🗓 {card.title}</h3>
+          <h3 className="ct"><Icon name="calendar" size={20} />{plain(card.title)}</h3>
           <ul className="proposal-week">
             {card.workouts.map((w) => (
               <li key={w.id}>
-                <span>{w.emoji} {w.name}</span>
+                <span className="icon-inline"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</span>
                 <WorkoutLine item={w} />
               </li>
             ))}
           </ul>
           <div className="proposal-actions">
             {card.workouts.some((w) => w.can_send) &&
-              button("week_all", "📲 הכל לשעון", { proposal_id: card.proposal_id }, "primary")}
-            {button("week_keep", "💾 שמור בלו״ז", { proposal_id: card.proposal_id },
+              button("week_all", "הכול לשעון", { proposal_id: card.proposal_id }, "primary")}
+            {button("week_keep", "שמירה בלו״ז", { proposal_id: card.proposal_id },
               card.workouts.some((w) => w.can_send) ? "" : "primary")}
-            {button("week_drop", "🗑 בטל", { proposal_id: card.proposal_id })}
+            {button("week_drop", "ביטול", { proposal_id: card.proposal_id })}
           </div>
-          {busy === "week_all" && <p className="proposal-note">שולח לגרמין אחד אחד - זה לוקח כמה שניות לכל אימון.</p>}
+          {busy === "week_all" && <p className="proposal-note">האימונים נשלחים ל־Garmin אחד אחרי השני. זה לוקח כמה שניות לכל אימון.</p>}
         </>
       )}
 
       {result && (
         <p className={`proposal-result ${result.ok ? "ok" : "bad"}`} role="status">
-          <Rich text={result.text} />
+          <Rich text={plain(result.text)} />
         </p>
       )}
     </article>
@@ -357,7 +388,7 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
 
 function WorkoutLine({ item }: { item: WorkoutCardItem }) {
   const bits = [item.day && dayLabel(item.day), item.minutes && `${item.minutes} דק׳`].filter(Boolean);
-  return bits.length ? <span className="proposal-meta">{bits.join(" · ")}</span> : null;
+  return bits.length ? <span className="proposal-meta">{bits.join(", ")}</span> : null;
 }
 
 // --- text ----------------------------------------------------------------------

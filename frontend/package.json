@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mock": "node dev/mock-api.mjs"
   },
   "dependencies": {
     "@types/leaflet": "^1.9.22",

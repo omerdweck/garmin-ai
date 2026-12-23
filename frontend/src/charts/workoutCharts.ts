@@ -4,7 +4,7 @@
  */
 
 import { SPORTS } from "../sports";
-import { base, type Palette } from "./Chart";
+import { barFill, bounds, base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
 
 export type HoursBucket = { start: string } & Record<string, number | string>;
@@ -28,27 +28,24 @@ function bucketLabel(iso: string, kind: string): string {
   return HEB_MONTHS[d.getMonth()];
 }
 
-const axisLine = (p: Palette) => ({ lineStyle: { color: p.line } });
-const splitLine = (p: Palette) => ({ lineStyle: { color: p.line, type: "dashed" as const } });
+const axisLine = { show: false };
+const splitLine = { lineStyle: { color: "rgba(255,244,230,0.07)" } };
 
-export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string): ChartOption {
+/** Hatching on the shades that sit next to a similar one, so a sport is never told by color alone. */
+const DECALS: Record<string, object> = {
+  cycling: { symbol: "rect", dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4, color: "rgba(0,0,0,0.35)" },
+  walking: { symbol: "circle", dashArrayX: [[4, 4], [0, 4, 4, 0]], dashArrayY: [4, 0], symbolSize: 0.6, color: "rgba(0,0,0,0.4)" },
+};
+
+export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string, hidden: string[] = []): ChartOption {
   const labels = buckets.map((b) => bucketLabel(b.start, kind));
   return {
     ...base(p),
-    grid: { left: 32, right: 8, top: 44, bottom: 24 },
-    legend: {
-      top: 0,
-      left: "center",
-      itemWidth: 9,
-      itemHeight: 9,
-      icon: "circle",
-      textStyle: { color: p.text, fontSize: 12 },
-      inactiveColor: p.skeleton,
-    },
+    grid: { left: 32, right: 8, top: 10, bottom: 24 },
     xAxis: {
       type: "category",
       data: labels,
-      axisLine: axisLine(p),
+      axisLine: axisLine,
       axisTick: { show: false },
       // A year has 53 weekly columns: label only the first week of each month.
       axisLabel: {
@@ -63,76 +60,49 @@ export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string): 
               : 0,
       },
     },
-    // No axis name: the card's title already says these are hours, and the
-    // name collided with the legend on a phone.
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
+    // No axis name: the card's title already says these are hours.
+    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
     tooltip: {
       ...(base(p).tooltip as object),
       axisPointer: { type: "shadow" },
       valueFormatter: (v: unknown) => (typeof v === "number" && v > 0 ? `${v.toFixed(1)} ש׳` : "—"),
     },
-    series: SPORTS.map((sport) => ({
+    series: SPORTS.filter((s) => !hidden.includes(s.key)).map((sport) => ({
+      id: sport.key,
       name: sport.label,
       type: "bar",
       stack: "hours",
       barMaxWidth: 22,
-      itemStyle: { color: p.sport[sport.key], borderColor: p.card, borderWidth: 1, borderRadius: 3 },
-      emphasis: { focus: "series" },
+      itemStyle: { color: p.sport[sport.key], decal: DECALS[sport.key], borderColor: p.card, borderWidth: 1, borderRadius: 3 },
       data: buckets.map((b) => Number(b[sport.key]) || 0),
     })),
   };
 }
 
-export function fitnessFatigue(p: Palette, days: LoadDay[]): ChartOption {
-  const fitnessColor = p.sport.running;
-  const fatigueColor = p.dark ? "#f48a52" : "#f07b3f";
+export function fitnessFatigue(p: Palette, days: LoadDay[], hidden: string[] = []): ChartOption {
+  const range = bounds(days.flatMap((d) => [d.fitness, d.fatigue]));
+  const xs = days.map((d) => d.date);
   return {
     ...base(p),
-    grid: { left: 32, right: 8, top: 36, bottom: 24 },
-    legend: {
-      top: 0,
-      left: "center",
-      textStyle: { color: p.text, fontSize: 12 },
-      icon: "circle",
-      itemWidth: 9,
-      itemHeight: 9,
-      data: ["Fitness", "Fatigue"],
-    },
+    grid: { left: 32, right: 12, top: 12, bottom: 24 },
     xAxis: {
       type: "category",
       data: days.map((d) => d.date),
       boundaryGap: false,
-      axisLine: axisLine(p),
+      axisLine: axisLine,
       axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
     },
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
+    yAxis: { type: "value", ...range, axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
     tooltip: { ...(base(p).tooltip as object), valueFormatter: (v: unknown) => Number(v).toFixed(1) },
     series: [
-      {
-        name: "Fitness",
-        type: "line",
-        smooth: true,
-        showSymbol: false,
-        lineStyle: { width: 2.5, color: fitnessColor },
-        itemStyle: { color: fitnessColor },
-        areaStyle: { color: fitnessColor, opacity: 0.12 },
-        data: days.map((d) => d.fitness),
-      },
-      {
-        name: "Fatigue",
-        type: "line",
-        smooth: true,
-        showSymbol: false,
-        lineStyle: { width: 1.5, color: fatigueColor },
-        itemStyle: { color: fatigueColor },
-        data: days.map((d) => d.fatigue),
-      },
+      ...(hidden.includes("fitness") ? [] : [glowLine({ id: "fitness", name: "כושר", xs, values: days.map((d) => d.fitness), color: p.orange, floor: range.min })]),
+      ...(hidden.includes("fatigue") ? [] : [glowLine({ id: "fatigue", name: "עייפות", xs, values: days.map((d) => d.fatigue), color: p.cream, floor: range.min, width: 1.8, area: false, dot: false, dashed: true })]),
     ],
   };
 }
 
-/** Below -30 is the high-risk line - those bars turn red, as in the video. */
+/** Below -30 is the high-risk line - those bars turn red. */
 export const FORM_RISK = -30;
 
 export function form(p: Palette, days: LoadDay[]): ChartOption {
@@ -142,11 +112,11 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
     xAxis: {
       type: "category",
       data: days.map((d) => d.date),
-      axisLine: axisLine(p),
+      axisLine: axisLine,
       axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
     },
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
+    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
     tooltip: {
       ...(base(p).tooltip as object),
       axisPointer: { type: "shadow" },
@@ -154,21 +124,22 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
     },
     series: [
       {
+        id: "form",
         name: "Form",
         type: "bar",
         barMaxWidth: 10,
         data: days.map((d) => ({
           value: d.form,
           itemStyle: {
-            color: d.form < FORM_RISK ? p.zone5 : d.form >= 0 ? p.sport.swimming : p.accent,
+            color: d.form < FORM_RISK ? p.bad : d.form >= 0 ? p.cream : barFill(),
             borderRadius: d.form >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3],
           },
         })),
         markLine: {
           silent: true,
           symbol: "none",
-          lineStyle: { color: p.zone5, type: "dashed", width: 1 },
-          label: { color: p.zone5, fontSize: 10, formatter: "-30" },
+          lineStyle: { color: p.bad, type: "dashed", width: 1 },
+          label: { color: p.bad, fontSize: 10, formatter: "-30" },
           data: [{ yAxis: FORM_RISK }],
         },
       },
@@ -179,11 +150,11 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
 export function yearCalendar(p: Palette, start: string, end: string, days: CalendarDay[], width: number): ChartOption {
   const max = Math.max(60, ...days.map((d) => d.load));
   // 53 week columns across whatever width the phone has.
-  const cell = Math.max(5, Math.floor((width - 24) / 54));
+  const cell = Math.max(12, Math.floor((width - 24) / 54));
   return {
     tooltip: {
-      backgroundColor: p.card,
-      borderColor: p.line,
+      ...(base(p).tooltip as object),
+      trigger: "item",
       textStyle: { color: p.text, fontSize: 12 },
       formatter: (params: unknown) => {
         const [date, load] = (params as { value: [string, number] }).value;
@@ -194,7 +165,7 @@ export function yearCalendar(p: Palette, start: string, end: string, days: Calen
       show: false,
       min: 0,
       max,
-      inRange: { color: [p.skeleton, p.dark ? "#7a4a33" : "#f9c7a8", p.accent] },
+      inRange: { color: ["#24150d", "#8f4218", p.orange] },
     },
     calendar: {
       range: [start, end],

@@ -1,11 +1,12 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { apiGet } from "../api";
 import { onRefresh } from "../hooks/useApi";
 import { distance, watchTime, when } from "../format";
 import { useOpenActivity } from "../nav";
-import { SPORTS } from "../sports";
+import { sportOf } from "../sports";
 import "../screens/activity.css";
 import { Icon } from "./icons";
+import { WorkoutMuscles } from "./MuscleSheet";
 import { Card, EmptyState, RETRY } from "./ui";
 
 export type ActivityRow = {
@@ -14,10 +15,13 @@ export type ActivityRow = {
 };
 
 const PAGE = 10;
-const sportOf = (key: string) => SPORTS.find((s) => s.key === key) ?? SPORTS[SPORTS.length - 1];
 
-/** The latest workouts, newest first; tap one to open its page. `id` is a nav target. */
-export function ActivityList({ id }: { id?: string }) {
+/**
+ * The latest workouts, newest first. Tapping one opens its page; a strength
+ * workout opens its muscle map first. `id` is a nav target.
+ */
+export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }) {
+  const [muscles, setMuscles] = useState<ActivityRow | null>(null);
   const open = useOpenActivity();
   const [rows, setRows] = useState<ActivityRow[] | null>(null);
   const [more, setMore] = useState(false);
@@ -50,7 +54,7 @@ export function ActivityList({ id }: { id?: string }) {
   }, []);
 
   return (
-    <Card id={id} title="האימונים האחרונים" caption="לחיצה על אימון פותחת מפה, גרפים ו-splits.">
+    <Card id={id} className="d6 m12" title="אימונים אחרונים" icon="bars" caption="אימון כוח נפתח במפת שרירים. שאר האימונים נפתחים במפה ובגרפים.">
       {rows === null ? (
         <div className="skeleton" style={{ height: 180 }} />
       ) : failed && rows.length === 0 ? (
@@ -63,14 +67,14 @@ export function ActivityList({ id }: { id?: string }) {
             const sport = sportOf(a.sport);
             return (
               <li key={a.id}>
-                <button onClick={() => open(a.id)}>
-                  <span className="icon-circle" style={{ "--tone": sport.color } as CSSProperties}>{sport.icon}</span>
+                <button onClick={() => (a.sport === "strength" && !a.manual ? setMuscles(a) : open(a.id))}>
+                  <span className="icon-circle" style={{ "--tone": sport.color } as CSSProperties}><Icon name={sport.icon} size={20} /></span>
                   <span className="activity-text">
-                    <span className="activity-name">{a.name || sport.label}{a.manual ? " ✍️" : ""}</span>
+                    <span className="activity-name">{a.name || sport.label}{a.manual && <small className="sub"> (הוזן ידנית)</small>}</span>
                     <span className="stat-sub">{when(a.start)}</span>
                   </span>
                   <span className="activity-numbers">
-                    {a.meters > 0 && <span className="num">{distance(a.meters, a.sport)}</span>}
+                    {a.meters > 0 && <bdi className="num" dir="rtl">{distance(a.meters, a.sport)}</bdi>}
                     <span className="stat-sub num">{watchTime(a.seconds)}</span>
                   </span>
                   <span className="chevron" aria-hidden="true"><Icon name="chevronLeft" size={18} /></span>
@@ -85,6 +89,8 @@ export function ActivityList({ id }: { id?: string }) {
           {loading ? "טוען…" : "עוד אימונים"}
         </button>
       )}
+      {footer}
+      {muscles && <WorkoutMuscles activity={muscles} onClose={() => setMuscles(null)} />}
     </Card>
   );
 }

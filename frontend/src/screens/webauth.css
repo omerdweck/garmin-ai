@@ -1,7 +1,7 @@
-/* The website's login screens (WebAuth.tsx). Built from the app's own tokens, so they follow its light and dark themes. */
+/* The website's login screens (WebAuth.tsx). Built from the app's own tokens, so they follow its look. */
 
 .auth-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -43,7 +43,7 @@
   font-size: 16px; /* 16px or more: iOS Safari zooms into smaller inputs */
   font-weight: 400;
   color: var(--text);
-  background: var(--bg);
+  background: var(--well);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;
@@ -81,11 +81,13 @@
 .auth-primary {
   margin-top: 4px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
+  min-height: 48px;
   padding: 13px;
+  box-shadow: var(--fill-shadow);
   font-weight: 700;
-  background: var(--accent);
-  color: #fff;
+  background: var(--fill);
+  color: var(--on-orange);
   cursor: pointer;
 }
 
@@ -154,8 +156,7 @@
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
-  background: #2aabee; /* Telegram's own blue: recognised at a glance */
-  color: #fff;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -200,7 +201,7 @@
   font: inherit;
   font-weight: 600;
   color: var(--text);
-  background: var(--bg);
+  background: var(--well);
   cursor: pointer;
 }
 

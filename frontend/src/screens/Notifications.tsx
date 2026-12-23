@@ -329,7 +329,7 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
           {items?.length !== 0 && (
             <button className="notif-markall" onClick={markAll} disabled={!count}>
               <Icon name="check" size={16} stroke={2.4} />
-              סמן הכל כנקרא
+              לסמן הכול כנקרא
             </button>
           )}
         </header>
@@ -341,7 +341,7 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
         {error && (
           <div className="notif-empty">
             <p>ההתראות לא נטענו.</p>
-            <button className="notif-pill" onClick={() => void loadFirst(false)}>נסה שוב</button>
+            <button className="notif-pill" onClick={() => void loadFirst(false)}>לנסות שוב</button>
           </div>
         )}
 

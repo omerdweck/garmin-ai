@@ -1,13 +1,11 @@
 /*
- * The single-workout page, after Omer's mockup: a title row, a dark summary
- * card with four big numbers and the map, a pill tab bar, and white cards
- * per metric. Uses the page tokens from theme.css (--bg, --card, --text,
- * --muted, --line) so it follows light/dark like everything else; the hero
- * card is dark in both themes on purpose.
+ * The single-workout page: a title row, a summary
+ * card with four big numbers and the map, a pill tab bar, and cards
+ * per metric. Tokens are in theme.css; the glass itself is in glass.css.
  */
 
 .act-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: calc(12px + var(--safe-top, 0px)) 16px calc(var(--safe-bottom, 0px) + 32px);
   max-width: 560px;
   margin: 0 auto;
@@ -37,11 +35,6 @@
 .hero {
   border-radius: 24px;
   padding: 18px 18px 14px;
-  color: #f5f3ef;
-  background:
-    radial-gradient(120% 80% at 100% 0%, rgba(240, 123, 63, 0.18), transparent 60%),
-    var(--hero-bg);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
 
@@ -67,7 +60,7 @@
 }
 
 .hero-sub {
-  color: rgba(245, 243, 239, 0.65);
+  color: var(--muted);
   font-size: 13px;
   text-transform: capitalize;
 }
@@ -97,6 +90,7 @@
   text-align: right;
   font-size: 30px;
   font-weight: 700;
+  color: var(--orange-hi);
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
@@ -109,7 +103,7 @@
 }
 
 .hero-label {
-  color: rgba(245, 243, 239, 0.62);
+  color: var(--muted);
   font-size: 13px;
   margin-top: 2px;
 }
@@ -146,8 +140,10 @@
   inset-inline-start: 12px;
   bottom: 14px;
   z-index: 500;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(30, 30, 32, 0.55);
@@ -178,12 +174,9 @@
 /* ---- cards ---------------------------------------------------------------- */
 
 .act-card {
-  background: var(--card);
   border-radius: var(--radius);
-  padding: 18px;
+  padding: 20px;
   margin-bottom: 14px;
-  border: 1px solid var(--card-border);
-  box-shadow: var(--shadow);
 }
 
 .act-card-head h3 {
@@ -213,8 +206,9 @@
 }
 
 .act-big {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
+  color: var(--orange-hi);
   font-variant-numeric: tabular-nums;
 }
 
@@ -416,8 +410,8 @@
   padding: 12px;
   border-radius: 999px;
   border: 0;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--fill);
+  color: var(--on-orange);
   font-weight: 500;
   cursor: pointer;
 }

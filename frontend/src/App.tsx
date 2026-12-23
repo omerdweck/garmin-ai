@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
 import { AppBar } from "./components/AppBar";
 import { Icon } from "./components/icons";
-import { TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
+import { Sidebar, TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
+import { g, setGender, useGender } from "./gender";
 import { RangeProvider } from "./range";
 import { reducedMotion } from "./hooks/useCountUp";
 import { Notifications, type NotificationLink, type Origin } from "./screens/Notifications";
@@ -44,7 +45,10 @@ function useSession(): [Session, () => void, () => void] {
   const loadWeb = useCallback(() => {
     setSession({ state: "loading" });
     webMe()
-      .then((me) => setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked, isAdmin: me.is_admin }))
+      .then((me) => {
+        setGender(me.gender);
+        setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked, isAdmin: me.is_admin });
+      })
       .catch((err) => {
         if (err instanceof LoggedOutError) setSession({ state: "web-auth", start: { kind: "login" } });
         else if (err instanceof NotMemberError) setSession({ state: "not-member" });
@@ -76,7 +80,10 @@ function useSession(): [Session, () => void, () => void] {
       return;
     }
     authenticate()
-      .then((me) => setSession({ state: "ready", name: me.first_name, garminLinked: me.garmin_linked }))
+      .then((me) => {
+        setGender(me.gender);
+        setSession({ state: "ready", name: me.first_name, garminLinked: me.garmin_linked });
+      })
       .catch((err) => setSession({ state: err instanceof NotMemberError ? "not-member" : "error" }));
   }, [loadWeb]);
 
@@ -205,13 +212,13 @@ function Message({ title, text }: { title: string; text: string }) {
 
 /** Website only: the bot, joined to this same account (api.ts, openTelegram). */
 function continueInTelegram() {
-  openTelegram().catch(() => window.alert("לא הצלחנו לפתוח את טלגרם כרגע. נסה שוב בעוד רגע."));
+  openTelegram().catch(() => window.alert("לא הצלחנו לפתוח את טלגרם כרגע. אפשר לנסות שוב בעוד רגע."));
 }
 
 function LogoutCorner({ onLogout }: { onLogout(): void }) {
   return (
     <button className="logout-button" style={{ position: "fixed", top: 16, insetInlineEnd: 16 }} onClick={onLogout}>
-      התנתק
+      התנתקות
     </button>
   );
 }
@@ -241,6 +248,7 @@ const launch = (() => {
 
 export function App() {
   const [session, loadWeb, logOut] = useSession();
+  useGender(); // a changed form of address re-renders every screen
   // Opened from a post-workout message (?activity=123): straight to that workout.
   const [activityId, setActivityId] = useState<number | null>(launch.activity);
   // Or from a phone notification: ?tab=health&focus=metric-x, or
@@ -319,17 +327,17 @@ export function App() {
       return <WebAuth start={session.start} onLoggedIn={loadWeb} />;
     case "not-member":
       return tg
-        ? <Message title="עוד לא מחובר" text="פתח את הבוט וחבר את Garmin." />
-        : <Message title="החשבון לא פעיל" text="החשבון הזה הושבת. לפרטים, פנה למנהל." />;
+        ? <Message title="עוד לא מחובר" text="פותחים את הבוט ומחברים את Garmin." />
+        : <Message title="החשבון לא פעיל" text="החשבון הזה הושבת. לפרטים, אפשר לפנות למנהל." />;
     case "error":
-      return <Message title="משהו השתבש" text={tg ? "נסה לסגור ולפתוח שוב." : "נסה לרענן את הדף."} />;
+      return <Message title="משהו השתבש" text={tg ? "כדאי לסגור ולפתוח שוב." : "כדאי לרענן את הדף."} />;
   }
 
   if (!session.garminLinked) {
     return (
       <>
         {tg ? (
-          <Message title={`שלום ${session.name}`.trim()} text="כדי לראות נתונים, חבר את Garmin בבוט." />
+          <Message title={`שלום ${session.name}`.trim()} text={`כדי לראות נתונים, ${g("חבר", "חברי", "יש לחבר")} את Garmin בבוט.`} />
         ) : (
           <GarminConnect name={session.name} onConnected={loadWeb} onLoggedOut={logOut} onTelegram={continueInTelegram} />
         )}
@@ -351,9 +359,11 @@ export function App() {
     return (
       <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
         <Settings
+          onLogout={logOut}
+          onTelegram={continueInTelegram}
           onLoggedOut={logOut}
           onDeleted={() => {
-            window.alert("🗑 החשבון נמחק, וכל המידע הוסר.");
+            window.alert("החשבון נמחק, וכל המידע הוסר.");
             setSettingsOpen(false);
             logOut();
           }}
@@ -377,7 +387,17 @@ export function App() {
   return (
     <NavContext.Provider value={nav}>
     <RangeProvider>
-      <main className="app" inert={notificationsOpen}>
+      <div className="shell" inert={notificationsOpen}>
+      <Sidebar
+        active={tab}
+        onChange={setTab}
+        tabs={tg ? TABS : WEB_TABS}
+        onLogout={tg ? undefined : logOut}
+        onTelegram={tg ? undefined : continueInTelegram}
+        onSettings={tg ? undefined : () => setSettingsOpen(true)}
+        onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined}
+      />
+      <main className="app">
         <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
@@ -388,6 +408,7 @@ export function App() {
         </Suspense>
         {tab === "records" && <Records />}
       </main>
+      </div>
       <TabBar active={tab} onChange={setTab} tabs={tg ? TABS : WEB_TABS} />
       {notifications && (
         <Notifications

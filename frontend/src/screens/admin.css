@@ -20,7 +20,7 @@
 
 .admin-refresh {
   border: 1px solid var(--line);
-  background: var(--card);
+  background: var(--control);
   color: var(--text);
   border-radius: 999px;
   padding: 8px 16px;
@@ -60,7 +60,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--well);
   color: var(--text);
   font: inherit;
   margin: 4px 0 12px;
@@ -243,7 +243,7 @@
 }
 .admin-button {
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--well);
   color: var(--text);
   border-radius: 10px;
   padding: 8px 14px;
@@ -296,7 +296,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--well);
   color: var(--text);
   font: inherit;
   font-size: 16px;
@@ -356,7 +356,7 @@
   font: inherit;
   font-size: 16px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--well);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 10px 12px;
@@ -377,7 +377,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--well);
   color: var(--text);
   font: inherit;
 }

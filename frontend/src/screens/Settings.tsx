@@ -1,7 +1,7 @@
 /**
  * The website's settings: when the summaries come, which unprompted coach
  * messages are on, what the coach remembers, pausing Garmin and deleting the
- * account. The same choices the bot offers under ⚙️, stored on the same row,
+ * account. The same choices the bot offers in its settings, stored on the same row,
  * so a change here is a change in Telegram too.
  *
  * Preferences save on change. Everything that touches more than a preference
@@ -18,6 +18,9 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { Icon } from "../components/icons";
+import { plain } from "../format";
+import { g, setGender } from "../gender";
 import { FeedbackForm } from "../components/FeedbackForm";
 import { addPasskey, listPasskeys, passkeysSupported, removePasskey, type PasskeyRow } from "../passkeys";
 import "./settings.css";
@@ -58,7 +61,9 @@ function hourLabel(h: number) {
   return `${String(h).padStart(2, "0")}:00`;
 }
 
-export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDeleted(): void }) {
+export function Settings({ onLoggedOut, onDeleted, onLogout, onTelegram }: {
+  onLoggedOut(): void; onDeleted(): void; onLogout(): void; onTelegram(): void;
+}) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [profile, setProfile] = useState<CoachProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -66,7 +71,7 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
 
   const fail = (err: unknown) => {
     if (err instanceof LoggedOutError) return onLoggedOut();
-    setNotice("לא הצלחתי לשמור. בדוק את החיבור ונסה שוב.");
+    setNotice("לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב.");
   };
 
   useEffect(() => {
@@ -77,8 +82,11 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
   const save = async (changes: Partial<SettingsData>) => {
     setNotice(null);
     try {
-      setData(await settingsApi.save(changes));
-      setNotice("✅ נשמר");
+      const next = await settingsApi.save(changes);
+      setData(next);
+      // The photos and the wording follow at once.
+      if ("gender_choice" in changes) setGender(next.gender_choice === "none" ? null : next.gender_choice ?? next.gender_garmin);
+      setNotice("נשמר");
     } catch (err) {
       fail(err);
     }
@@ -91,7 +99,7 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
     try {
       const { job } = await settingsApi.act(action, noteId);
       const result = await waitForJob(job, 60_000);
-      setNotice(result.message ?? null);
+      setNotice(result.message ? plain(result.message) : null);
       if (action === "delete_note" || action === "clear_notes") setProfile(await settingsApi.profile());
       else setData(await settingsApi.get());
     } catch (err) {
@@ -114,7 +122,7 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
       {notice && <p className="settings-notice" role="status">{notice}</p>}
 
       <section className="card settings-card">
-        <h2>🔔 סיכומים</h2>
+        <h2 className="ct"><Icon name="bell" size={20} />סיכומים</h2>
         <label className="auth-field">
           סיכום יומי
           <select
@@ -157,7 +165,7 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
       </section>
 
       <section className="card settings-card">
-        <h2>😴 שינה</h2>
+        <h2 className="ct"><Icon name="moon" size={20} />שינה</h2>
         <label className="auth-field">
           יעד שינה ללילה
           <select
@@ -171,7 +179,26 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
       </section>
 
       <section className="card settings-card">
-        <h2>📣 הודעות מהמאמן</h2>
+        <h2 className="ct"><Icon name="user" size={20} />התאמה אישית</h2>
+        <label className="auth-field">
+          לשון פנייה ותמונות
+          <select
+            value={data.gender_choice ?? "auto"}
+            onChange={(e) => save({ gender_choice: e.target.value === "auto" ? null : (e.target.value as "male" | "female" | "none") })}
+          >
+            <option value="auto">אוטומטי מ־Garmin{data.gender_garmin ? ` (${data.gender_garmin === "female" ? "נקבה" : "זכר"})` : ""}</option>
+            <option value="male">זכר</option>
+            <option value="female">נקבה</option>
+            <option value="none">בלי העדפה</option>
+          </select>
+        </label>
+        <p className="settings-hint">
+          {data.gender_garmin ? "הערך נלקח מהפרופיל שלך ב־Garmin." : "Garmin עוד לא העבירה את הערך הזה, ולכן ברירת המחדל ניטרלית."} הוא משפיע על התמונות, על מפת השרירים ועל הניסוח, ולא על רמת הקושי של האימונים.
+        </p>
+      </section>
+
+      <section className="card settings-card">
+        <h2 className="ct"><Icon name="chat" size={20} />הודעות מהמאמן</h2>
         <label className="auth-check">
           <input
             type="checkbox"
@@ -191,13 +218,13 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
       </section>
 
       <section className="card settings-card">
-        <h2>👤 מה המאמן יודע עליך</h2>
+        <h2 className="ct"><Icon name="user" size={20} />מה המאמן יודע עליך</h2>
         {!profile ? (
           <p className="auth-text">טוען…</p>
         ) : (
           <>
             {Object.keys(profile.profile).length === 0 ? (
-              <p className="auth-text">עוד לא נשמר פרופיל. ספר למאמן בשיחה על הימים, הציוד והמטרות שלך.</p>
+              <p className="auth-text">עוד לא נשמר פרופיל. {g("ספר", "ספרי", "אפשר לספר")} למאמן בשיחה על הימים, הציוד והמטרות שלך.</p>
             ) : (
               <ul className="settings-facts">
                 {Object.entries(profile.profile).map(([k, v]) => (
@@ -207,12 +234,12 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
             )}
             {profile.notes.length > 0 && (
               <>
-                <h3>📝 דברים שהמאמן זוכר</h3>
+                <h3>דברים שהמאמן זוכר</h3>
                 <ul className="settings-notes">
                   {profile.notes.map((n) => (
                     <li key={n.id}>
                       <span>{n.text}</span>
-                      <button aria-label="מחק את הזיכרון הזה" disabled={busy} onClick={() => act("delete_note", n.id)}>🗑</button>
+                      <button className="icon-only" aria-label="מחיקת הזיכרון הזה" disabled={busy} onClick={() => act("delete_note", n.id)}><Icon name="trash" size={18} /></button>
                     </li>
                   ))}
                 </ul>
@@ -221,21 +248,21 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
                   disabled={busy}
                   onClick={() => window.confirm("למחוק את כל הזיכרונות של המאמן?") && act("clear_notes")}
                 >
-                  🧹 מחק את כל הזיכרונות
+                  מחיקת כל הזיכרונות
                 </button>
               </>
             )}
-            <p className="auth-note">לשינוי פרטים, פשוט ספר למאמן בשיחה.</p>
+            <p className="auth-note">לשינוי פרטים, {g("ספר", "ספרי", "אפשר לספר")} למאמן בשיחה.</p>
           </>
         )}
       </section>
 
       <section className="card settings-card">
-        <h2>⌚ Garmin</h2>
+        <h2 className="ct"><Icon name="watch" size={20} />Garmin</h2>
         {data.garmin.paused ? (
           <>
             <p className="auth-text">הסנכרון מושהה. כל הנתונים נשמרו.</p>
-            <button className="auth-primary" disabled={busy} onClick={() => act("resume_garmin")}>✅ חזור לפעולה</button>
+            <button className="auth-primary" disabled={busy} onClick={() => act("resume_garmin")}>חידוש הסנכרון</button>
           </>
         ) : (
           <>
@@ -248,7 +275,7 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
               disabled={busy}
               onClick={() => window.confirm("לעצור את הסנכרון והסיכומים? הנתונים נשמרים, וחזרה היא לחיצה אחת.") && act("pause_garmin")}
             >
-              🔌 עצור סנכרון
+              השהיית הסנכרון
             </button>
           </>
         )}
@@ -257,6 +284,15 @@ export function Settings({ onLoggedOut, onDeleted }: { onLoggedOut(): void; onDe
       <FeedbackForm context="settings" onLoggedOut={onLoggedOut} />
 
       {data.email !== null && passkeysSupported() && <Passkeys onLoggedOut={onLoggedOut} />}
+
+      {/* On a phone the top bar has no room for these two. */}
+      <section className="card settings-card">
+        <h2 className="ct"><Icon name="logout" size={20} />החשבון</h2>
+        <div className="settings-row">
+          <button className="settings-secondary" onClick={onTelegram}><Icon name="send" size={18} />המשך בטלגרם</button>
+          <button className="settings-secondary" onClick={onLogout}><Icon name="logout" size={18} />התנתקות</button>
+        </div>
+      </section>
 
       <DeleteAccount hasPassword={data.email !== null} onLoggedOut={onLoggedOut} onDeleted={onDeleted} />
     </main>
@@ -278,10 +314,10 @@ function DeleteAccount({ hasPassword, onLoggedOut, onDeleted }: { hasPassword: b
       setPassword("");
       const result = await waitForJob(job, 60_000);
       if (result.ok) return onDeleted();
-      setError(result.message ?? "לא הצלחתי למחוק. נסה שוב.");
+      setError(result.message ?? "לא הצלחתי למחוק. אפשר לנסות שוב.");
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. אפשר לנסות שוב.");
     } finally {
       setBusy(false);
     }
@@ -289,7 +325,7 @@ function DeleteAccount({ hasPassword, onLoggedOut, onDeleted }: { hasPassword: b
 
   return (
     <section className="card settings-card settings-danger">
-      <h2>⚠️ מחיקת החשבון</h2>
+      <h2 className="ct"><Icon name="alert" size={20} />מחיקת החשבון</h2>
       {!open ? (
         <button className="settings-secondary danger" onClick={() => setOpen(true)}>מחיקת החשבון…</button>
       ) : (
@@ -305,13 +341,13 @@ function DeleteAccount({ hasPassword, onLoggedOut, onDeleted }: { hasPassword: b
             </label>
           )}
           <label className="auth-field">
-            כדי לאשר, הקלד: מחק
+            כדי לאשר, צריך להקליד: מחק
             <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </label>
           {error && <p className="auth-error" role="alert">{error}</p>}
           <div className="settings-row">
             <button className="auth-primary danger" disabled={busy || confirm.trim() !== "מחק"} onClick={submit}>
-              {busy ? "מוחק…" : "🗑 מחק הכל"}
+              {busy ? "מוחק…" : "מחיקת הכול"}
             </button>
             <button className="settings-secondary" disabled={busy} onClick={() => setOpen(false)}>ביטול</button>
           </div>
@@ -347,7 +383,7 @@ function Passkeys({ onLoggedOut }: { onLoggedOut(): void }) {
       await load();
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setNotice({ text: err instanceof ApiError ? err.message : "משהו השתבש. נסה שוב.", bad: true });
+      setNotice({ text: err instanceof ApiError ? err.message : "משהו השתבש. אפשר לנסות שוב.", bad: true });
     } finally {
       setBusy(false);
     }
@@ -357,7 +393,7 @@ function Passkeys({ onLoggedOut }: { onLoggedOut(): void }) {
 
   return (
     <section className="card settings-card">
-      <h2>🔑 כניסה עם Face ID או טביעת אצבע</h2>
+      <h2 className="ct"><Icon name="key" size={20} />כניסה עם Face ID או טביעת אצבע</h2>
       <p className="auth-text">
         אחרי שמוסיפים את המכשיר, נכנסים לאתר בלי להקליד סיסמה. הסיסמה ממשיכה לעבוד כרגיל.
       </p>
@@ -375,15 +411,15 @@ function Passkeys({ onLoggedOut }: { onLoggedOut(): void }) {
               {confirming === p.id ? (
                 <span className="passkey-confirm">
                   <button className="settings-secondary danger" disabled={busy} onClick={() => run(() => removePasskey(p.id), "מפתח הגישה נמחק.")}>
-                    מחק
+                    מחיקה
                   </button>
                   <button className="settings-secondary" disabled={busy} onClick={() => setConfirming(null)}>
                     ביטול
                   </button>
                 </span>
               ) : (
-                <button className="settings-secondary" disabled={busy} onClick={() => setConfirming(p.id)}>
-                  🗑
+                <button className="icon-only" aria-label={`מחיקת ${p.name}`} disabled={busy} onClick={() => setConfirming(p.id)}>
+                  <Icon name="trash" size={18} />
                 </button>
               )}
             </li>
@@ -391,7 +427,7 @@ function Passkeys({ onLoggedOut }: { onLoggedOut(): void }) {
         </ul>
       )}
       <button className="settings-secondary" disabled={busy} onClick={() => run(addPasskey, "נוסף. בפעם הבאה אפשר להיכנס בלי סיסמה.")}>
-        ➕ הוסף את המכשיר הזה
+        <Icon name="plus" size={18} />הוספת המכשיר הזה
       </button>
       {notice && <p className={notice.bad ? "auth-error" : "auth-note"}>{notice.text}</p>}
     </section>

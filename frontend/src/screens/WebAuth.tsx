@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, webAuth } from "../api";
 import { loginWithPasskey, passkeysSupported } from "../passkeys";
+import { Icon } from "../components/icons";
 import "./webauth.css";
 
 export type WebStart =
@@ -84,14 +85,14 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       return <Link token={token} go={setView} />;
     case "link-check-email":
       return (
-        <Notice title="בדוק את המייל 📬" go={setView}>
-          שלחנו קישור אימות לכתובת שבחרת. אחרי שתפתח אותו, אפשר להתחבר לאתר עם המייל והסיסמה החדשים.
+        <Notice title="המייל בדרך" go={setView}>
+          שלחנו קישור אימות לכתובת שבחרת. אחרי שפותחים אותו, אפשר להתחבר לאתר עם המייל והסיסמה החדשים.
           <SenderHint />
         </Notice>
       );
     case "linked":
       return (
-        <Notice title="מחובר ✅" go={setView}>
+        <Notice title="החשבון מחובר" go={setView}>
           מעכשיו אפשר להתחבר לאתר עם המייל והסיסמה שבחרת. אותם נתונים ואותה שיחה עם המאמן, כמו בטלגרם.
         </Notice>
       );
@@ -99,14 +100,14 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       return <Notice title="מאמת…" />;
     case "check-email":
       return (
-        <Notice title="בדוק את המייל 📬" go={setView}>
+        <Notice title="המייל בדרך" go={setView}>
           אם הכתובת תקינה, שלחנו אליה מייל עם קישור.
           <SenderHint />
         </Notice>
       );
     case "verified":
       return (
-        <Notice title="המייל אומת ✅" go={setView}>
+        <Notice title="המייל אומת" go={setView}>
           הבקשה שלך עברה לאישור. נשלח לך מייל ברגע שהיא תאושר, ואז אפשר יהיה להתחבר.
           <SenderHint waiting />
         </Notice>
@@ -119,7 +120,7 @@ export function WebAuth({ start, onLoggedIn }: { start: WebStart; onLoggedIn(): 
       );
     case "reset-done":
       return (
-        <Notice title="הסיסמה עודכנה ✅" go={setView}>
+        <Notice title="הסיסמה עודכנה" go={setView}>
           נותקת מכל המכשירים. אפשר להתחבר עכשיו עם הסיסמה החדשה.
         </Notice>
       );
@@ -187,7 +188,7 @@ function Login({ go, onLoggedIn }: { go: Go; onLoggedIn(): void }) {
         <Field label="מייל" type="email" autoComplete="username" value={email} onChange={setEmail} />
         <Field label="סיסמה" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
         <FormError error={form.error} />
-        <button className="auth-primary" disabled={form.busy}>התחבר</button>
+        <button className="auth-primary" disabled={form.busy}>התחברות</button>
       </form>
       <PasskeyLogin onLoggedIn={onLoggedIn} />
       <div className="auth-links">
@@ -211,7 +212,7 @@ function PasskeyLogin({ onLoggedIn }: { onLoggedIn(): void }) {
       await loginWithPasskey();
       onLoggedIn();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. אפשר לנסות שוב.");
     } finally {
       setBusy(false);
     }
@@ -220,7 +221,7 @@ function PasskeyLogin({ onLoggedIn }: { onLoggedIn(): void }) {
   return (
     <div className="auth-passkey">
       <button type="button" className="auth-passkey-btn" disabled={busy} onClick={start}>
-        🔑 כניסה עם Face ID או טביעת אצבע
+        <Icon name="key" size={18} />כניסה עם Face ID או טביעת אצבע
       </button>
       <FormError error={error} />
     </div>
@@ -256,7 +257,7 @@ function Register({ go }: { go: Go }) {
           <span>קראתי ואני מסכים לתנאי השימוש ולמדיניות הפרטיות</span>
         </label>
         <FormError error={form.error} />
-        <button className="auth-primary" disabled={form.busy}>שלח בקשה</button>
+        <button className="auth-primary" disabled={form.busy}>שליחת הבקשה</button>
       </form>
       <p className="auth-note">כל בקשה עוברת אישור ידני לפני שאפשר להתחבר.</p>
       <div className="auth-links">
@@ -279,7 +280,7 @@ function Link({ token, go }: { token: string; go: Go }) {
   return (
     <Shell title="כניסה לאתר">
       <p className="auth-text auth-lead">
-        בחר מייל וסיסמה לחשבון שלך מהטלגרם. באתר יחכו לך אותם נתונים ואותה שיחה עם המאמן.
+        כאן קובעים מייל וסיסמה לחשבון שלך מהטלגרם. באתר יחכו לך אותם נתונים ואותה שיחה עם המאמן.
       </p>
       <form onSubmit={form.submit} className="auth-form">
         <Field label="שם" autoComplete="given-name" value={name} onChange={setName} maxLength={60} />
@@ -312,7 +313,7 @@ function Forgot({ go }: { go: Go }) {
       <form onSubmit={form.submit} className="auth-form">
         <Field label="מייל" type="email" autoComplete="email" value={email} onChange={setEmail} />
         <FormError error={form.error} />
-        <button className="auth-primary" disabled={form.busy}>שלח קישור לאיפוס</button>
+        <button className="auth-primary" disabled={form.busy}>שליחת קישור לאיפוס</button>
       </form>
       <div className="auth-links">
         <button type="button" onClick={() => go("login")}>חזרה להתחברות</button>
@@ -421,7 +422,7 @@ function useSubmit(action: () => Promise<void>) {
     try {
       await action();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. אפשר לנסות שוב.");
     } finally {
       setBusy(false);
     }

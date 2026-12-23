@@ -7,7 +7,7 @@ type HistoryStatus = { status: "none" | "pending" | "running" | "done" | "paused
 const POLL_MS = 60_000;
 
 /**
- * "📥 Loading your history, 63%" while the nightly import is still going.
+ * "Loading your history, 63%" while the nightly import is still going.
  * Hidden once it's done, and for users it hasn't started for.
  */
 export function HistoryBanner() {
@@ -41,12 +41,12 @@ export function HistoryBanner() {
   if (!state || state.status === "none" || state.status === "done") return null;
 
   if (state.status === "paused") {
-    return <div className="banner">📥 ייבוא ההיסטוריה מחכה לחיבור מחדש של Garmin בבוט</div>;
+    return <div className="banner">ייבוא ההיסטוריה מחכה לחיבור מחדש של Garmin בבוט</div>;
   }
 
   return (
     <div className="banner" role="status">
-      📥 טוען את השנה האחרונה שלך מ-Garmin, <span className="num">{state.percent}%</span>
+      השנה האחרונה שלך נטענת מ־Garmin, <span className="num">{state.percent}%</span>
       <div className="bar">
         <span style={{ "--p": `${Math.max(state.percent, 3)}%` } as CSSProperties} />
       </div>

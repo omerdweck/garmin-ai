@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { iconOfEmoji } from "../sports";
+import { Icon } from "./icons";
 import { chat, LoggedOutError, type BuilderOptions, type BuildRequest } from "../api";
 
 /**
- * "🏋️ אימון חדש עם המאמן" on the website - the bot's builder as one small
+ * "אימון חדש עם המאמן" on the website - the bot's builder as one small
  * form: sport, by time or distance, how much, focus, and optionally a day.
  * The request goes to the coach like a typed question; the built workout
  * comes back as an ordinary card in the chat (and in Telegram).
@@ -47,7 +49,7 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
   if (!open) {
     return (
       <button className="card-action builder-open" disabled={disabled} onClick={show}>
-        🏋️ אימון חדש עם המאמן
+        <Icon name="plus" size={18} />אימון חדש עם המאמן
       </button>
     );
   }
@@ -65,18 +67,18 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
   function submit() {
     if (!current || !amountOk || disabled) return;
     const amount = mode === "t" ? minutes : metres;
-    const size = mode === "t" ? `${minutes} דק'` : isSwim ? `${metres.toLocaleString("he-IL")} מ'` : `${metres / 1000} ק"מ`;
+    const size = mode === "t" ? `${minutes} דק׳` : isSwim ? `${metres.toLocaleString("he-IL")} מ׳` : `${metres / 1000} ק״מ`;
     const focusLabel = current.focus.find((f) => f.key === focus)?.label ?? "";
     const dayLabel = options?.days.find((d) => d.date === day)?.label;
-    const summary = `🏋️ בנה לי: ${current.emoji} ${current.label} · ${size} · ${focusLabel}${dayLabel ? ` · ${dayLabel}` : ""}`;
+    const summary = `אימון חדש: ${[current.label, size, focusLabel, dayLabel].filter(Boolean).join(", ")}`;
     onBuild(summary, { sport, mode, amount, focus, ...(day ? { day } : {}) });
     setOpen(false);
   }
 
   return (
     <article className="card proposal builder">
-      <h3 className="card-title">🏋️ אימון חדש עם המאמן</h3>
-      {failed && <p className="proposal-note">לא הצלחתי לטעון את האפשרויות. נסה שוב בעוד רגע.</p>}
+      <h3 className="card-title">אימון חדש עם המאמן</h3>
+      {failed && <p className="proposal-note">לא הצלחתי לטעון את האפשרויות. אפשר לנסות שוב בעוד רגע.</p>}
       {!options && !failed && <div className="skeleton" style={{ height: 120 }} />}
       {options && current && (
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -84,7 +86,7 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
             {options.sports.map((s) => (
               <button type="button" key={s.key} role="radio" aria-checked={s.key === sport}
                 className={`card-action ${s.key === sport ? "primary" : ""}`} onClick={() => pick(s.key)}>
-                {s.emoji} {s.label}
+                <Icon name={iconOfEmoji(s.emoji)} size={18} />{s.label}
               </button>
             ))}
           </div>
@@ -92,9 +94,9 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
           {current.distance && (
             <div className="builder-chips" role="radiogroup" aria-label="לפי">
               <button type="button" role="radio" aria-checked={mode === "t"}
-                className={`card-action ${mode === "t" ? "primary" : ""}`} onClick={() => setMode("t")}>⏱ לפי זמן</button>
+                className={`card-action ${mode === "t" ? "primary" : ""}`} onClick={() => setMode("t")}>לפי זמן</button>
               <button type="button" role="radio" aria-checked={mode === "d"}
-                className={`card-action ${mode === "d" ? "primary" : ""}`} onClick={() => setMode("d")}>📏 לפי מרחק</button>
+                className={`card-action ${mode === "d" ? "primary" : ""}`} onClick={() => setMode("d")}>לפי מרחק</button>
             </div>
           )}
 
@@ -102,13 +104,13 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
             <div className="builder-chips" aria-label="משך">
               {options.durations.map((m) => (
                 <button type="button" key={m} className={`card-action ${m === minutes ? "primary" : ""}`}
-                  onClick={() => setMinutes(m)}>{m} דק'</button>
+                  onClick={() => setMinutes(m)}>{m} דק׳</button>
               ))}
               <label className="proposal-day">
                 אחר
                 <input type="number" inputMode="numeric" min={options.minutes.min} max={options.minutes.max}
                   value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="דקות" />
-                דק'
+                דק׳
               </label>
             </div>
           ) : (
@@ -116,7 +118,7 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
               מרחק
               <input inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)}
                 placeholder={isSwim ? "1500" : "5.5"} aria-label={isSwim ? "מטרים" : "קילומטרים"} />
-              {isSwim ? "מ'" : 'ק"מ'}
+              {isSwim ? "מ׳" : "ק״מ"}
             </label>
           )}
 
@@ -138,15 +140,15 @@ export function WorkoutBuilder({ disabled, onBuild, onLoggedOut }: {
           {!amountOk && (
             <p className="proposal-note">
               {mode === "t"
-                ? `משך בין ${options.minutes.min} ל־ ${options.minutes.max} דקות.`
+                ? `משך בין ${options.minutes.min} ל־${options.minutes.max} דקות.`
                 : range && (isSwim
-                  ? `מרחק בין ${range.min} ל־ ${range.max} מטר.`
-                  : `מרחק בין ${range.min / 1000} ל־ ${range.max / 1000} ק"מ.`)}
+                  ? `מרחק בין ${range.min} ל־${range.max} מטר.`
+                  : `מרחק בין ${range.min / 1000} ל־${range.max / 1000} ק״מ.`)}
             </p>
           )}
 
           <div className="proposal-actions">
-            <button type="submit" className="card-action primary" disabled={!amountOk || disabled}>🛠 בנה אימון</button>
+            <button type="submit" className="card-action primary" disabled={!amountOk || disabled}>בניית האימון</button>
             <button type="button" className="card-action" onClick={() => setOpen(false)}>ביטול</button>
           </div>
         </form>

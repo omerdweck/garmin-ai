@@ -7,6 +7,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ApiError, LoggedOutError, connectGarmin, waitForGarmin } from "../api";
+import { Icon } from "../components/icons";
 import "./webauth.css";
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06:00-23:00
@@ -37,7 +38,7 @@ export function GarminConnect({
       await connectGarmin(email.trim(), password, hour === "" ? null : Number(hour));
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. נסה שוב.");
+      setError(err instanceof ApiError ? err.message : "אין חיבור לשרת. אפשר לנסות שוב.");
       setStage("form");
       return;
     }
@@ -52,7 +53,7 @@ export function GarminConnect({
       <main className="auth-page">
         <div className="brand" aria-label="Garmin Assistant"><b>Garmin</b><span>Assistant</span></div>
         <section className="card auth-card">
-          <h1>{stage === "waiting" ? "מחובר! ✅" : "החיבור נקלט"}</h1>
+          <h1>{stage === "waiting" ? "Garmin מחובר" : "החיבור נקלט"}</h1>
           <p className="auth-text">
             {stage === "waiting"
               ? "מכין את החשבון ומושך את הנתונים מגרמין…"
@@ -95,15 +96,15 @@ export function GarminConnect({
           </label>
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="auth-primary" disabled={busy}>
-            {busy ? "מתחבר לגרמין… עד דקה" : "חבר את Garmin"}
+            {busy ? "החיבור מתבצע… עד דקה" : "חיבור Garmin"}
           </button>
         </form>
         <p className="auth-note">
-          🔒 הסיסמה נשלחת ישירות לגרמין ולא נשמרת אצלנו. נשמר רק מפתח גישה מוצפן, ואפשר לנתק אותו בכל רגע.
+          <Icon name="lock" size={15} /> הסיסמה נשלחת ישירות לגרמין ולא נשמרת אצלנו. נשמר רק מפתח גישה מוצפן, ואפשר לנתק אותו בכל רגע.
           חשבונות Garmin עם אימות דו שלבי עדיין לא נתמכים.
         </p>
         <div className="auth-links">
-          <button type="button" onClick={onTelegram}>מעדיף לחבר דרך הבוט בטלגרם ✈️</button>
+          <button type="button" onClick={onTelegram}>חיבור דרך הבוט בטלגרם</button>
         </div>
       </section>
     </main>

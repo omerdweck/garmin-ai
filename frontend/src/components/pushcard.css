@@ -1,5 +1,4 @@
 .push-card {
-  background: var(--card);
   border-radius: var(--radius, 20px);
   padding: 16px 18px;
   margin: 0 0 20px;
@@ -65,8 +64,8 @@
 }
 
 .push-primary {
-  background: var(--accent);
-  color: #111214;
+  background: var(--fill);
+  color: var(--on-orange);
 }
 
 .push-secondary {
