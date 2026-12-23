@@ -1,0 +1,214 @@
+/* The circle beside the bell and its menu. */
+
+.profile {
+  position: relative;
+}
+
+.profile > .avatar {
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.profile > .avatar:active {
+  transform: scale(0.95);
+  transition-duration: 0.08s;
+}
+
+.profile > .avatar img {
+  border-radius: 50%;
+}
+
+/* A sync in progress runs around the circle. */
+.avatar.syncing::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--orange-hi);
+  animation: avatar-spin 0.9s linear infinite;
+}
+
+@keyframes avatar-spin {
+  to { transform: rotate(1turn); }
+}
+
+.avatar-stale {
+  position: absolute;
+  bottom: 0;
+  inset-inline-end: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.profile-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 10px);
+  inset-inline-start: 0;
+  width: 264px;
+  padding: 8px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(255, 246, 236, 0.13), rgba(255, 246, 236, 0.03) 45%), rgba(22, 18, 16, 0.86);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--tile-shadow), 0 26px 50px -18px #000;
+  transform-origin: calc(100% - 22px) 0;
+  animation: profile-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes profile-in {
+  from { opacity: 0; transform: scale(0.94); }
+}
+
+.profile-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.profile-menu > button:hover:not(:disabled) {
+  background: rgba(255, 246, 236, 0.07);
+}
+
+.profile-menu > button:disabled {
+  cursor: default;
+}
+
+.profile-menu .icon-svg {
+  flex: none;
+  color: var(--orange);
+}
+
+.profile-menu small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.profile-menu small.stale {
+  color: var(--warn);
+}
+
+.profile-who {
+  display: grid;
+  margin: 0 0 6px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.profile-who bdi {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.profile-initials {
+  display: grid;
+  grid-template-columns: 1fr 58px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.profile-initials input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.profile-initials button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--orange-hi);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-initials button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.profile-error {
+  margin: 6px 12px;
+  font-size: 13.5px;
+  color: #ffb3ad;
+}
+
+/* The sidebar's layout puts the circle at the far left: open towards the page. */
+@media (min-width: 1000px) {
+  .profile-menu {
+    inset-inline: auto 0;
+    transform-origin: 22px 0;
+  }
+}
+
+.crop {
+  position: relative;
+  margin: 4px auto 14px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--orange);
+  touch-action: none;
+  cursor: grab;
+}
+
+.crop:active {
+  cursor: grabbing;
+}
+
+.crop img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  user-select: none;
+}
+
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.crop-zoom input {
+  flex: 1;
+  accent-color: var(--orange);
+}
+
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}

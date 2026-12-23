@@ -99,8 +99,7 @@ p {
 .glass,
 .tabbar,
 .arrow,
-.icon-button,
-.sync-button {
+.icon-button {
   background: var(--control);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -195,8 +194,7 @@ p {
 /* ---- controls -------------------------------------------------------------- */
 
 .arrow,
-.icon-button,
-.sync-button {
+.icon-button {
   border: 0;
   box-shadow: var(--tile-shadow), 0 8px 18px -8px rgba(0, 0, 0, 0.8);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s;
@@ -246,7 +244,6 @@ p {
 .push-primary,
 .more,
 .notif-pill,
-.notif-markall:not(:disabled),
 .feedback-kinds button.on {
   color: var(--on-orange);
   background: var(--fill);
@@ -265,13 +262,13 @@ p {
 }
 
 /* Feedback on the press itself, and quick to let go. */
-:is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .auth-passkey-btn, .push-primary, .push-secondary, .pill-button, .notif-pill, .icon-button, .sync-button, .arrow, .more, .glass-seg button, .tabbar button, .telegram-button, .logout-button, .feedback-kinds button):active:not(:disabled) {
+:is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .auth-passkey-btn, .push-primary, .push-secondary, .pill-button, .notif-pill, .icon-button, .arrow, .more, .glass-seg button, .tabbar button, .telegram-button, .logout-button, .feedback-kinds button):active:not(:disabled) {
   transform: scale(0.96);
   transition-duration: 0.08s;
 }
 
 @media (hover: hover) {
-  :is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .pill-button, .icon-button, .sync-button, .arrow, .more, .telegram-button, .logout-button):hover:not(:disabled) {
+  :is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .pill-button, .icon-button, .arrow, .more, .telegram-button, .logout-button):hover:not(:disabled) {
     filter: brightness(1.1);
   }
 }
@@ -448,14 +445,6 @@ textarea {
 
 .page-subtitle {
   font-size: 15px;
-}
-
-.sync-status {
-  margin: 0;
-}
-
-.sync-status.stale .sync-dot {
-  background: var(--warn);
 }
 
 @media (min-width: 1000px) {
@@ -698,34 +687,6 @@ textarea {
   cursor: pointer;
 }
 
-.why .icon-svg {
-  transition: transform var(--spring);
-}
-
-.why[aria-expanded="true"] .icon-svg {
-  transform: rotate(180deg);
-}
-
-.fold {
-  display: grid;
-  grid-template-rows: 0fr;
-  margin-top: -14px;
-  opacity: 0;
-  visibility: hidden;
-  transition: grid-template-rows var(--spring), opacity 0.25s, visibility 0.42s;
-}
-
-.fold.open {
-  grid-template-rows: 1fr;
-  margin-top: 0;
-  opacity: 1;
-  visibility: visible;
-}
-
-.fold > div {
-  overflow: hidden;
-}
-
 .reasons {
   list-style: none;
   margin: 0;
@@ -755,54 +716,9 @@ textarea {
   color: var(--muted);
 }
 
-.gauges {
-  display: grid;
-  gap: var(--gap);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.gauge {
-  border: 0;
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 6px;
-  padding: 16px 8px;
-}
-
-.gauge > svg.arc {
-  width: 100%;
-  max-width: 112px;
-}
-
 .arc text {
   font: 700 19px "Heebo", sans-serif;
   fill: var(--text);
-}
-
-.gauge .t {
-  display: grid;
-  justify-items: center;
-}
-
-.gauge .ct {
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.9rem;
-}
-
-.gauge .big {
-  font-size: 1.45rem;
-  font-weight: 700;
-  line-height: 1.15;
-}
-
-.gauge .sub {
-  font-size: 0.8rem;
-}
-
-.gauge .when {
-  display: none;
 }
 
 .plan {
@@ -810,20 +726,6 @@ textarea {
   isolation: isolate;
   display: grid;
   gap: 18px;
-}
-
-.plan-photo {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.42;
-}
-
-.plan-photo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(270deg, rgba(14, 12, 11, 0.95) 6%, rgba(14, 12, 11, 0.7) 46%, rgba(14, 12, 11, 0.2));
 }
 
 .plan-row {
@@ -1404,74 +1306,6 @@ button.cell {
     max-width: 28ch;
   }
 
-  .gauges {
-    grid-template-columns: 1fr;
-  }
-
-  .gauge {
-    grid-template-columns: 1fr 128px;
-    align-items: center;
-    justify-items: start;
-    text-align: start;
-    padding: 16px 20px;
-  }
-
-  .gauge > svg.arc {
-    grid-column: 2;
-    grid-row: 1;
-    max-width: 128px;
-  }
-
-  .gauge .t {
-    justify-items: start;
-    gap: 3px;
-  }
-
-  .gauge .ct {
-    flex-direction: row;
-    gap: 8px;
-    font-size: 1rem;
-  }
-
-  .gauge .big {
-    font-size: 2.1rem;
-    letter-spacing: -0.02em;
-  }
-
-  .gauge .sub {
-    font-size: 0.88rem;
-  }
-
-  .gauge .when {
-    display: inline;
-  }
-
-  .plan {
-    min-height: 240px;
-    align-content: center;
-    padding: 26px;
-  }
-
-  .plan > :not(.plan-photo) {
-    width: 60%;
-  }
-
-  .plan-photo {
-    inset: 0 auto 0 0;
-    width: 62%;
-    opacity: 0.8;
-    -webkit-mask: linear-gradient(90deg, #000 45%, transparent);
-    mask: linear-gradient(90deg, #000 45%, transparent);
-  }
-
-  .plan-photo::after {
-    background: rgba(14, 12, 11, 0.25);
-  }
-
-  .plan .cell {
-    padding: 14px 2px;
-  }
-
   .metric-tile {
     padding: 18px 20px;
   }
@@ -1781,7 +1615,6 @@ button.cell {
   margin: 0;
 }
 
-.race-hero .verdict,
 .year-hero .verdict {
   font-size: clamp(1.7rem, 6vw, 2.4rem);
   overflow-wrap: anywhere;
@@ -1902,7 +1735,7 @@ button.cell {
 @media (min-width: 1000px) {
   .coach-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--gap);
     align-items: start;
   }
@@ -1920,9 +1753,13 @@ button.cell {
     padding: 14px;
   }
 
-  .coach-detail .photo {
-    height: 220px;
-    border-radius: var(--radius-sm);
+  .coach-layout.with-detail {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  /* Alone, the conversation keeps a line length that can be read. */
+  .coach-layout:not(.with-detail) .bubble {
+    max-width: min(82%, 720px);
   }
 
   .health > .dates {
@@ -1950,19 +1787,24 @@ button.cell {
 @media (min-width: 1000px) {
   .board > .range-seg,
   .board > .range-nav {
-    grid-column: span 6;
+    grid-column: 1 / -1;
     margin: 0;
-    align-self: center;
+  }
+
+  .board > .range-seg button {
+    min-height: 50px;
+    font-size: 1.05rem;
+  }
+
+  .board > .range-nav {
+    justify-content: center;
+    gap: 22px;
   }
 }
 
 /* A number keeps its own left-to-right order but sits over its label. */
 .numbers .big,
 .records .big,
-.gauge .big {
-  text-align: right;
-}
-
 .numbers .big > bdi,
 .records .big > bdi {
   display: inline;
@@ -1997,12 +1839,6 @@ button.cell {
 .pl-items li {
   display: grid;
   gap: 2px;
-}
-
-@media (max-width: 999px) {
-  .app-bar .in-settings {
-    display: none;
-  }
 }
 
 @media (max-width: 480px) {

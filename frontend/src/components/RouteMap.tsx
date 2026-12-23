@@ -42,7 +42,7 @@ export function RouteMap({ track, color, cursor, height }: {
   track: [number, number][];
   color: string;
   cursor: [number, number] | null;
-  height: number;
+  height: number | string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);

@@ -1,6 +1,6 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { Chart, type Palette } from "../charts/Chart";
-import { metricLine, sleepStages, SLEEP_STAGES, type Band, type Point, type SleepNight, type Span } from "../charts/healthCharts";
+import { metricLine, NOT_MEASURED, sleepStages, SLEEP_STAGES, type Band, type Point, type SleepNight, type Span } from "../charts/healthCharts";
 import type { IconName } from "../components/icons";
 import { HealthDay } from "../components/HealthDay";
 import { HistoryBanner } from "../components/HistoryBanner";
@@ -58,7 +58,7 @@ function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }:
         <>
           {/* "/100" reads left to right; inside Hebrew it would flip to "100/". */}
           <b><bdi dir="ltr"><span className="num">{value === null ? "—" : value.toFixed(meta.digits ?? 0)}</span> <small>{meta.unit}</small></bdi></b>
-          <span className="sub">{day ? dayMonth(day) : data.last_week_is_total ? "סך השבוע שעבר" : "ממוצע השבוע שעבר"}</span>
+          <span className="sub">{day ? `${dayMonth(day)}${value === null ? `, ${NOT_MEASURED}` : ""}` : data.last_week_is_total ? "סך השבוע שעבר" : "ממוצע השבוע שעבר"}</span>
         </>
       )}
     >
@@ -117,14 +117,17 @@ function dayLabel(offset: number): string {
 }
 
 /** The tab's own day / not-day switch, remembered like the shared range is. */
-function useDayOption(): [DayOption, number, (offset: number) => void] {
+function useDayOption(): [DayOption, number, (offset: number) => void, ((offset: number) => void) | undefined] {
   const [active, setActive] = useState(() => {
     try { return localStorage.getItem(DAY_KEY) !== "0"; } catch { return true; }
   });
   const [offset, setOffset] = useState(0);
+  // Until a day is chosen, today gives way to the newest day that has data.
+  const [chosen, setChosen] = useState(false);
   const select = (on: boolean, at = 0) => {
     setActive(on);
     setOffset(at);
+    setChosen(true);
     try { localStorage.setItem(DAY_KEY, on ? "1" : "0"); } catch { /* no storage */ }
   };
   return [{
@@ -133,9 +136,9 @@ function useDayOption(): [DayOption, number, (offset: number) => void] {
     canGoBack: offset < DAY_MAX_OFFSET,
     canGoForward: offset > 0,
     select: (on) => select(on),
-    back: () => setOffset((o) => Math.min(o + 1, DAY_MAX_OFFSET)),
-    forward: () => setOffset((o) => Math.max(o - 1, 0)),
-  }, offset, (at) => select(true, at)];
+    back: () => { setChosen(true); setOffset((o) => Math.min(o + 1, DAY_MAX_OFFSET)); },
+    forward: () => { setChosen(true); setOffset((o) => Math.max(o - 1, 0)); },
+  }, offset, (at) => select(true, at), chosen ? undefined : setOffset];
 }
 
 /** The last seven days as buttons, oldest first: one tap instead of six arrows. */
@@ -161,7 +164,7 @@ export function Health() {
   const range = useRange();
   const gender = useGender();
   const board = useBoard("health");
-  const [day, dayOffset, pickDay] = useDayOption();
+  const [day, dayOffset, pickDay, openLatest] = useDayOption();
   const { data, error, stale } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`, true);
   const year = range.kind === "year";
   const shown = data ? METRICS.filter((m) => data.metrics[m.key]?.days.length) : [];
@@ -183,7 +186,7 @@ export function Health() {
           <div className="photo side-photo" aria-hidden="true"><img className="warm" src={`/photos/${SIDE_PHOTO[gender ?? "none"]}.jpg`} alt="" loading="lazy" style={{ objectPosition: SIDE_FOCUS[gender ?? "none"] }} /></div>
         </section>
         {day.active ? (
-          <div className={board}><HealthDay offset={dayOffset} /></div>
+          <div className={board}>{openLatest && dayOffset > 0 && <p className="sub">היום עוד לא סונכרן, ולכן מוצג היום האחרון שיש לו נתונים: {dayLabel(dayOffset)}.</p>}<HealthDay offset={dayOffset} onLatest={openLatest} /></div>
         ) : (
           <div className={board} aria-busy={stale} style={stale ? ({ opacity: 0.55 } as CSSProperties) : undefined}>
             {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} caption={m.caption} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}

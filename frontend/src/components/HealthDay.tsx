@@ -1,76 +1,19 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { apiGet, LoggedOutError, waitForJob } from "../api";
-import { onRefresh } from "../hooks/useApi";
 import { Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
-import { dayLine, SLEEP_STAGES, type TimePoint } from "../charts/healthCharts";
+import { dayLine, SLEEP_STAGES } from "../charts/healthCharts";
 import { g } from "../gender";
 import { useCountUp } from "../hooks/useCountUp";
+import { getLatestDay, useHealthDay, type Day, type Night, type TimePoint, type Totals } from "../hooks/useHealthDay";
 import { Card, ChartPlaceholder, EmptyState } from "./ui";
 import { Icon, type IconName } from "./icons";
-import { Hypnogram, type Segment } from "./marks";
-
-type Totals = {
-  steps: number | null; step_goal: number | null; distance_m: number | null;
-  calories: number | null; active_calories: number | null; floors: number | null; intensity_minutes: number | null;
-  avg_hr: number | null; resting_hr: number | null; min_hr: number | null; max_hr: number | null;
-  avg_stress: number | null;
-  battery_now: number | null; battery_high: number | null; battery_low: number | null;
-  battery_charged: number; battery_drained: number;
-};
-type Night = {
-  minutes: number; deep: number; light: number; rem: number; awake: number;
-  score: number | null; qualifier: string | null; bed: string | null; wake: string | null;
-  hrv: number | null; respiration: number | null;
-  /** Stage by stage; empty when Garmin only sent the totals. */
-  timeline: Segment[];
-};
-type Day = {
-  start: number; end: number; now: number; empty: boolean; last_reading_at: number | null;
-  summary: Totals; sleep: Night | null;
-  hr: TimePoint[]; stress: TimePoint[]; battery: TimePoint[]; steps: TimePoint[];
-};
-
-type Answer = { day: Day } | { job: string };
+import { Hypnogram } from "./marks";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
 const n = (v: number | null) => (v === null ? "—" : Math.round(v).toLocaleString("he-IL"));
 const hours = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 
 const QUALIFIER: Record<string, string> = { EXCELLENT: "מצוין", GOOD: "טוב", FAIR: "סביר", POOR: "חלש" };
-
-/**
- * One calendar day (offset 0 = today so far). The server answers at once
- * when it has the day cached; otherwise the worker fetches it from Garmin
- * and we wait on the job, the way the chat does.
- */
-function useHealthDay(offset: number) {
-  const [state, setState] = useState<{ day?: Day; error?: string; loading: boolean }>({ loading: true });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    // The day on screen stays (dimmed) until the next one is here, so its charts move to it.
-    setState((s) => ({ day: s.day, loading: true }));
-    (async () => {
-      try {
-        const answer = await apiGet<Answer>(`/api/health-day?offset=${offset}`);
-        if ("day" in answer) return live && setState({ day: answer.day, loading: false });
-        const result = (await waitForJob(answer.job, 90_000)) as { ok: boolean; message?: string; day?: Day };
-        if (!live) return;
-        setState(result.ok && result.day ? { day: result.day, loading: false } : { error: result.message ?? "הנתונים לא נטענו.", loading: false });
-      } catch (err) {
-        if (err instanceof LoggedOutError) throw err;
-        if (live) setState({ error: err instanceof Error && err.message ? err.message : "הנתונים לא נטענו.", loading: false });
-      }
-    })();
-    return () => { live = false; };
-  }, [offset, attempt]);
-  // The sync button and pull-to-refresh reload every card through
-  // refreshAll(); without this the day kept the numbers it opened with.
-  // The server drops its cached copy of today when a sync starts.
-  useEffect(() => onRefresh(async () => setAttempt((a) => a + 1)), []);
-  return { ...state, retry: () => setAttempt((a) => a + 1) };
-}
 
 /** One labelled number. Numbers and units read left to right inside the Hebrew. */
 function Stat({ label, value, unit, sub }: { label: string; value: string; unit?: string; sub?: string }) {
@@ -179,8 +122,19 @@ function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLa
   );
 }
 
-export function HealthDay({ offset }: { offset: number }) {
+/**
+ * `onLatest`: given while the tab opened on today by itself. When today has
+ * nothing yet (before the morning's sync), it is told which day does.
+ */
+export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (offset: number) => void }) {
   const { day, error, loading, retry } = useHealthDay(offset);
+  const nothing = !loading && (error !== undefined || !!day?.empty);
+  useEffect(() => {
+    if (!nothing || !onLatest) return;
+    let live = true;
+    void getLatestDay().then((latest) => live && latest && latest.offset > 0 && onLatest(latest.offset));
+    return () => { live = false; };
+  }, [nothing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hrChart = useCallback((p: Palette) => dayLine(p, {
     points: day!.hr, start: day!.start, end: day!.end, color: p.orange, unit: "bpm", restLine: day!.summary.resting_hr,

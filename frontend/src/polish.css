@@ -58,55 +58,6 @@ body {
 
 /* ---- "updated 12 minutes ago" ------------------------------------------- */
 
-.sync-status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-top: 8px;
-  min-height: 32px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.sync-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--good);
-  flex: none;
-}
-
-.sync-status.stale {
-  color: var(--warn);
-}
-
-.sync-status.stale .sync-dot {
-  background: var(--orange);
-}
-
-.sync-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.sync-button:active {
-  transform: scale(0.96);
-}
-
-.sync-note {
-  color: var(--text);
-}
-
 .spin {
   animation: spin 0.9s linear infinite;
 }
@@ -288,7 +239,6 @@ body {
 
   .tappable:active,
   .pill-button:active,
-  .sync-button:active,
   .arrow:not(:disabled):active,
   .glass-seg button:active {
     transform: none;

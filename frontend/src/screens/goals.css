@@ -1,0 +1,147 @@
+/* The goals on one screen: the race in a row, the week beside VO2max, the four forecasts, the plans. */
+
+.goals > .card,
+.forecasts > .card {
+  padding: 16px 18px;
+}
+
+.race-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+}
+
+.race-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.race-name .ct {
+  overflow-wrap: anywhere;
+}
+
+.race-name .sub {
+  margin: 2px 0 0;
+}
+
+.race-row dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 0;
+}
+
+.race-row dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.race-row dt {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.race-row dd {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--orange-hi);
+}
+
+.goals .numbers .glass-tile {
+  padding: 9px 12px;
+}
+
+.forecasts {
+  display: grid;
+  gap: var(--gap);
+}
+
+.goals-plans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 26px;
+}
+
+.goals-plans .sub {
+  margin-inline-start: 6px;
+}
+
+@media (min-width: 700px) {
+  .goals > * {
+    grid-column: 1 / -1;
+  }
+
+  .forecasts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1000px) {
+  .shell .app:has(.goals) {
+    padding-bottom: 20px;
+  }
+
+  .goals {
+    gap: 14px;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    height: calc(100dvh - 112px - var(--safe-top));
+    min-height: 590px;
+  }
+
+  .goals > .race-row,
+  .goals > .goals-plans {
+    padding-block: 11px;
+    min-height: 68px;
+  }
+
+  /* Before Garmin has forecasts there is less to show, so nothing is stretched. */
+  .goals:not(:has(.forecasts)) {
+    grid-template-rows: none;
+    align-content: start;
+    height: auto;
+    min-height: 0;
+  }
+
+  .goals:has(.goals-vo2) > .goals-week { grid-column: span 7; }
+  .goals > .goals-vo2 { grid-column: span 5; }
+
+  .goals-week,
+  .goals-vo2,
+  .forecasts > .card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .goals-week {
+    overflow: auto;
+    justify-content: space-between;
+  }
+
+  .goals .ch {
+    margin-bottom: 6px;
+  }
+
+  .forecasts {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 14px;
+    min-height: 0;
+  }
+
+  /* Four in a row: the forecast under the distance, not beside it. */
+  .forecasts .ch {
+    gap: 8px;
+  }
+
+  .forecasts .ch .sub {
+    font-size: 0.8rem;
+  }
+
+  .forecasts .read b {
+    font-size: 1.35rem;
+  }
+}

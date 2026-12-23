@@ -18,9 +18,15 @@ import type { Tab } from "./components/TabBar";
 export type Nav = {
   openTab(tab: Tab, focus?: string): void;
   openActivity(id: number): void;
+  /**
+   * The coach's chat, with a line quoted above the input (a notification, an
+   * alert): the person's question goes out together with it. Website only -
+   * in Telegram the chat is the bot itself.
+   */
+  openCoach(quote?: string): void;
 };
 
-export const NavContext = createContext<Nav>({ openTab: () => {}, openActivity: () => {} });
+export const NavContext = createContext<Nav>({ openTab: () => {}, openActivity: () => {}, openCoach: () => {} });
 
 export function useNav(): Nav {
   return useContext(NavContext);

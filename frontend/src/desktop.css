@@ -149,20 +149,6 @@
     box-shadow: var(--knob-soft-shadow);
   }
 
-  .side-end {
-    margin-top: auto;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-    display: grid;
-    gap: 2px;
-  }
-
-  .side-end button {
-    min-height: 44px;
-    font-size: 15px;
-    color: var(--muted);
-  }
-
   /* The sidebar has the brand and the account buttons; what stays of the top
      bar sits on the title's line, at the far side. */
   .shell .app-bar {
@@ -173,8 +159,7 @@
     z-index: 5;
   }
 
-  .shell .app-bar .brand,
-  .shell .app-bar .in-side {
+  .shell .app-bar .brand {
     display: none;
   }
 

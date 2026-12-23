@@ -49,7 +49,7 @@ const getToday = () => state === "empty"
       readiness_score: null, coach_line: null, alert: null, workouts: [], today_done: [], next_workout: null,
       week: week().map((d) => ({ ...d, planned: [], done: [] })),
       activity_rings: { day: { steps: 0, step_goal: 7500 }, week: { steps: 0, step_goal: 52500, intensity_minutes: 0, intensity_goal: 150, workouts: 0, workouts_goal: 3 }, streak_weeks: 0 },
-      load_balance: null, readiness: null,
+      load_balance: null, readiness: null, more: { fitness: null, fatigue: null, vo2_max: null, race: null },
     }
   : {
       rings: [
@@ -58,9 +58,10 @@ const getToday = () => state === "empty"
       ],
       readiness_score: 64,
       coach_line: w("ה־HRV נמוך מהרגיל. קח היום ריצה קלה ושמור את האינטרוולים למחר.", "ה־HRV נמוך מהרגיל. קחי היום ריצה קלה ושמרי את האינטרוולים למחר.", "ה־HRV נמוך מהרגיל. עדיפה היום ריצה קלה, והאינטרוולים מחר."),
+      more: { fitness: 52, fatigue: 66, vo2_max: 51.8, race: race ? { name: race.name, days_left: 66 } : null },
       alert: { rule: "hrv", text: "ה־HRV מתחת לטווח הרגיל", since: ago(3), metric: "avg_hrv" },
-      workouts: PLAN[today] ? [{ name: PLAN[today][0], sport: PLAN[today][1], on_watch: true, blocks: [{ kind: "warmup", seconds: 600 }, ...Array.from({ length: 6 }, () => [{ kind: "interval", seconds: 200 }, { kind: "recovery", seconds: 120 }]).flat(), { kind: "cooldown", seconds: 480 }] }] : [],
-      today_done: [], next_workout: { name: "ריצה ארוכה 16 ק״מ", sport: "running", date: ago(-1), on_watch: true },
+      workouts: PLAN[today] ? [{ id: 50 + today, name: PLAN[today][0], sport: PLAN[today][1], on_watch: true, blocks: [{ kind: "warmup", seconds: 600 }, ...Array.from({ length: 6 }, () => [{ kind: "interval", seconds: 200 }, { kind: "recovery", seconds: 120 }]).flat(), { kind: "cooldown", seconds: 480 }] }] : [],
+      today_done: [], next_workout: { id: 55, name: "ריצה ארוכה 16 ק״מ", sport: "running", date: ago(-1), on_watch: true },
       week: week(),
       activity_rings: { day: { steps: 6840, step_goal: 9000 }, week: { steps: 41200, step_goal: 63000, intensity_minutes: 186, intensity_goal: 150, workouts: 3, workouts_goal: 5 }, streak_weeks: 6 },
       load_balance: { form: -14, fitness: 52, fatigue: 66, zone: "building", word: "בונה כושר", advice: "עומס פרודוקטיבי" },
@@ -252,11 +253,35 @@ const wcard = (id, name, day) => ({ id, name, sport: "running", emoji: "🏃", m
 const days = () => Array.from({ length: 7 }, (_, i) => ({ date: ago(-i), label: back(-i).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) }));
 let cards = [{ key: "w1", created_at: utc(11), kind: "workout", days: days(), ...wcard(71, "אינטרוולים 6×800", ago(-1)) }];
 
+let avatar = { photo: null, initials: null };
 const eaten = [{ id: 1, calories: 420, at: "08:10" }, { id: 2, calories: 680, at: "13:05" }];
 const manual = [{ id: 7, label: "ריצה", day: "אתמול", minutes: 30, distance_m: 5000 }];
+/** One proposal (71, a draft), and the week's workouts (50-56). An edit stays until the mock restarts. */
+const specs = {};
+const runSpec = (name) => ({ sport: "running", name, steps: [
+  { kind: "warmup", end: "time", seconds: 600, target: { type: "heart_rate_zone", zone: 2 } },
+  { kind: "repeat", times: 6, steps: [{ kind: "interval", end: "distance", meters: 800, target: { type: "pace", low: 255, high: 265 } }, { kind: "recovery", end: "time", seconds: 120, target: { type: "none" } }] },
+  { kind: "cooldown", end: "time", seconds: 480, target: { type: "none" } },
+] });
+const gymSpec = (name) => ({ sport: "strength", name, steps: [
+  { kind: "warmup", end: "time", seconds: 300, target: { type: "none" } },
+  { kind: "exercise", exercise: "Barbell Bench Press", sets: 4, reps: 8, weight_kg: 60, rest_seconds: 90 },
+  { kind: "exercise", exercise: "Plank", sets: 3, seconds: 45, rest_seconds: 60 },
+] });
+function workoutDetail(id) {
+  const plan = PLAN[id - 50];
+  const gym = plan?.[1] === "strength";
+  const spec = specs[id] ??= gym ? gymSpec(plan[0]) : runSpec(plan?.[0] ?? "אינטרוולים 6×800");
+  return {
+    id, name: spec.name, sport: spec.sport, status: id === 71 ? "draft" : id - 50 === today ? "sent" : "planned", day: id === 71 ? ago(-1) : iso(weekDay(id - 50)), minutes: 52,
+    text: gym ? "*חימום* 5 דקות\n*Barbell Bench Press* 4×8, 60 ק״ג\n*Plank* 3×45 שניות" : "*חימום* 10 דקות, אזור דופק 2\n*6 חזרות:* 800 מ׳ בקצב 4:15 עד 4:25, מנוחה 2 דקות\n*שחרור* 8 דקות",
+    spec, targets: gym ? ["none"] : ["cadence", "heart_rate", "heart_rate_zone", "none", "pace"], ends: gym ? ["lap_button", "time"] : ["distance", "lap_button", "time"],
+    pick_days: Array.from({ length: 14 }, (_, i) => ({ date: ago(-i), label: back(-i).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) })), can_send: true, files: ["fit"],
+  };
+}
 const settings = { daily_summary_hour: 7, weekly_summary_day: 6, weekly_summary_hour: 20, notify_post_workout: true, notify_anomalies: true, sleep_target_minutes: 480, gender_choice: null, telegram_linked: true, email: "demo@example.com", garmin: { linked: true, paused: false, last_sync_at: new Date(Date.now() - 1_500_000).toISOString() } };
 const genderOf = () => { const garmin = { m: "male", f: "female", n: null }[sex]; const c = settings.gender_choice; return c === "none" ? null : c ?? garmin; };
-const notes = [["workout_summary", "*ריצת טמפו* 8 ק״מ ב־48 דקות. הקצב היה יציב.", { type: "activity", id: 2 }], ["anomaly", "ה־HRV מתחת לטווח הרגיל כבר שלושה ימים.", { type: "tab", tab: "health" }], ["weekly", "סיכום השבוע מוכן: ארבעה אימונים, 5.6 שעות.", { type: "tab", tab: "goals" }]].map(([kind, text, link], i) => ({ id: 9 - i, kind, text, link, created_at: new Date(Date.now() - (i * 20 + 2) * 3_600_000).toISOString(), read: i > 0 }));
+const notes = [["post_workout", "*ריצת טמפו* 8 ק״מ ב־48 דקות. הקצב היה יציב.", { type: "activity", id: 2 }], ["anomaly", "ה־HRV מתחת לטווח הרגיל כבר שלושה ימים.", { type: "coach" }], ["weekly_report", "סיכום השבוע מוכן: ארבעה אימונים, 5.6 שעות.", { type: "coach" }], ["record", "שיא אישי חדש ב־5 ק״מ: 21:58.", { type: "tab", tab: "records" }]].map(([kind, text, link], i) => ({ id: 9 - i, kind, text, link, created_at: new Date(Date.now() - (i * 20 + 2) * 3_600_000).toISOString(), read: i > 1 }));
 
 function get(p, q) {
   switch (p) {
@@ -265,6 +290,9 @@ function get(p, q) {
     case "/api/calories": return state === "empty" ? { tracking: false, reminders: [] } : { tracking: true, target: 2300, consumed: eaten.reduce((a, e) => a + e.calories, 0), entries: eaten, burned: 2140, burn_source: "garmin", burn_provisional: true, weekly_average: 2210, reminders: [13, 20] };
     case "/api/health-metrics": return getHealth(q);
     case "/api/health-day": return getDay(q);
+    case "/api/health-day/latest": return { day: state === "empty" ? null : { ...getDay(new URLSearchParams("offset=1")).day, offset: 1 } };
+    case "/api/avatar": return avatar;
+    case "/api/exercises": return { names: ["Barbell Back Squat", "Barbell Bench Press", "Barbell Deadlift", "Pull-up", "Plank"].filter((n) => n.toLowerCase().includes((q.get("q") ?? "").toLowerCase())) };
     case "/api/workouts": return getWorkouts(q);
     case "/api/load": return getLoad(q);
     case "/api/calendar": return { start: ago(364), end: ago(0), days: state === "empty" ? [] : Array.from({ length: 365 }, (_, i) => ({ date: ago(364 - i), load: rnd(i * 3) > 0.42 ? Math.round(30 + rnd(i) * 190) : 0 })).filter((d) => d.load) };
@@ -277,7 +305,7 @@ function get(p, q) {
     case "/api/sync-status": return { last_synced_at: new Date(Date.now() - 1_500_000).toISOString(), syncing: false, linked: true };
     case "/api/history-status": return state === "empty" ? { status: "running", percent: 63 } : { status: "done", percent: 100 };
     case "/api/notifications/unread": return { unread: notes.filter((n) => !n.read).length };
-    case "/api/notifications": return { items: state === "empty" ? [] : notes, unread: 1, more: false };
+    case "/api/notifications": return { items: state === "empty" ? [] : notes.map((n) => ({ ...n })), unread: notes.filter((n) => !n.read).length, more: false };
     case "/api/settings": return { ...settings, gender_garmin: { m: "male", f: "female", n: null }[sex] };
     case "/api/settings/profile": return { profile: { "ימי אימון": "ראשון, רביעי, שישי", "מטרה": "מרתון מתחת ל־3:30" }, notes: [{ id: 1, text: "מעדיפים לרוץ בבוקר" }] };
     case "/api/chat/history": return q.get("after") ? { messages: messages.filter((m) => m.id > Number(q.get("after"))), more: false } : { messages: state === "empty" ? [] : messages, more: false };
@@ -287,6 +315,8 @@ function get(p, q) {
     case "/api/web/auth/passkeys": return { passkeys: [] };
     case "/api/web/auth/sender": return { email: "noreply@example.com" };
     default: {
+      const planned = p.match(/^\/api\/workouts\/(\d+)$/);
+      if (planned) return workoutDetail(Number(planned[1]));
       const act = p.match(/^\/api\/activities\/(\d+)$/);
       if (act) return getActivity(Number(act[1]));
       if (p.startsWith("/api/chat/job/")) return { state: "done", result: { ok: true, message: "נשמר" } };
@@ -300,6 +330,7 @@ function planner({ action, ...a }) {
   if (action === "manual_add") manual.unshift({ id: Date.now(), label: a.type, day: "היום", minutes: a.minutes, distance_m: a.distance_m ?? null });
   if (action === "race_save") race = { name: a.name, date: a.date, distance_m: a.distance_m, target_seconds: a.target_seconds ?? null };
   if (action === "race_delete") race = null;
+  if (action === "workout_edit") specs[a.workout_id] = a.spec;
 }
 
 createServer((req, res) => {
@@ -326,6 +357,11 @@ createServer((req, res) => {
     if (url.pathname === "/api/auth") return out({ token: "mock", first_name: "דנה", garmin_linked: true, gender: genderOf() });
     // The real server refuses a change without this header.
     if (req.headers["x-requested-with"] !== "garmin-ai") return out({ detail: "missing request header" }, 403);
+    if (req.method === "PUT" && url.pathname === "/api/avatar") {
+      if ("photo" in body) avatar.photo = body.photo ? `data:image/jpeg;base64,${body.photo}` : null;
+      if ("initials" in body) avatar.initials = body.initials;
+      return out(avatar);
+    }
     if (req.method === "PUT" && url.pathname === "/api/settings") { Object.assign(settings, body); return out(get("/api/settings", url.searchParams)); }
     if (url.pathname === "/api/planner/action") planner(body);
     if (url.pathname === "/api/chat/send") messages = [...messages, { id: messages.length + 1, role: "user", content: body.text, channel: "web", created_at: utc(0) }, { id: messages.length + 2, role: "assistant", content: "קיבלתי. זו תשובה לדוגמה משרת הדמה.", channel: "web", created_at: utc(0) }];

@@ -15,12 +15,14 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, us
 import { apiGet, apiPost } from "../api";
 import { Icon, type IconName } from "../components/icons";
 import { PushCard } from "../components/PushCard";
-import { hapticNotify, hapticSelect, tg } from "../telegram";
+import { hapticSelect, tg } from "../telegram";
 import "./notifications.css";
 
 export type NotificationLink =
   | { type: "activity"; id: number }
   | { type: "tab"; tab: string; focus?: string }
+  /** Something to talk about: the coach's chat, with the message quoted. */
+  | { type: "coach" }
   | null;
 
 type Item = {
@@ -169,6 +171,9 @@ function Row({ item, now, onOpen }: { item: Item; now: Date; onOpen(item: Item):
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
   const created = new Date(item.created_at);
+  // In Telegram the coach is the bot's own chat, under this app: read the
+  // message in full here, and a button goes back to the chat.
+  const toBot = tg !== null && item.link?.type === "coach";
 
   // Only offer "קרא עוד" when four lines really cut something off.
   useLayoutEffect(() => {
@@ -181,7 +186,7 @@ function Row({ item, now, onOpen }: { item: Item; now: Date; onOpen(item: Item):
       className={`notif-item${item.read ? "" : " unread"}`}
       onClick={() => {
         // Nowhere to go: the tap reads the whole message instead.
-        if (!item.link && (clamped || expanded)) setExpanded((x) => !x);
+        if (toBot || (!item.link && (clamped || expanded))) setExpanded((x) => !x);
         onOpen(item);
       }}
     >
@@ -207,6 +212,9 @@ function Row({ item, now, onOpen }: { item: Item; now: Date; onOpen(item: Item):
           >
             {expanded ? "הצג פחות" : "קרא עוד"}
           </button>
+        )}
+        {toBot && expanded && (
+          <button className="notif-more" onClick={(e) => { e.stopPropagation(); tg?.close(); }}>לשיחה עם המאמן</button>
         )}
       </div>
       {!item.read && <span className="notif-dot" aria-hidden="true" />}
@@ -239,7 +247,8 @@ const PAGE = 20;
 export type Origin = { x: number; y: number };
 
 export function Notifications({ onNavigate, origin, closing = false, onClosed }: {
-  onNavigate(link: NotificationLink): void;
+  /** `text`: the message itself, for the coach's chat to quote. */
+  onNavigate(link: NotificationLink, text?: string): void;
   origin?: Origin | null;
   closing?: boolean;
   onClosed?(): void;
@@ -248,7 +257,6 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
   const [more, setMore] = useState(false);
   const [error, setError] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const count = useUnread();
   const now = new Date();
 
   const loadFirst = useCallback((retryForBackfill: boolean) => {
@@ -257,7 +265,10 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
       .then((page) => {
         setItems(page.items);
         setMore(page.more);
-        setUnread(page.unread);
+        // Opening the screen is reading it: the bell's number goes at once.
+        // The dots stay until the screen closes, to show what was new.
+        setUnread(0);
+        if (page.unread > 0) apiPost("/api/notifications/read", { all: true }).catch(() => void refreshUnread());
         // Messages from before the bell existed are being filed right now
         // by a worker; one second look shortly after beats an empty screen.
         if (retryForBackfill && page.backfilling && page.items.length === 0) {
@@ -278,32 +289,15 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
       .then((page) => {
         setItems((prev) => [...(prev ?? []), ...page.items]);
         setMore(page.more);
-        setUnread(page.unread);
       })
       .catch(() => {})
       .finally(() => setLoadingMore(false));
   };
 
-  const markAll = () => {
-    hapticNotify("success"); // the dots clear in this same render
-    setItems((prev) => prev?.map((i) => ({ ...i, read: true })) ?? prev);
-    setUnread(0);
-    apiPost<{ unread: number }>("/api/notifications/read", { all: true })
-      .then((r) => setUnread(r.unread))
-      .catch(() => void refreshUnread());
-  };
-
   const open = (item: Item) => {
     hapticSelect();
-    if (!item.read) {
-      setItems((prev) => prev?.map((i) => (i.id === item.id ? { ...i, read: true } : i)) ?? prev);
-      setUnread((unread ?? 1) - 1);
-      // Not awaited: the user is already on their way to the workout.
-      apiPost<{ unread: number }>("/api/notifications/read", { ids: [item.id] })
-        .then((r) => setUnread(r.unread))
-        .catch(() => void refreshUnread());
-    }
-    if (item.link) onNavigate(item.link);
+    if (!item.link || (tg && item.link.type === "coach")) return; // read right here
+    onNavigate(item.link, item.text);
   };
 
   // Grouped by the day it arrived, in the phone's own time zone.
@@ -326,12 +320,6 @@ export function Notifications({ onNavigate, origin, closing = false, onClosed }:
       <div className="notif-page">
         <header className="notif-header">
           <h1 id="notif-title" className="page-title">התראות</h1>
-          {items?.length !== 0 && (
-            <button className="notif-markall" onClick={markAll} disabled={!count}>
-              <Icon name="check" size={16} stroke={2.4} />
-              לסמן הכול כנקרא
-            </button>
-          )}
         </header>
 
         {!tg && <PushCard />}

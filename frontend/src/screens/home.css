@@ -47,3 +47,493 @@
   color: var(--orange-hi);
   font-weight: 700;
 }
+
+/* ---- the landing page ------------------------------------------------------
+   On a phone: the verdict, the goals, the four signals and the workout fill
+   the first screen; the day's heart rate and the rest follow. */
+
+.home {
+  gap: 10px;
+}
+
+.home > .ready { order: 1; }
+.home > .day-goals { order: 2; }
+.home > .tiles { order: 3; }
+.home > .plan { order: 4; }
+.home > .heart-day { order: 5; }
+.home > .more-numbers { order: 6; }
+
+.home > .skeleton {
+  min-height: 130px;
+}
+
+.home > .card {
+  padding: 14px 16px;
+}
+
+.home .ct {
+  font-size: 0.98rem;
+}
+
+/* The verdict, over the photo. */
+.home > .ready {
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+}
+
+.ready .photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.ready .photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(270deg, rgba(12, 11, 11, 0.93) 30%, rgba(12, 11, 11, 0.62) 68%, rgba(12, 11, 11, 0.3));
+}
+
+.ready-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+}
+
+.ready-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ready .verdict {
+  font-size: 1.9rem;
+}
+
+.ready .say {
+  margin: 0;
+  max-width: none;
+  font-size: 0.97rem;
+  line-height: 1.45;
+}
+
+.ready .sub {
+  margin: 0;
+}
+
+.ready .score {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.ready .score > * {
+  grid-area: 1 / 1;
+}
+
+.ready .score b {
+  font-size: 1.3rem;
+}
+
+.ready .ring-mark {
+  width: 62px;
+  height: 62px;
+}
+
+.ready .alert-line {
+  min-height: 44px;
+  padding: 6px 12px;
+  background: rgba(92, 30, 26, 0.72);
+}
+
+.ready .why {
+  align-self: flex-start;
+  margin-block: -6px -8px;
+  font-size: 0.93rem;
+}
+
+.ready .reel-button {
+  top: auto;
+  bottom: 8px;
+  inset-inline-end: 8px;
+}
+
+/* The goals: a small gauge and a line of text each. */
+.day-goals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 6px;
+}
+
+.day-goals > .ct {
+  display: none;
+}
+
+.goal-row {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.goal-row .arc {
+  width: 74px;
+}
+
+.goal-row > span,
+.goal-row > span > span {
+  display: block;
+  min-width: 0;
+}
+
+.goal-name {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.goal-value {
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+
+.goal-value b {
+  font-size: 1.1rem;
+}
+
+.goal-row small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.goal-name small {
+  display: none;
+}
+
+/* The four signals. */
+.home > .tiles {
+  gap: 10px;
+}
+
+.home .metric-tile {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  gap: 0 8px;
+  padding: 10px 14px;
+}
+
+.home .metric-tile > * {
+  grid-column: 1;
+}
+
+.home .metric-tile .open {
+  grid-column: 1 / -1;
+  min-height: 24px;
+  margin: 0;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.home .metric-tile .open::after {
+  inset: 0 0 0 0;
+}
+
+.home .metric-tile .big {
+  font-size: 1.55rem;
+}
+
+.home .metric-tile .state {
+  font-size: 0.8rem;
+  min-height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home .metric-tile .spark {
+  grid-area: 2 / 2 / span 2;
+  align-self: end;
+  height: 44px;
+}
+
+/* Today's workout and the week. */
+.home > .plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home .plan h2 {
+  font-size: 1.12rem;
+}
+
+.home .plan .plan-row {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.home .plan .plan-row > div {
+  flex: 1 1 0;
+}
+
+.home .plan .plan-row > :not(div) {
+  flex: none;
+}
+
+.home .plan .blocks {
+  height: 30px;
+}
+
+.home .week .cell {
+  min-height: 48px;
+  padding: 5px 2px;
+  gap: 2px;
+}
+
+.home .week-pick {
+  margin-top: 6px;
+}
+
+/* Heart rate through the day. */
+.home > .heart-day {
+  display: flex;
+  flex-direction: column;
+  min-height: 210px;
+}
+
+.heart-day .ch {
+  margin-bottom: 4px;
+}
+
+.heart-day .open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.heart-day .open > .icon-svg:first-child {
+  color: var(--orange);
+}
+
+.heart-day .open > .icon-svg:last-child {
+  color: var(--muted);
+}
+
+.heart-day .read {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.heart-day .read b {
+  font-size: 1.6rem;
+}
+
+.day-curve,
+.heart-day .fill {
+  flex: 1;
+  display: block;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.day-curve text {
+  font: 400 11px "Heebo", sans-serif;
+  fill: var(--muted);
+}
+
+/* A few more numbers, one line of them. */
+.more-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.more-numbers > button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 246, 236, 0.045);
+  box-shadow: var(--tile-shadow);
+  text-align: start;
+  cursor: pointer;
+}
+
+.more-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+}
+
+.more-label .icon-svg {
+  color: var(--orange);
+}
+
+.more-numbers b {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--orange-hi);
+}
+
+.more-numbers b small {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.more-numbers .sub {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+}
+
+/* The calories, opened from here, need no card inside the sheet's own glass. */
+.sheet .cal-card {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.sheet .cal-card::before,
+.sheet .cal-card > .ch {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .goal-value b { font-size: 1rem; }
+  .goal-row .goal-value small { font-size: 0.72rem; }
+  .goal-row .arc { width: 64px; }
+  .home > .day-goals { padding: 10px 12px; }
+  .home .metric-tile { padding-block: 7px; }
+  .ready-body { padding: 12px 16px; gap: 6px; }
+}
+
+@media (min-width: 700px) {
+  .goal-name small {
+    display: inline;
+  }
+
+  .goal-row {
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    align-items: center;
+    gap: 12px;
+    text-align: start;
+  }
+}
+
+/* A computer: one screen. The rows share what the window leaves; under
+   590px of room the page scrolls rather than cutting anything. */
+@media (min-width: 1000px) {
+  .shell .app:has(.home) {
+    padding-bottom: 20px;
+  }
+
+  .home {
+    gap: 14px;
+    grid-template-areas:
+      "ready ready ready ready heart heart heart heart heart goals goals goals"
+      "ready ready ready ready tiles tiles tiles tiles tiles tiles tiles tiles"
+      "plan plan plan plan plan more more more more more more more";
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 0.92fr) minmax(0, 1.1fr);
+    height: calc(100dvh - 112px - var(--safe-top));
+    min-height: 600px;
+  }
+
+  .home > .ready { grid-area: ready; }
+  .home > .heart-day { grid-area: heart; min-height: 0; }
+  .home > .day-goals { grid-area: goals; }
+  .home > .tiles { grid-area: tiles; gap: 14px; }
+  .home > .plan { grid-area: plan; justify-content: space-between; }
+  .home > .more-numbers { grid-area: more; }
+
+  .home > .empty-state {
+    align-self: start;
+  }
+
+  .ready .photo::after {
+    background: linear-gradient(0deg, rgba(12, 11, 11, 0.95) 34%, rgba(12, 11, 11, 0.5) 66%, rgba(12, 11, 11, 0.08));
+  }
+
+  .ready .reel-button {
+    top: 12px;
+    bottom: auto;
+    inset-inline-end: 12px;
+  }
+
+  .ready .verdict {
+    font-size: 2.1rem;
+  }
+
+  .day-goals {
+    grid-template-columns: 1fr;
+    align-content: space-between;
+  }
+
+  .day-goals > .ct {
+    display: flex;
+  }
+
+  .goal-row .arc {
+    width: 78px;
+  }
+
+  .home .metric-tile {
+    grid-template-columns: 1fr;
+    align-content: space-between;
+    padding: 12px 16px;
+  }
+
+  .home .metric-tile .spark {
+    grid-area: auto;
+    height: 40px;
+  }
+
+  .home .metric-tile .state {
+    margin-top: 1px;
+  }
+
+  .more-numbers {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+
+  .more-numbers > button {
+    gap: 6px;
+  }
+
+  .more-numbers b {
+    font-size: 1.6rem;
+  }
+}

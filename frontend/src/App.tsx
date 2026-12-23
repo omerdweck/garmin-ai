@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
+import { forgetAvatar } from "./avatar";
 import { AppBar } from "./components/AppBar";
 import { Icon } from "./components/icons";
 import { Sidebar, TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
@@ -34,7 +35,7 @@ type Session =
   | { state: "web-auth"; start: WebStart } // a browser with no session: the login screens
   | { state: "not-member" } // Telegram knows them, we don't (403)
   | { state: "error" }
-  | { state: "ready"; name: string; garminLinked: boolean; isAdmin?: boolean };
+  | { state: "ready"; name: string; garminLinked: boolean; isAdmin?: boolean; email?: string | null };
 
 // Read before anything else runs, so an emailed token leaves the address bar at once.
 const webStart: WebStart | null = tg ? null : takeTokenFromUrl();
@@ -47,7 +48,7 @@ function useSession(): [Session, () => void, () => void] {
     webMe()
       .then((me) => {
         setGender(me.gender);
-        setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked, isAdmin: me.is_admin });
+        setSession({ state: "ready", name: me.display_name, garminLinked: me.garmin_linked, isAdmin: me.is_admin, email: me.email });
       })
       .catch((err) => {
         if (err instanceof LoggedOutError) setSession({ state: "web-auth", start: { kind: "login" } });
@@ -62,7 +63,10 @@ function useSession(): [Session, () => void, () => void] {
     void disablePush()
       .catch(() => {})
       .then(() => webAuth.logout())
-      .finally(() => setSession({ state: "web-auth", start: { kind: "login" } }));
+      .finally(() => {
+        forgetAvatar();
+        setSession({ state: "web-auth", start: { kind: "login" } });
+      });
   }, []);
 
   useEffect(() => {
@@ -284,6 +288,8 @@ export function App() {
 
   // A card that sends the user somewhere can name a spot to scroll to.
   const [focus, setFocus] = useState<string | null>(launch.focus);
+  // What the next question to the coach is about (nav.openCoach).
+  const [quote, setQuote] = useState<string | null>(null);
   const nav = useMemo<Nav>(() => ({
     openTab(next, target) {
       setActivityId(null);
@@ -291,6 +297,11 @@ export function App() {
       setFocus(target ?? null);
     },
     openActivity: (id) => setActivityId(id),
+    openCoach(text) {
+      setQuote(text ?? null);
+      setActivityId(null);
+      setTab("chat");
+    },
   }), []);
 
   useEffect(() => {
@@ -302,12 +313,16 @@ export function App() {
   }, [tab, activityId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A tapped notification: close the screen, then go where it points.
-  const fromNotification = useCallback((link: NotificationLink) => {
+  const fromNotification = useCallback((link: NotificationLink, text?: string) => {
     // Going somewhere is its own transition; only a plain close shrinks back.
     if (!link) return closeNotifications();
     setNotifications(null);
     if (link.type === "activity") {
       nav.openActivity(link.id);
+      return;
+    }
+    if (link.type === "coach") {
+      nav.openCoach(text);
       return;
     }
     const target = link.tab as Tab;
@@ -392,19 +407,15 @@ export function App() {
         active={tab}
         onChange={setTab}
         tabs={tg ? TABS : WEB_TABS}
-        onLogout={tg ? undefined : logOut}
-        onTelegram={tg ? undefined : continueInTelegram}
-        onSettings={tg ? undefined : () => setSettingsOpen(true)}
-        onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined}
       />
       <main className="app">
-        <AppBar name={session.name} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined} />
+        <AppBar name={session.name} email={session.email} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined} />
         {tab === "today" && <Today name={session.name} />}
         <Suspense fallback={<div className="skeleton" style={{ height: 240, marginTop: 60 }} />}>
           {tab === "workouts" && <Workouts />}
           {tab === "health" && <Health />}
           {tab === "goals" && <Goals />}
-          {tab === "chat" && !tg && <Chat onLoggedOut={logOut} />}
+          {tab === "chat" && !tg && <Chat onLoggedOut={logOut} quote={quote} onQuoteDone={() => setQuote(null)} />}
         </Suspense>
         {tab === "records" && <Records />}
       </main>

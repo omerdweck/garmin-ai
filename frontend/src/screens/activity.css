@@ -419,3 +419,267 @@
 .more:disabled {
   opacity: 0.6;
 }
+
+/* ---- one reading: numbers on the title's line -------------------------------- */
+
+.act-metric {
+  padding: 14px 16px 10px;
+}
+
+.act-metric-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  margin-bottom: 6px;
+}
+
+.act-metric-head h3 {
+  flex: 1 0 auto;
+  margin: 0;
+  font-size: 16px;
+}
+
+.act-metric-head span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.act-metric-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.act-metric-head b {
+  color: var(--orange-hi);
+  font-size: 17px;
+}
+
+.drift {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.drift .icon-svg,
+.drift b,
+.drift > span {
+  color: var(--orange-hi);
+}
+
+.drift > span {
+  margin-inline-start: auto;
+}
+
+/* ---- a computer: the whole workout on one screen ----------------------------- */
+
+@media (min-width: 1000px) {
+  .act-page.act-board {
+    display: grid;
+    grid-template-columns: minmax(300px, 4fr) minmax(0, 8fr);
+    gap: 14px;
+    max-width: 1480px;
+    height: 100dvh;
+    min-height: 640px;
+    padding: 20px 24px 20px;
+    padding-inline-start: 84px;
+    box-sizing: border-box;
+  }
+
+  body:has(.act-board) .web-back {
+    inset-inline-start: 20px;
+  }
+
+  .act-board .act-card {
+    margin: 0;
+    padding: 14px 18px;
+    min-height: 0;
+  }
+
+  .act-side,
+  .act-main {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .act-side > .hero {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius);
+    box-shadow: var(--surface-shadow);
+    background: radial-gradient(90% 60% at 0% 0%, rgba(255, 106, 26, 0.3), transparent 62%), var(--surface);
+  }
+
+  .act-side > .hero:not(:has(.hero-map)) {
+    flex: none;
+  }
+
+  .act-side > .hero:has(.hero-map) {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .act-side .hero-map {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .act-side .hero-grid {
+    margin: 14px 0 4px;
+  }
+
+  .act-side .hero-value {
+    font-size: 26px;
+  }
+
+  .act-side > .act-card:last-child:not(:only-child) {
+    flex: 0 1 auto;
+    overflow: auto;
+  }
+
+  .act-charts {
+    flex: 1.35;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .act-charts.n1 {
+    grid-template-columns: 1fr;
+  }
+
+  .act-charts.n3 > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .act-metric,
+  .act-lengths {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .act-lengths {
+    flex: 1.6;
+  }
+
+  .act-lengths .act-pair {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 18px;
+    grid-auto-flow: column;
+  }
+
+  .act-lengths .act-pair > div {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 4px 12px;
+  }
+
+  .act-lengths .act-small {
+    margin: 0;
+  }
+
+  .act-lengths .act-big {
+    font-size: 18px;
+  }
+
+  /* Under the muscles or the lengths, the zones show in full and the rest shares what is left. */
+  .act-muscles ~ .act-foot,
+  .act-lengths ~ .act-foot {
+    flex: none;
+  }
+
+  .act-muscles ~ .act-charts,
+  .act-lengths ~ .act-charts {
+    flex: 1;
+  }
+
+  .act-lengths .act-caption {
+    display: none;
+  }
+
+  .act-lengths .chart-notes {
+    margin: 0;
+  }
+
+  .act-muscles {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .act-board .act-muscles .muscle-map {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+  }
+
+  .act-muscles .figs {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .act-muscles .figs figure {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .act-muscles .figs svg {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .act-muscles .muscle-map > div:last-child {
+    max-height: 100%;
+    overflow: auto;
+  }
+
+  .act-foot {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .act-foot > .act-card {
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .act-foot .zone-row {
+    margin: 5px 0;
+  }
+
+  .act-foot .act-caption {
+    display: none;
+  }
+
+  .act-foot .act-list li {
+    padding: 6px 0;
+    flex-wrap: wrap;
+  }
+}

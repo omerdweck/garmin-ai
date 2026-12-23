@@ -5,10 +5,12 @@ import { CHART_GROUP, lengthsChart, metricChart, paceOf, STROKE_COLOR, STROKE_LA
 import { GlassSegmented } from "../components/GlassSegmented";
 import { RouteMap } from "../components/RouteMap";
 import { Icon, type IconName } from "../components/icons";
+import { Sheet } from "../components/Sheet";
 import { MuscleMap, type MuscleSummary } from "../components/MuscleMap";
 import { EmptyState } from "../components/ui";
 import { duration, fmt, pace, plain, watchTime, when } from "../format";
 import { refreshAll } from "../hooks/useApi";
+import { useWide } from "../hooks/useWide";
 import { useNav } from "../nav";
 import { sportOf } from "../sports";
 import "./activity.css";
@@ -114,20 +116,20 @@ function heroStats(a: Activity): { value: string; unit?: string; label: string }
   ];
 }
 
-function MetricCard({ icon, title, left, right, points, series, onPointer }: {
+/** One reading through the workout: its two numbers on the title's line, and the chart. */
+function MetricCard({ icon, title, left, right, points, series, onPointer, fill }: {
   icon: IconName; title: string;
-  left: [string, string]; right: [string, string];
-  points: Points; series: Series; onPointer: (i: number | null) => void;
+  left: [string, string | null]; right: [string, string | null];
+  points: Points; series: Series; onPointer: (i: number | null) => void; fill?: boolean;
 }) {
   const build = useCallback((p: Palette) => metricChart(p, points, series), [points, series]);
   return (
-    <section className="act-card">
-      <div className="act-card-head"><h3 className="ct"><Icon name={icon} size={20} />{title}</h3></div>
-      <div className="act-pair">
-        <div><div className="act-small">{left[0]}</div><div className="act-big">{left[1]}</div></div>
-        <div><div className="act-small">{right[0]}</div><div className="act-big">{right[1]}</div></div>
+    <section className="act-card act-metric">
+      <div className="act-metric-head">
+        <h3 className="ct"><Icon name={icon} size={19} />{title}</h3>
+        {[left, right].map(([label, value]) => value && <span key={label}><small>{label}</small><b className="act-value">{value}</b></span>)}
       </div>
-      <Chart build={build} height={130} group={CHART_GROUP} onPointer={onPointer} />
+      <Chart build={build} height={fill ? "fill" : 120} label={title} group={CHART_GROUP} onPointer={onPointer} />
     </section>
   );
 }
@@ -176,6 +178,7 @@ function SplitsTable({ splits, unit, sport }: { splits: Split[]; unit: number; s
 }
 
 function Zones({ zones, drift }: { zones: Detail["zones"]; drift: number | null }) {
+  const [why, setWhy] = useState(false);
   const total = zones.reduce((a, z) => a + z.seconds, 0);
   return (
     <>
@@ -188,10 +191,14 @@ function Zones({ zones, drift }: { zones: Detail["zones"]; drift: number | null 
             <span className="num zone-time">{duration(z.seconds)}</span>
           </div>
         ))}
+        {drift !== null && (
+          <button type="button" className="drift" onClick={() => setWhy(true)}>
+            <Icon name="pulse" size={18} />עליית דופק <b><bdi dir="ltr">{drift > 0 ? "+" : ""}{drift}%</bdi></b><span>מה זה?</span>
+          </button>
+        )}
       </section>
-      {drift !== null && (
-        <section className="act-card">
-          <div className="act-card-head"><h3 className="ct"><Icon name="pulse" size={20} />עליית דופק (Cardiac drift)</h3></div>
+      {why && drift !== null && (
+        <Sheet title="עליית דופק (Cardiac drift)" narrow onClose={() => setWhy(false)}>
           <div className="act-big"><bdi dir="ltr">{drift > 0 ? "+" : ""}{drift}%</bdi></div>
           <p className="act-caption">
             כשהגוף מתעייף, הלב צריך לפעום מהר יותר כדי לשמור על אותו קצב.
@@ -205,30 +212,30 @@ function Zones({ zones, drift }: { zones: Detail["zones"]; drift: number | null 
           <p className="act-caption">
             עד 5%: הגוף החזיק יציב לאורך כל האימון. מעל 5%: סימן לעייפות, חום או חוסר נוזלים.
           </p>
-        </section>
+        </Sheet>
       )}
     </>
   );
 }
 
-function Lengths({ lengths }: { lengths: Length[] }) {
+function Lengths({ lengths, fill }: { lengths: Length[]; fill?: boolean }) {
   const build = useCallback((p: Palette) => lengthsChart(p, lengths), [lengths]);
   const buildSwolf = useCallback((p: Palette) => swolfChart(p, lengths), [lengths]);
   const strokes = [...new Set(lengths.map((l) => l.stroke).filter(Boolean))] as string[];
   const swolf = lengths.map((l) => l.swolf).filter((v): v is number => v != null);
   return (
-    <section className="act-card">
+    <section className="act-card act-lengths">
       <div className="act-card-head"><h3 className="ct"><Icon name="swim" size={20} />בריכות</h3></div>
       <div className="act-pair">
         <div><div className="act-small">בריכות</div><div className="act-big">{lengths.length}</div></div>
         <div><div className="act-small">SWOLF ממוצע</div><div className="act-big">{swolf.length ? Math.round(swolf.reduce((a, b) => a + b, 0) / swolf.length) : "—"}</div></div>
       </div>
-      <Chart build={build} height={150} label="זמן לכל בריכה" />
+      <Chart build={build} height={fill ? "fill" : 140} label="זמן לכל בריכה" />
       <div className="chart-notes">
         {strokes.map((s) => <span key={s}><i className="swatch" style={{ background: STROKE_COLOR[s] ?? "var(--orange)" }} />{STROKE_LABEL[s] ?? s}</span>)}
       </div>
-      {swolf.length > 0 && <><div className="act-small" style={{ marginTop: 14 }}>SWOLF</div><Chart build={buildSwolf} height={120} label="SWOLF לכל בריכה" /></>}
-      <p className="act-caption">עמודה לכל בריכה (זמן), צבועה לפי סגנון; הקו: SWOLF, זמן + תנועות. נמוך יותר = יעיל יותר.{strokes.length ? ` סגנונות: ${strokes.map((s) => STROKE_LABEL[s] ?? s).join(", ")}.` : ""}</p>
+      {swolf.length > 0 && <><div className="act-small" style={{ marginTop: 10 }}>SWOLF, נמוך יותר = יעיל יותר</div><Chart build={buildSwolf} height={fill ? "fill" : 110} label="SWOLF לכל בריכה" /></>}
+      <p className="act-caption">SWOLF = זמן + תנועות לכל בריכה.</p>
     </section>
   );
 }
@@ -254,7 +261,7 @@ function Sets({ sets }: { sets: Activity["sets"] }) {
 function Summary({ a }: { a: Activity }) {
   const rows: [string, string][] = [];
   const e = a.extra;
-  if (e.elevation_gain != null) rows.push(["טיפוס", `${fmt(Number(e.elevation_gain))} מ׳`]);
+  if (Number(e.elevation_gain) > 0) rows.push(["טיפוס", `${fmt(Number(e.elevation_gain))} מ׳`]);
   if (e.cadence) rows.push(["Cadence ממוצע", `${fmt(Number(e.cadence))} צעדים/דק׳`]);
   if (e.avg_power) rows.push(["הספק ממוצע", `${fmt(Number(e.avg_power))} W`]);
   if (e.aerobic_te != null) rows.push(["Training Effect", `${Number(e.aerobic_te).toFixed(1)} אירובי · ${Number(e.anaerobic_te ?? 0).toFixed(1)} אנאירובי`]);
@@ -273,6 +280,7 @@ export function ActivityPage({ id }: { id: number }) {
   const [tab, setTab] = useState<Tab>("metrics");
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [bigMap, setBigMap] = useState(false);
+  const roomy = useWide();
 
   const d = a?.detail ?? null;
   const points = d?.points;
@@ -326,31 +334,94 @@ export function ActivityPage({ id }: { id: number }) {
   const elevGain = Number(a.extra.elevation_gain ?? 0);
   const x = points ? xAxisOf(points) : null;
 
+  // With no detail (entered by hand, still loading) there is nothing to lay out in columns.
+  const wide = roomy && (d !== null || isStrength);
+
+  const charts = points && series ? [
+    hrValues.length > 0 && (
+      <MetricCard key="hr" icon="heart" title="דופק" points={points} series={series.hr} onPointer={onPointer} fill={wide}
+        left={["ממוצע", `${a.avg_hr ?? Math.round(hrValues.reduce((s, v) => s + v, 0) / hrValues.length)} bpm`]}
+        right={["מקסימום", `${a.max_hr ?? Math.max(...hrValues)} bpm`]} />
+    ),
+    !isSwim && !isStrength && paceValues.length > 0 && (a.sport === "cycling" ? (
+      <MetricCard key="speed" icon="bike" title="מהירות" points={points} series={series.speed} onPointer={onPointer} fill={wide}
+        left={["ממוצעת", `${fmt((avgSpeed(a) ?? 0) * 3.6, 1)} קמ״ש`]}
+        right={["מקסימלית", `${fmt(Number(a.extra.max_speed ?? 0) * 3.6, 1)} קמ״ש`]} />
+    ) : (
+      <MetricCard key="pace" icon="clock" title="קצב" points={points} series={series.pace} onPointer={onPointer} fill={wide}
+        left={["ממוצע", `${pace(avgSpeed(a))} /km`]}
+        right={["מהיר ביותר", `${duration(Math.min(...paceValues))} /km`]} />
+    )),
+    points.elev.some((v) => v != null) && x?.byDistance && (
+      <MetricCard key="elev" icon="mountain" title="גובה" points={points} series={series.elev} onPointer={onPointer} fill={wide}
+        left={["טיפוס", `${fmt(elevGain)} מ׳`]} right={["ירידה", `${fmt(Number(a.extra.elevation_loss ?? 0))} מ׳`]} />
+    ),
+    points.power.some((v) => v != null) && (
+      <MetricCard key="power" icon="zap" title="הספק" points={points} series={series.power} onPointer={onPointer} fill={wide}
+        left={["ממוצע", a.extra.avg_power ? `${fmt(Number(a.extra.avg_power))} W` : null]} right={["מנורמל", a.extra.norm_power ? `${fmt(Number(a.extra.norm_power))} W` : null]} />
+    ),
+  ].filter(Boolean) : [];
+
+  const map = d && d.track.length > 1 ? (
+    <div className="hero-map">
+      <RouteMap track={d.track} color={ACCENT} cursor={cursor} height={wide ? "100%" : bigMap ? 380 : 190} />
+      {!wide && (
+        <button className="map-expand" onClick={() => setBigMap((b) => !b)} aria-label={bigMap ? "הקטנת המפה" : "הגדלת המפה"}>
+          <Icon name={bigMap ? "shrink" : "expand"} size={18} />
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  const hero = (
+    <section className="hero">
+      <div className="hero-head">
+        <span className="hero-icon" ><Icon name={sport.icon} size={24} /></span>
+        <div>
+          <div className="hero-title">{a.name || sport.label}{a.manual ? " (ידני)" : ""}</div>
+          <div className="hero-sub">{wide ? when(a.start) : String(a.extra.te_label ?? "").replace(/_/g, " ").toLowerCase() || sport.label}</div>
+        </div>
+      </div>
+      <div className="hero-grid">{heroStats(a).map((s) => <Stat key={s.label} {...s} />)}</div>
+      {map}
+    </section>
+  );
+
+  const muscles = isStrength && a.muscles && a.muscles.muscles.length > 0 ? (
+    <section className="act-card act-muscles">
+      <div className="act-card-head"><h3 className="ct"><Icon name="weight" size={20} />השרירים שעבדו</h3></div>
+      <MuscleMap data={a.muscles} />
+    </section>
+  ) : null;
+
+  // A computer: the whole workout on one screen. What it was and where on
+  // one side, how it went on the other; a long list scrolls inside its card.
+  if (wide) {
+    return (
+      <div className="act-page act-board">
+        <div className="act-side">{hero}{isStrength && muscles && <Sets sets={a.sets} />}{!map && !muscles && <Summary a={a} />}</div>
+        <div className="act-main">
+          {muscles}
+          {isStrength && !muscles && <Sets sets={a.sets} />}
+          {isSwim && d && <Lengths lengths={d.lengths} fill />}
+          {charts.length > 0 && <div className={`act-charts n${charts.length}`}>{charts}</div>}
+          <div className="act-foot">
+            <Zones zones={d?.zones ?? []} drift={d?.drift ?? null} />
+            {!isSwim && !isStrength && d && <SplitsTable splits={d.splits} unit={d.split_meters} sport={a.sport} />}
+            {(map || muscles) && <Summary a={a} />}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="act-page">
       <header className="act-top">
         <h1>פרטי אימון</h1>
         <div className="act-date">{when(a.start)}</div>
       </header>
-
-      <section className="hero">
-        <div className="hero-head">
-          <span className="hero-icon" ><Icon name={sport.icon} size={24} /></span>
-          <div>
-            <div className="hero-title">{a.name || sport.label}{a.manual ? " (ידני)" : ""}</div>
-            <div className="hero-sub">{String(a.extra.te_label ?? "").replace(/_/g, " ").toLowerCase() || sport.label}</div>
-          </div>
-        </div>
-        <div className="hero-grid">{heroStats(a).map((s) => <Stat key={s.label} {...s} />)}</div>
-        {d && d.track.length > 1 && (
-          <div className="hero-map">
-            <RouteMap track={d.track} color={ACCENT} cursor={cursor} height={bigMap ? 380 : 190} />
-            <button className="map-expand" onClick={() => setBigMap((b) => !b)} aria-label={bigMap ? "הקטנת המפה" : "הגדלת המפה"}>
-              <Icon name={bigMap ? "shrink" : "expand"} size={18} />
-            </button>
-          </div>
-        )}
-      </section>
+      {hero}
 
       {a.status === "manual" && <p className="act-empty">אימון שהוזן ידנית: אין לו מפה וגרפים, רק את מה שהוזן.</p>}
       {a.status === "pending" && (
@@ -369,42 +440,7 @@ export function ActivityPage({ id }: { id: number }) {
             onChange={setTab}
           />
 
-          {tab === "metrics" && (
-            <>
-              {isStrength && a.muscles && a.muscles.muscles.length > 0 && (
-                <section className="act-card act-wide">
-                  <div className="act-card-head"><h3 className="ct"><Icon name="weight" size={20} />השרירים שעבדו</h3></div>
-                  <MuscleMap data={a.muscles} />
-                </section>
-              )}
-              {isStrength && <Sets sets={a.sets} />}
-              {points && series && hrValues.length > 0 && (
-                <MetricCard icon="heart" title="דופק" points={points} series={series.hr} onPointer={onPointer}
-                  left={["ממוצע", `${a.avg_hr ?? Math.round(hrValues.reduce((s, v) => s + v, 0) / hrValues.length)} bpm`]}
-                  right={["מקסימום", `${a.max_hr ?? Math.max(...hrValues)} bpm`]} />
-              )}
-              {points && series && !isSwim && !isStrength && paceValues.length > 0 && (
-                a.sport === "cycling" ? (
-                  <MetricCard icon="bike" title="מהירות" points={points} series={series.speed} onPointer={onPointer}
-                    left={["ממוצעת", `${fmt((avgSpeed(a) ?? 0) * 3.6, 1)} קמ״ש`]}
-                    right={["מקסימלית", `${fmt(Number(a.extra.max_speed ?? 0) * 3.6, 1)} קמ״ש`]} />
-                ) : (
-                  <MetricCard icon="clock" title="קצב" points={points} series={series.pace} onPointer={onPointer}
-                    left={["ממוצע", `${pace(avgSpeed(a))} /km`]}
-                    right={["מהיר ביותר", `${duration(Math.min(...paceValues))} /km`]} />
-                )
-              )}
-              {points && series && points.elev.some((v) => v != null) && x?.byDistance && (
-                <MetricCard icon="mountain" title="גובה" points={points} series={series.elev} onPointer={onPointer}
-                  left={["טיפוס", `${fmt(elevGain)} מ׳`]} right={["ירידה", `${fmt(Number(a.extra.elevation_loss ?? 0))} מ׳`]} />
-              )}
-              {points && series && points.power.some((v) => v != null) && (
-                <MetricCard icon="zap" title="הספק" points={points} series={series.power} onPointer={onPointer}
-                  left={["ממוצע", `${a.extra.avg_power ?? "—"} W`]} right={["מנורמל", `${a.extra.norm_power ?? "—"} W`]} />
-              )}
-              <Summary a={a} />
-            </>
-          )}
+          {tab === "metrics" && <>{muscles}{isStrength && <Sets sets={a.sets} />}{charts}<Summary a={a} /></>}
 
           {tab === "splits" && d && (isSwim ? <Lengths lengths={d.lengths} /> : <SplitsTable splits={d.splits} unit={d.split_meters} sport={a.sport} />)}
 
@@ -412,15 +448,15 @@ export function ActivityPage({ id }: { id: number }) {
             <section className="act-card">
               <div className="act-card-head"><h3 className="ct"><Icon name="bars" size={20} />הכול ביחד</h3></div>
               <p className="act-caption">נגיעה בגרף מזיזה את הסמן בכל הגרפים ועל המפה. {x?.byDistance ? "ציר: ק״מ." : "ציר: דקות."}</p>
-              {hrValues.length > 0 && <ChartRow label="דופק" points={points} series={series.hr} height={110} onPointer={onPointer} />}
+              {hrValues.length > 0 && <ChartRow label="דופק" points={points} series={series.hr} height={100} onPointer={onPointer} />}
               {paceValues.length > 0 && !isSwim && (
                 <ChartRow label={a.sport === "cycling" ? "מהירות" : "קצב"} points={points}
-                  series={a.sport === "cycling" ? series.speed : series.pace} height={110} onPointer={onPointer} />
+                  series={a.sport === "cycling" ? series.speed : series.pace} height={100} onPointer={onPointer} />
               )}
-              {points.elev.some((v) => v != null) && <ChartRow label="גובה" points={points} series={series.elev} height={110} onPointer={onPointer} />}
+              {points.elev.some((v) => v != null) && <ChartRow label="גובה" points={points} series={series.elev} height={100} onPointer={onPointer} />}
               {series.cad.values.some((v) => v != null) && (
                 <ChartRow label={a.sport === "cycling" ? "Cadence · סיבובי פדלים לדקה" : "Cadence · צעדים לדקה"}
-                  points={points} series={series.cad} height={100} onPointer={onPointer} />
+                  points={points} series={series.cad} height={90} onPointer={onPointer} />
               )}
             </section>
           )}

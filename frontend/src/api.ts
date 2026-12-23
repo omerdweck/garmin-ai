@@ -67,7 +67,7 @@ function refreshWebSession(): Promise<boolean> {
   return refreshing;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const send = () =>
     fetch(path, {
       ...init,
@@ -425,8 +425,27 @@ export type ManualData = {
   recent: { id: number; label: string; day: string; minutes: number; distance_m: number | null }[];
 };
 
+/** What a step of a planned workout asks for. Pace is seconds per km, and `low` is the faster end. */
+export type WorkoutTarget = { type: string; low?: number | null; high?: number | null; zone?: number | null };
+export type TimedStep = {
+  kind: "warmup" | "interval" | "recovery" | "rest" | "cooldown" | "other";
+  end: "time" | "distance" | "lap_button"; seconds?: number | null; meters?: number | null;
+  target?: WorkoutTarget | null; stroke?: string | null; note?: string | null;
+};
+export type RepeatStep = { kind: "repeat"; times: number; steps: WorkoutStep[] };
+export type ExerciseStep = {
+  kind: "exercise"; exercise: string; sets: number; reps?: number | null; seconds?: number | null;
+  weight_kg?: number | null; rest_seconds: number; note?: string | null;
+};
+export type WorkoutStep = TimedStep | RepeatStep | ExerciseStep;
+export type WorkoutSpec = { sport: string; name: string; steps: WorkoutStep[]; [other: string]: unknown };
+export type WorkoutDetail = {
+  id: number; name: string; sport: string; status: "draft" | "planned" | "sent"; day: string | null; minutes: number | null;
+  text: string; spec: WorkoutSpec; targets: string[]; ends: string[]; pick_days: PickDay[]; can_send: boolean; files: WorkoutFormat[];
+};
+
 export type PlannerAction =
-  | "workout_move" | "workout_send" | "workout_delete" | "workout_file"
+  | "workout_edit" | "workout_move" | "workout_send" | "workout_delete" | "workout_file"
   | "cal_target" | "cal_add" | "cal_delete" | "cal_burn" | "cal_burn_average" | "cal_reminders"
   | "manual_add" | "manual_delete"
   | "race_save" | "race_delete";

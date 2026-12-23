@@ -100,7 +100,7 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Fourteen days in 52 pixels. Days without a reading stay gaps. */
+/** Fourteen days in 52 pixels. Days without a reading are crossed by a dashed line. */
 export function Spark({ values, label, onHover }: { values: (number | null)[]; label: string; onHover(index: number | null): void }) {
   const id = useId();
   const [ref, width] = useWidth();
@@ -138,6 +138,10 @@ export function Spark({ values, label, onHover }: { values: (number | null)[]; l
       </defs>
       {width > 0 && real.length > 0 && (
         <>
+          {runs.slice(1).map((run, i) => {
+            const from = runs[i][runs[i].length - 1];
+            return <line key={`gap${run[0]}`} x1={x(from)} y1={y(values[from]!)} x2={x(run[0])} y2={y(values[run[0]]!)} stroke="var(--orange)" strokeOpacity=".5" strokeWidth="1.5" strokeDasharray="3 5" />;
+          })}
           {runs.map((run) => {
             const line = run.map((i) => `${x(i).toFixed(1)},${y(values[i]!).toFixed(1)}`).join(" ");
             return run.length === 1 ? (
@@ -153,6 +157,93 @@ export function Spark({ values, label, onHover }: { values: (number | null)[]; l
             <>
               <circle cx={x(mark)} cy={y(marked)} r="12" fill={`url(#${id}g)`} />
               <circle cx={x(mark)} cy={y(marked)} r="4" fill="#ff9a57" stroke="var(--orange)" strokeWidth="1.5" />
+            </>
+          )}
+        </>
+      )}
+    </svg>
+  );
+}
+
+const GAP_MS = 20 * 60_000;
+
+/**
+ * One reading through a whole day, filling the box it is given. Stretches
+ * the watch didn't measure are crossed by a dashed line.
+ */
+export function DayCurve({ points, start, end, label, onHover }: {
+  points: [number, number][]; start: number; end: number; label: string; onHover(at: number | null): void;
+}) {
+  const id = useId();
+  const ref = useRef<SVGSVGElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [at, setAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setBox({ w: entry.contentRect.width, h: entry.contentRect.height }));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  const LEFT = 30;
+  const floor = box.h - 20;
+  const steps = 288;
+  const scrub = useScrub(steps, (i) => {
+    const ms = i === null ? null : start + Math.min(1, Math.max(0, (((i + 0.5) / steps) * box.w - LEFT) / (box.w - LEFT))) * (end - start);
+    setAt(ms);
+    onHover(ms);
+  });
+  const values = points.map((p) => p[1]);
+  const step = Math.max(...values) - Math.min(...values) > 90 ? 40 : 20;
+  const lo = Math.floor((Math.min(...values) - 4) / step) * step;
+  const hi = Math.max(lo + step, Math.ceil((Math.max(...values) + 2) / step) * step);
+  const x = (ms: number) => LEFT + ((ms - start) / (end - start)) * (box.w - LEFT - 6);
+  const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (floor - 8);
+  const runs: [number, number][][] = [];
+  points.forEach((p, i) => {
+    if (i > 0 && p[0] - points[i - 1][0] <= GAP_MS) runs[runs.length - 1].push(p);
+    else runs.push([p]);
+  });
+  const last = points[points.length - 1];
+  const near = at === null ? last : points.reduce((best, p) => (Math.abs(p[0] - at) < Math.abs(best[0] - at) ? p : best), last);
+  const measured = at === null || Math.abs(near[0] - at) <= GAP_MS;
+
+  return (
+    <svg ref={ref} className="day-curve" role="img" aria-label={label} {...scrub}>
+      <defs>
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ff6a1a" stopOpacity=".5" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id={`${id}g`}>
+          <stop offset="0" stopColor="#ff7a2a" stopOpacity=".75" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      {box.w > 0 && box.h > 40 && (
+        <>
+          {Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step).map((v) => (
+            <g key={v}>
+              <line x1={LEFT} x2={box.w} y1={y(v)} y2={y(v)} stroke="var(--line)" />
+              <text x={LEFT - 7} y={y(v) + 4} textAnchor="end" direction="ltr">{v}</text>
+            </g>
+          ))}
+          {[0, 6, 12, 18].map((h) => <text key={h} x={x(start + h * 3_600_000)} y={box.h - 4} textAnchor={h ? "middle" : "start"} direction="ltr">{hhmm(start + h * 3_600_000)}</text>)}
+          {runs.slice(1).map((run, i) => {
+            const from = runs[i][runs[i].length - 1];
+            return <line key={run[0][0]} x1={x(from[0])} y1={y(from[1])} x2={x(run[0][0])} y2={y(run[0][1])} stroke="var(--orange)" strokeOpacity=".5" strokeWidth="1.5" strokeDasharray="3 5" />;
+          })}
+          {runs.map((run) => {
+            const line = run.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+            return (
+              <g key={run[0][0]}>
+                <polygon points={`${x(run[0][0])},${floor} ${line} ${x(run[run.length - 1][0])},${floor}`} fill={`url(#${id}a)`} />
+                <polyline points={line} fill="none" stroke="var(--orange)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+              </g>
+            );
+          })}
+          {at !== null && <line x1={x(at)} x2={x(at)} y1={8} y2={floor} stroke="var(--orange-hi)" strokeOpacity=".6" />}
+          {measured && (
+            <>
+              <circle cx={x(near[0])} cy={y(near[1])} r="12" fill={`url(#${id}g)`} />
+              <circle cx={x(near[0])} cy={y(near[1])} r="4" fill="#ff9a57" stroke="var(--orange)" strokeWidth="1.5" />
             </>
           )}
         </>

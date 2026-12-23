@@ -17,47 +17,39 @@ export type Race = {
 const DISTANCES = [[5000, "5 ק״מ"], [10000, "10 ק״מ"], [21097, "חצי מרתון"], [42195, "מרתון"]] as const;
 const nameOf = (m: number) => DISTANCES.find(([d]) => d === m)?.[1] ?? `${+(m / 1000).toFixed(2)} ק״מ`;
 
-/** The race everything is aimed at: how long is left, and how far the prediction is from the target. */
+/** The race everything is aimed at, in one row: how long is left, and how far the prediction is from the target. */
 export function GoalRace({ race }: { race: Race | null }) {
   const [editing, setEditing] = useState(false);
-  const count = useCountUp<HTMLDivElement>();
+  const count = useCountUp<HTMLElement>();
+  const gap = race?.gap_seconds ?? null;
   return (
-    <section className="card day-hero race-hero" id="goals-race">
-      <div className="hero-body" ref={count}>
-        <h2 className="ct"><Icon name="target" size={20} />תחרות היעד</h2>
-        {race ? (
-          <>
-            <p className="verdict">{race.name}</p>
-            <p className="say">{nameOf(race.distance_m)}, {new Date(`${race.date}T00:00:00`).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-            <div className="numbers four">
-              <Cell label={race.days_left === 1 ? "יום נשאר" : "ימים נשארו"} value={race.days_left > 0 ? String(race.days_left) : race.days_left === 0 ? "היום" : "עבר"} />
-              <Cell label="זמן היעד" value={race.target_seconds ? clock(race.target_seconds) : "—"} />
-              <Cell label="התחזית של Garmin" value={race.predicted_seconds ? clock(race.predicted_seconds) : "—"} />
-              <Cell
-                label={race.gap_seconds === null ? "הפער מהיעד" : race.gap_seconds > 0 ? "התחזית איטית מהיעד" : "התחזית מהירה מהיעד"}
-                value={race.gap_seconds === null ? "—" : clock(Math.abs(race.gap_seconds))}
-              />
-            </div>
-            {race.predicted_seconds === null && <p className="sub">Garmin חוזה רק 5 ק״מ, 10 ק״מ, חצי מרתון ומרתון, ורק אחרי מספיק ריצות.</p>}
-          </>
-        ) : (
-          <>
-            <p className="verdict">לאן {g("אתה מכוון", "את מכוונת", "מכוונים")}?</p>
-            <p className="say">תאריך, מרחק וזמן יעד. מכאן יוצגו הימים שנשארו והפער מהתחזית, וגם המאמן יתחשב בזה.</p>
-          </>
-        )}
-        <button type="button" className={`btn${race ? "" : " primary"}`} onClick={() => setEditing(true)}>
-          <Icon name={race ? "pencil" : "plus"} size={18} />{race ? "עריכה" : "הוספת תחרות"}
-        </button>
+    <section className="card race-row" id="goals-race" ref={count}>
+      <div className="race-name">
+        <h2 className="ct"><Icon name="target" size={19} />{race ? race.name : `לאן ${g("אתה מכוון", "את מכוונת", "מכוונים")}?`}</h2>
+        <p className="sub">
+          {race
+            ? `${nameOf(race.distance_m)}, ${new Date(`${race.date}T00:00:00`).toLocaleDateString("he-IL", { weekday: "short", day: "numeric", month: "long" })}`
+            : "עם תאריך, מרחק וזמן יעד יוצגו כאן הימים שנשארו והפער מהתחזית."}
+        </p>
       </div>
-      <div className="photo" aria-hidden="true"><img src="/athletes/trail-n.jpg" alt="" loading="lazy" style={{ objectPosition: "16% 35%" }} /></div>
+      {race && (
+        <dl>
+          <Cell label={race.days_left === 1 ? "יום נשאר" : "ימים נשארו"} value={race.days_left > 0 ? String(race.days_left) : race.days_left === 0 ? "היום" : "עבר"} />
+          {race.target_seconds !== null && <Cell label="זמן היעד" value={clock(race.target_seconds)} />}
+          {race.predicted_seconds !== null && <Cell label="התחזית" value={clock(race.predicted_seconds)} />}
+          {gap !== null && <Cell label={gap > 0 ? "איטי מהיעד" : "מהיר מהיעד"} value={clock(Math.abs(gap))} />}
+        </dl>
+      )}
+      <button type="button" className={`btn${race ? "" : " primary"}`} onClick={() => setEditing(true)}>
+        <Icon name={race ? "pencil" : "plus"} size={18} />{race ? "עריכה" : "הוספת תחרות"}
+      </button>
       {editing && <RaceForm race={race} onClose={() => setEditing(false)} />}
     </section>
   );
 }
 
 function Cell({ label, value }: { label: string; value: string }) {
-  return <div className="glass-tile"><div className="big"><bdi className="num">{value}</bdi></div><div className="sub">{label}</div></div>;
+  return <div><dt>{label}</dt><dd><bdi className="num">{value}</bdi></dd></div>;
 }
 
 function RaceForm({ race, onClose }: { race: Race | null; onClose(): void }) {

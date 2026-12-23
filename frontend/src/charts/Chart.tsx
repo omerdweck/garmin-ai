@@ -54,7 +54,8 @@ const usePalette = (): Palette => (palette ??= readPalette());
  */
 export function Chart({ build, height, group, onPointer, label }: {
   build: (p: Palette) => ChartOption;
-  height: number;
+  /** Pixels, or "fill": what a flex column leaves. */
+  height: number | "fill";
   /** Charts in one group move their pointers together (the workout page). */
   group?: string;
   /** The data index under the pointer, or null when it leaves. */
@@ -111,7 +112,7 @@ export function Chart({ build, height, group, onPointer, label }: {
     };
   }, [onPointer !== undefined]);
 
-  return <div className="chart" dir="ltr" ref={ref} role="img" aria-label={label} style={{ height, width: "100%" }} />;
+  return <div className="chart" dir="ltr" ref={ref} role="img" aria-label={label} style={height === "fill" ? { flex: "1 1 0", minHeight: 0, width: "100%" } : { height, width: "100%" }} />;
 }
 
 /** Defaults every chart shares: font, motion and the floating glass tooltip. */

@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
+import type { CalorieDay } from "../api";
 import { CaloriesCard } from "../components/CaloriesCard";
 import { Icon, type IconName } from "../components/icons";
 import { LoadGauge, type LoadBalanceData } from "../components/LoadBalance";
-import { Arc, RingMark, Spark } from "../components/marks";
+import { Arc, DayCurve, RingMark, Spark } from "../components/marks";
 import { Reel } from "../components/Reel";
+import { Sheet } from "../components/Sheet";
 import { EmptyState, PageHeader, RETRY } from "../components/ui";
 import { distance, fmt, watchTime } from "../format";
 import { g } from "../gender";
@@ -11,14 +13,16 @@ import { WeekStrip, type WeekDay } from "../components/WeekStrip";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
 import { useCountUp } from "../hooks/useCountUp";
+import { useLatestDay } from "../hooks/useHealthDay";
 import { useNav } from "../nav";
 import { sportOf } from "../sports";
+import { tg } from "../telegram";
 import "./home.css";
 
 /*
- * The home screen, top to bottom: what to do today and why (the verdict, over
- * a photo), how the goals stand (three gauges), today's workout and the week,
- * the four signals with their last two weeks, and calories.
+ * The home screen is a landing page: everything that matters today, on one
+ * screen without scrolling on a computer (home.css lays it out), and what is
+ * behind each number one tap away - in a sheet, or in its own tab.
  */
 
 type Ring = {
@@ -29,7 +33,7 @@ type Ring = {
   trend?: [string, number | null][];
 };
 type Block = { kind: string; seconds: number; label?: string };
-type Planned = { name: string; sport: string; on_watch: boolean; blocks: Block[] };
+type Planned = { id: number; name: string; sport: string; on_watch: boolean; blocks: Block[] };
 type ActivityRings = {
   day: { steps: number; step_goal: number };
   week: {
@@ -46,11 +50,13 @@ type TodayData = {
   alert: { rule: string; text: string; since: string; metric: string | null } | null;
   workouts: Planned[];
   today_done: { id: number; name: string; sport: string; seconds: number; meters: number | null }[];
-  next_workout: { name: string; sport: string; date: string; on_watch: boolean } | null;
+  next_workout: { id: number; name: string; sport: string; date: string; on_watch: boolean } | null;
   week: WeekDay[];
   activity_rings: ActivityRings;
   load_balance: LoadBalanceData | null;
   readiness: ReadinessData | null;
+  /** The small numbers of the last row; a missing one is not drawn. */
+  more?: { fitness: number | null; fatigue: number | null; vo2_max: number | null; race: { name: string; days_left: number } | null };
 };
 
 /** The computed readiness verdict - the same snapshot the coach reads. */
@@ -124,57 +130,50 @@ function readinessWords(score: number): string {
 
 /**
  * One answer to "what do I do today", over the athlete photo: our verdict,
- * Garmin's score beside it, the coach's sentence, an open alert, and the
- * reasons, folded. Garmin's score speaks in words only when there is no
- * verdict yet, so the screen never gives two answers.
+ * Garmin's score, one sentence. The reasons open in a sheet. Garmin's score
+ * speaks in words only when there is no verdict yet, so the screen never
+ * gives two answers.
  */
 function Hero({ data }: { data: TodayData }) {
-  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState(false);
   const score = data.readiness_score;
   const r = data.readiness;
   const say = data.coach_line ?? r?.advice;
   return (
-    <section className="card day-hero d9">
-      <div className="hero-body">
-        <h2 className="verdict">{r?.title ?? (score != null ? readinessWords(score) : "איך הגוף שלך היום")}</h2>
-        {say && <p className="say">{say}</p>}
-        {score != null && (
-          <div className="score">
-            <RingMark value={score} />
-            <div><b className="num">{Math.round(score)}</b><p className="sub">ציון המוכנות של Garmin</p></div>
-          </div>
-        )}
-        {data.alert && <AlertLine alert={data.alert} />}
-        {r ? (
-          <>
-            <button type="button" className="why" aria-expanded={open} onClick={() => setOpen(!open)}>
-              מה עומד מאחורי זה <Icon name="chevronDown" size={18} stroke={2.2} />
-            </button>
-            <div className={`fold${open ? " open" : ""}`}>
-              <div>
-                {r.advice !== say && <p className="sub">{r.advice}</p>}
-                <ul className="reasons">
-                  {r.rows.map((row) => (
-                    <li key={row.key} className={row.bad ? "bad" : undefined}>
-                      <span>{row.label}</span><span>{row.value}</span><small>{row.note}</small>
-                    </li>
-                  ))}
-                </ul>
-                {data.load_balance && <LoadGauge data={data.load_balance} />}
-                {r.estimated && <p className="sub">חלק מהעומס מוערך.</p>}
-              </div>
-            </div>
-          </>
-        ) : (
-          <p className="sub">אחרי כמה ימים עם השעון (שינה, HRV ואימונים) יופיע כאן אם היום מתאים לאימון קשה.</p>
-        )}
-      </div>
+    <section className="card ready">
       <Reel />
+      <div className="ready-body">
+        <div className="ready-head">
+          <h2 className="verdict">{r?.title ?? (score != null ? readinessWords(score) : "איך הגוף שלך היום")}</h2>
+          {score != null && (
+            <div className="score" role="img" aria-label={`ציון המוכנות של Garmin: ${Math.round(score)}`}>
+              <RingMark value={score} /><b className="num">{Math.round(score)}</b>
+            </div>
+          )}
+        </div>
+        {say ? <p className="say">{say}</p> : <p className="sub">אחרי כמה ימים עם השעון (שינה, HRV ואימונים) יופיע כאן אם היום מתאים לאימון קשה.</p>}
+        {data.alert && <AlertLine alert={data.alert} />}
+        {r && <button type="button" className="why" onClick={() => setWhy(true)}>מה עומד מאחורי זה <Icon name="chevronLeft" size={17} stroke={2.2} /></button>}
+      </div>
+      {why && r && (
+        <Sheet title={r.title} sub={r.advice} narrow onClose={() => setWhy(false)}>
+          <ul className="reasons">
+            {score != null && <li><span>ציון המוכנות של Garmin</span><span className="num">{Math.round(score)}</span></li>}
+            {r.rows.map((row) => (
+              <li key={row.key} className={row.bad ? "bad" : undefined}>
+                <span>{row.label}</span><span>{row.value}</span><small>{row.note}</small>
+              </li>
+            ))}
+          </ul>
+          {data.load_balance && <LoadGauge data={data.load_balance} />}
+          {r.estimated && <p className="sub">חלק מהעומס מוערך.</p>}
+        </Sheet>
+      )}
     </section>
   );
 }
 
-/** The coach's open alert, leading to the card that shows it: the metric's, or the workouts tab for the training rules. */
+/** The coach's open alert, leading to the conversation about it. In Telegram, where the chat is the bot, to the metric's own card. */
 function AlertLine({ alert }: { alert: NonNullable<TodayData["alert"]> }) {
   const nav = useNav();
   const since = new Date(`${alert.since}T00:00:00`);
@@ -182,10 +181,14 @@ function AlertLine({ alert }: { alert: NonNullable<TodayData["alert"]> }) {
     <button
       type="button"
       className="alert-line"
-      onClick={() => (alert.metric ? nav.openTab("health", alertFocus(alert.metric)) : nav.openTab("workouts"))}
+      onClick={() => {
+        if (!tg) nav.openCoach(`${alert.text}, מאז ${since.getDate()}.${since.getMonth() + 1}`);
+        else if (alert.metric) nav.openTab("health", alertFocus(alert.metric));
+        else nav.openTab("workouts");
+      }}
     >
       <Icon name="alert" size={19} stroke={2} />
-      <span><b>התראה:</b> {alert.text}, מאז <bdi className="num">{since.getDate()}.{since.getMonth() + 1}</bdi></span>
+      <span><b>התראה:</b> {alert.text}</span>
       <Icon name="chevronLeft" size={17} />
     </button>
   );
@@ -193,31 +196,63 @@ function AlertLine({ alert }: { alert: NonNullable<TodayData["alert"]> }) {
 
 // --- 2. the goals --------------------------------------------------------------
 
-function Gauges({ rings }: { rings: ActivityRings }) {
+function Goals({ rings }: { rings: ActivityRings }) {
   const nav = useNav();
-  const count = useCountUp<HTMLDivElement>();
+  const count = useCountUp<HTMLElement>();
   const rows: { icon: IconName; name: string; when: string; value: number; goal: number }[] = [
     { icon: "steps", name: "צעדים", when: "היום", value: rings.day.steps, goal: rings.day.step_goal },
     { icon: "zap", name: "דקות עצימות", when: "השבוע", value: rings.week.intensity_minutes, goal: rings.week.intensity_goal },
     { icon: "calendarCheck", name: "אימונים", when: "השבוע", value: rings.week.workouts, goal: rings.week.workouts_goal },
   ];
   return (
-    <div className="gauges d3" ref={count}>
+    <section className="card day-goals" ref={count}>
+      <h2 className="ct"><Icon name="target" size={19} />היעדים שלי</h2>
       {rows.map((r) => (
-        <button key={r.name} type="button" className="card gauge tappable" onClick={() => nav.openTab("goals", "goals-week")}>
+        <button key={r.name} type="button" className="goal-row" onClick={() => nav.openTab("goals", "goals-week")}>
           <Arc value={r.value} goal={r.goal} label={r.name} />
-          <span className="t">
-            <span className="ct"><Icon name={r.icon} size={18} />{r.name}</span>
-            <span className="big num">{fmt(r.value)}</span>
-            <span className="sub">מתוך <span className="num">{fmt(r.goal)}</span><span className="when"> {r.when}</span></span>
+          <span>
+            <span className="goal-name">{r.name}<small> {r.when}</small></span>
+            <span className="goal-value"><b className="num">{fmt(r.value)}</b> <small>מתוך <span className="num">{fmt(r.goal)}</span></small></span>
           </span>
         </button>
       ))}
-    </div>
+    </section>
   );
 }
 
-// --- 3. today's workout and the week ---------------------------------------------
+// --- 3. heart rate through the day --------------------------------------------------
+
+function HeartDay() {
+  const nav = useNav();
+  const { day, loading } = useLatestDay();
+  const [at, setAt] = useState<number | null>(null);
+  const points = day?.hr ?? [];
+  const last = points[points.length - 1];
+  const near = at === null || !points.length ? null : points.reduce((best, p) => (Math.abs(p[0] - at) < Math.abs(best[0] - at) ? p : best));
+  const hit = near && at !== null && Math.abs(near[0] - at) <= 20 * 60_000 ? near : null;
+  const time = (ms: number) => new Date(ms).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+  const when = !day || day.offset === 0 ? "היום" : new Date(day.start).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
+  return (
+    <section className="card heart-day">
+      <div className="ch">
+        <button type="button" className="open" onClick={() => nav.openTab("health", "day-hr")}>
+          <Icon name="heart" size={19} />דופק, {when}<Icon name="chevronLeft" size={16} />
+        </button>
+        {last && (
+          <div className="read">
+            <b><bdi dir="ltr"><span className="num">{at === null ? last[1] : hit ? hit[1] : "—"}</span> <small>bpm</small></bdi></b>
+            <span className="sub">{at === null ? time(last[0]) : hit ? time(hit[0]) : `${time(at)}, לא נמדד`}</span>
+          </div>
+        )}
+      </div>
+      {day && last
+        ? <DayCurve points={points} start={day.start} end={day.end} label={`הדופק לאורך היום, ${when}`} onHover={setAt} />
+        : loading ? <div className="skeleton fill" /> : <p className="sub">הדופק יופיע כאן אחרי שהשעון יסתנכרן עם Garmin Connect.</p>}
+    </section>
+  );
+}
+
+// --- 4. today's workout and the week ---------------------------------------------
 
 // Intensity strip: taller and brighter for harder blocks.
 const BLOCK_STYLE: Record<string, { h: number; color: string }> = {
@@ -233,7 +268,7 @@ function Row({ icon, title, sub, action }: { icon: IconName; title: string; sub:
   return (
     <div className="plan-row">
       <div>
-        <h2 className="icon-inline"><Icon name={icon} size={24} />{title}</h2>
+        <h2 className="icon-inline"><Icon name={icon} size={21} />{title}</h2>
         <p className="sub">{sub}</p>
       </div>
       {action}
@@ -294,8 +329,7 @@ function TodayWorkout({ data }: { data: TodayData }) {
   const title = data.today_done.length > 0 || data.workouts.length > 0 ? "האימון של היום" : "אין אימון היום";
   return (
     <section className="card plan">
-      <div className="plan-photo photo" aria-hidden="true"><img src="/athletes/trail-n.jpg" alt="" loading="lazy" style={{ objectPosition: "16% 35%" }} /></div>
-      <p className="ct"><Icon name="calendar" size={20} />{title}</p>
+      <p className="ct"><Icon name="calendar" size={19} />{title}</p>
       {data.today_done.length > 0
         ? data.today_done.map((d) => <DoneWorkout key={d.id} done={d} />)
         : data.workouts.map((w, i) => <PlannedWorkout key={i} workout={w} />)}
@@ -307,7 +341,7 @@ function TodayWorkout({ data }: { data: TodayData }) {
   );
 }
 
-// --- 4. the signals ----------------------------------------------------------------
+// --- 5. the signals ----------------------------------------------------------------
 
 function Signal({ ring }: { ring: Ring }) {
   const nav = useNav();
@@ -324,8 +358,48 @@ function Signal({ ring }: { ring: Ring }) {
         <Icon name={meta.icon} size={20} />{ring.label}
       </button>
       <div className="big"><bdi dir="ltr"><span className="num">{value ?? "—"}</span> <small>{meta.unit}</small></bdi></div>
-      <span className={`state${!point && ring.state === "low" ? " low" : ""}`}>{point ? shortDay(point[0]) : [word, age].filter(Boolean).join(", ")}</span>
+      <span className={`state${!point && ring.state === "low" ? " low" : ""}`}>{point ? `${shortDay(point[0])}${point[1] === null ? ", לא נמדד" : ""}` : [word, age].filter(Boolean).join(", ")}</span>
       {trend.some(([, v]) => v !== null) && <Spark values={trend.map(([, v]) => v)} label={`${ring.label}, 14 הימים האחרונים`} onHover={setAt} />}
+    </section>
+  );
+}
+
+// --- 6. a few more numbers ------------------------------------------------------------
+
+function More({ data }: { data: TodayData }) {
+  const nav = useNav();
+  const [eating, setEating] = useState(false);
+  const { data: food } = useApi<CalorieDay>("/api/calories");
+  const m = data.more;
+  const cells: { icon: IconName; label: string; value: ReactNode; sub: ReactNode; go(): void }[] = [];
+  if (m?.fitness != null && m.fatigue != null) {
+    cells.push({
+      icon: "pulse", label: "כושר ועייפות", go: () => nav.openTab("workouts", "workouts-form"),
+      value: <bdi dir="ltr" className="num">{Math.round(m.fitness)} / {Math.round(m.fatigue)}</bdi>, sub: data.load_balance?.word ?? "",
+    });
+  }
+  if (m?.vo2_max != null) cells.push({ icon: "lungs", label: "VO2max", go: () => nav.openTab("goals", "goals-vo2"), value: <span className="num">{Math.round(m.vo2_max * 10) / 10}</span>, sub: "לפי Garmin" });
+  if (m?.race) {
+    const days = m.race.days_left;
+    cells.push({ icon: "trophy", label: "התחרות הבאה", go: () => nav.openTab("goals"), value: days === 0 ? "היום" : days === 1 ? "מחר" : <><span className="num">{days}</span> <small>ימים</small></>, sub: m.race.name });
+  }
+  if (food) {
+    cells.push({
+      icon: "food", label: "קלוריות", go: () => setEating(true),
+      value: food.tracking ? <span className="num">{fmt(food.consumed)}</span> : <small>המעקב כבוי</small>,
+      sub: food.tracking ? <>מתוך <span className="num">{fmt(food.target)}</span></> : "לחיצה כדי להתחיל",
+    });
+  }
+  return (
+    <section className="card more-numbers" aria-label="נתונים נוספים">
+      {cells.map((c) => (
+        <button key={c.label} type="button" onClick={c.go}>
+          <span className="more-label"><Icon name={c.icon} size={17} />{c.label}</span>
+          <b>{c.value}</b>
+          <span className="sub">{c.sub}</span>
+        </button>
+      ))}
+      {eating && <Sheet title="קלוריות" narrow onClose={() => setEating(false)}><CaloriesCard /></Sheet>}
     </section>
   );
 }
@@ -345,20 +419,20 @@ export function Today({ name }: { name: string }) {
         {error && !data && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
         {!data && !error && (
           <>
-            <div className="skeleton d9" style={{ height: 480 }} />
-            <div className="skeleton d3" style={{ height: 170 }} />
-            <div className="skeleton" style={{ height: 240 }} />
+            <div className="skeleton ready" /><div className="skeleton heart-day" /><div className="skeleton day-goals" />
+            <div className="skeleton tiles" /><div className="skeleton plan" /><div className="skeleton more-numbers" />
           </>
         )}
         {data && (
           <>
             <Hero data={data} />
-            <Gauges rings={data.activity_rings} />
-            <TodayWorkout data={data} />
+            <HeartDay />
+            <Goals rings={data.activity_rings} />
             <div className="tiles">{data.rings.map((r) => <Signal key={r.key} ring={r} />)}</div>
+            <TodayWorkout data={data} />
+            <More data={data} />
           </>
         )}
-        <CaloriesCard />
       </div>
     </>
   );

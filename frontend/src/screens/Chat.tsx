@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   chat,
   waitForJob,
@@ -14,6 +14,10 @@ import { PageHeader } from "../components/ui";
 import { plain } from "../format";
 import { g } from "../gender";
 import { sportOf } from "../sports";
+import { useWide } from "../hooks/useWide";
+import { onRefresh } from "../hooks/useApi";
+import { Rich } from "../components/Rich";
+import { WorkoutSheet } from "../components/WorkoutSheet";
 import { WorkoutBuilder } from "../components/WorkoutBuilder";
 import { WorkoutFiles } from "../components/WorkoutFiles";
 
@@ -38,7 +42,8 @@ const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
 
 const POLL_MS = 4000;
 
-export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
+/** `quote`: a notification or a workout the next question is about; sent together with it. */
+export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void; quote: string | null; onQuoteDone(): void }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [more, setMore] = useState(false);
   const [cards, setCards] = useState<ChatCard[]>([]);
@@ -46,6 +51,13 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const wide = useWide();
+  // The workout beside the conversation: one that was opened, or none because it was closed.
+  const [side, setSide] = useState<{ key: string; open: boolean } | null>(null);
+  const [sheet, setSheet] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const about = quote === null ? null : quoted(quote);
   const keepScroll = useRef<number | null>(null);
 
   const fail = useCallback(
@@ -73,7 +85,11 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     // Back to the tab after answering in Telegram: show what was said there.
     const onVisible = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    const off = onRefresh(reload); // a workout changed in its sheet
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      off();
+    };
   }, [reload]);
 
   // Live: what is said in Telegram shows up here within a few seconds.
@@ -124,6 +140,12 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
     return () => cancelAnimationFrame(frame);
   }, [messages, pending, cards]);
 
+  // A notification brought the person here to ask about it.
+  const ready = messages !== null;
+  useEffect(() => {
+    if (quote !== null && ready) input.current?.focus();
+  }, [quote, ready]);
+
   async function loadOlder() {
     if (!messages?.length) return;
     try {
@@ -137,9 +159,11 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   }
 
   async function send() {
-    const text = draft.trim();
-    if (!text || pending) return;
+    const question = draft.trim();
+    if (!question || pending) return;
+    const text = about ? `בקשר ל: _${about}_\n${question}` : question;
     setDraft("");
+    onQuoteDone();
     await ask(text, () => chat.send(text), true);
   }
 
@@ -147,6 +171,8 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   async function ask(text: string, start: () => Promise<{ job: string }>, retryable = false) {
     const local: Pending = { id: crypto.randomUUID(), text, retryable };
     setPending(local);
+    setSide(null);
+    setNotice(null);
     try {
       const { job } = await start();
       const result = await waitForJob(job);
@@ -164,19 +190,23 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
   }
 
   const proposal = (card: ChatCard) => (
-    <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} />
+    <ProposalCard key={card.key} card={card} onDone={reload} onLoggedOut={onLoggedOut} onOpen={(id) => (wide ? setSide({ key: card.key, open: true }) : setSheet(id))} onEdit={setSheet} />
   );
 
   if (error) return <p className="chat-empty">{error}</p>;
   if (messages === null) return <div className="skeleton" style={{ height: 320, marginTop: 12 }} />;
 
-  // The latest proposed workout, open beside the conversation where there is room.
-  const latestWorkout = cards.filter((c) => c.kind !== "plan").sort((a, b) => at(b.created_at) - at(a.created_at))[0];
+  // Beside the conversation only while it is about a workout: the one the
+  // latest answer proposed, or the one whose card was opened. An ordinary
+  // question puts it away (ask() clears `side`, and the answer comes last).
+  const workouts = cards.filter((c) => c.kind !== "plan").sort((a, b) => at(b.created_at) - at(a.created_at));
+  const fresh = pending ? undefined : workouts.find((c) => anchorOf(c, messages) === messages.length - 1 && !past(c));
+  const beside = side ? (side.open ? workouts.find((c) => c.key === side.key) : undefined) : fresh;
 
   return (
     <>
     <PageHeader title="מאמן" subtitle="אותה שיחה כמו בטלגרם." />
-    <div className="coach-layout">
+    <div className={`coach-layout${beside ? " with-detail" : ""}`}>
     <section className="chat" aria-label="שיחה עם המאמן">
       <div className="chat-list" ref={list} aria-live="polite">
         {more && (
@@ -213,6 +243,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
             )}
           </>
         )}
+        {notice && <p className="pl-notice" role="status">{notice}</p>}
         <WorkoutBuilder
           disabled={!!pending}
           onBuild={(summary, request) => ask(summary, () => chat.build(request))}
@@ -227,9 +258,16 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
           send();
         }}
       >
+        {about && (
+          <p className="chat-quote">
+            <span>{about}</span>
+            <button type="button" aria-label="הסרת הציטוט" onClick={onQuoteDone}><Icon name="close" size={16} /></button>
+          </p>
+        )}
         <textarea
+          ref={input}
           value={draft}
-          onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHARS))}
+          onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHARS - (about ? about.length + 20 : 0)))}
           onKeyDown={(e) => {
             // Enter sends on a computer; Shift+Enter is a new line. On a phone
             // the keyboard's own button sends, so Enter stays a new line there.
@@ -238,7 +276,7 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
               send();
             }
           }}
-          placeholder={g("כתוב למאמן…", "כתבי למאמן…", "הודעה למאמן…")}
+          placeholder={about ? "מה לשאול על זה?" : g("כתוב למאמן…", "כתבי למאמן…", "הודעה למאמן…")}
           rows={1}
           dir="auto"
           aria-label="הודעה למאמן"
@@ -248,27 +286,30 @@ export function Chat({ onLoggedOut }: { onLoggedOut(): void }) {
         </button>
       </form>
     </section>
-    <Detail card={latestWorkout} />
+    {beside && <Detail card={beside} onOpen={setSheet} onClose={() => setSide({ key: beside.key, open: false })} />}
     </div>
+    {sheet !== null && <WorkoutSheet id={sheet} onClose={() => setSheet(null)} onDone={setNotice} />}
     </>
   );
 }
 
-/** Desktop only (chat.css): the proposed workout in full. On a phone the same text opens inside its card. */
-function Detail({ card }: { card: ChatCard | undefined }) {
-  const items = !card || card.kind === "plan" ? [] : card.kind === "workout" ? [card] : card.workouts;
+/** The proposed workout in full, beside the conversation. A click opens what can be done with it. */
+function Detail({ card, onOpen, onClose }: { card: Exclude<ChatCard, { kind: "plan" }>; onOpen(id: number): void; onClose(): void }) {
+  const items = card.kind === "workout" ? [card] : card.workouts;
   return (
     <aside className="card coach-detail" aria-label="האימון שהוצע">
-      <h2 className="ct"><Icon name="watch" size={20} />האימון שהוצע</h2>
-      {items.length === 0 && <p className="sub">כשהמאמן יציע אימון, הפירוט המלא שלו יופיע כאן.</p>}
+      <div className="ch">
+        <h2 className="ct"><Icon name="watch" size={20} />{items.length > 1 ? "האימונים שהוצעו" : "האימון שהוצע"}</h2>
+        <button type="button" className="icon-button" aria-label="סגירת הפירוט" onClick={onClose}><Icon name="close" size={18} /></button>
+      </div>
       {items.map((w) => (
-        <div key={w.id} className="glass-tile">
-          <h3 className="ct"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</h3>
+        <button key={w.id} type="button" className="glass-tile detail-open" onClick={() => onOpen(w.id)}>
+          <span className="ct"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</span>
           <WorkoutLine item={w} />
-          <div className="proposal-body"><Rich text={w.text} /></div>
-        </div>
+          <span className="proposal-body"><Rich text={w.text} /></span>
+          <span className="detail-more">לשעון, עריכה או מחיקה<Icon name="chevronLeft" size={16} /></span>
+        </button>
       ))}
-      <div className="photo" aria-hidden="true"><img src="/athletes/trail-n.jpg" alt="" loading="lazy" style={{ objectPosition: "16% 35%" }} /></div>
     </aside>
   );
 }
@@ -287,7 +328,12 @@ function Bubble({ message }: { message: ChatMessage }) {
 
 // --- proposal cards ------------------------------------------------------------
 
-function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone(): void; onLoggedOut(): void }) {
+function ProposalCard({ card, onDone, onLoggedOut, onOpen, onEdit }: {
+  card: ChatCard; onDone(): void; onLoggedOut(): void;
+  /** Shows the workout in full: beside the conversation, or in its sheet on a phone. */
+  onOpen(id: number): void;
+  onEdit(id: number): void;
+}) {
   const [busy, setBusy] = useState<CardAction | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [day, setDay] = useState(card.kind === "workout" ? card.day ?? card.days[0]?.date : undefined);
@@ -330,12 +376,10 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
 
       {card.kind === "workout" && (
         <>
-          <h3 className="ct"><Icon name={sportOf(card.sport).icon} size={20} />{card.name}</h3>
-          <WorkoutLine item={card} />
-          <details className="proposal-body">
-            <summary>פירוט האימון</summary>
-            <Rich text={card.text} />
-          </details>
+          <button type="button" className="proposal-open" onClick={() => onOpen(card.id)}>
+            <span><span className="ct"><Icon name={sportOf(card.sport).icon} size={20} />{card.name}</span><WorkoutLine item={card} /></span>
+            <Icon name="chevronLeft" size={19} />
+          </button>
           <label className="proposal-day">
             יום
             <select value={day} onChange={(e) => setDay(e.target.value)} disabled={!!busy || !!result?.ok}>
@@ -350,6 +394,7 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
             {button("workout_discard", "לא צריך", { workout_id: card.id })}
           </div>
           <div className="proposal-actions">
+            <button type="button" className="card-action" onClick={() => onEdit(card.id)}>עריכה</button>
             <WorkoutFiles id={card.id} files={card.files} />
           </div>
         </>
@@ -361,8 +406,10 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
           <ul className="proposal-week">
             {card.workouts.map((w) => (
               <li key={w.id}>
-                <span className="icon-inline"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</span>
-                <WorkoutLine item={w} />
+                <button type="button" className="proposal-open" onClick={() => onEdit(w.id)}>
+                  <span><span className="icon-inline"><Icon name={sportOf(w.sport).icon} size={18} />{w.name}</span><WorkoutLine item={w} /></span>
+                  <Icon name="chevronLeft" size={18} />
+                </button>
               </li>
             ))}
           </ul>
@@ -389,33 +436,6 @@ function ProposalCard({ card, onDone, onLoggedOut }: { card: ChatCard; onDone():
 function WorkoutLine({ item }: { item: WorkoutCardItem }) {
   const bits = [item.day && dayLabel(item.day), item.minutes && `${item.minutes} דק׳`].filter(Boolean);
   return bits.length ? <span className="proposal-meta">{bits.join(", ")}</span> : null;
-}
-
-// --- text ----------------------------------------------------------------------
-
-/**
- * The coach writes for Telegram's Markdown: *bold*, _italic_, `code` and
- * plain line breaks. Drawn as React elements, never as HTML, so nothing in
- * a message can become markup.
- */
-export function Rich({ text }: { text: string }): ReactNode {
-  return text.split("\n").map((line, i, all) => (
-    <Fragment key={i}>
-      {inline(line)}
-      {i < all.length - 1 && <br />}
-    </Fragment>
-  ));
-}
-
-const INLINE = /(\*[^*\n]+\*|_[^_\n]+_|`[^`\n]+`)/g;
-
-function inline(line: string): ReactNode[] {
-  return line.split(INLINE).map((part, i) => {
-    if (part.length > 2 && part.startsWith("*") && part.endsWith("*")) return <b key={i}>{part.slice(1, -1)}</b>;
-    if (part.length > 2 && part.startsWith("_") && part.endsWith("_")) return <i key={i}>{part.slice(1, -1)}</i>;
-    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
-    return part;
-  });
 }
 
 // --- dates ---------------------------------------------------------------------
@@ -469,6 +489,21 @@ function cardsAt(cards: ChatCard[], messages: ChatMessage[], index: number): Cha
   return cards
     .filter((c) => anchorOf(c, messages) === index)
     .sort((a, b) => at(a.created_at) - at(b.created_at));
+}
+
+/** Every day it was meant for is over. */
+function past(card: ChatCard): boolean {
+  if (card.kind === "plan") return true;
+  const days = card.kind === "workout" ? [card.day] : card.workouts.map((w) => w.day);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return days.every((d) => d !== null && d < today);
+}
+
+/** The first lines of a message, without the bot's marks: enough for the coach to know what it was. */
+function quoted(text: string): string {
+  const line = plain(text).replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  return line.length > 300 ? `${line.slice(0, 299)}…` : line;
 }
 
 function newDay(prev: ChatMessage | undefined, m: ChatMessage): boolean {

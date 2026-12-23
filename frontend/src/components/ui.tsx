@@ -7,12 +7,10 @@ import "../polish.css";
 import { hapticSelect, tg } from "../telegram";
 import { Icon, type IconName } from "./icons";
 import { PullToRefresh } from "./PullToRefresh";
-import { SyncStatus } from "./SyncStatus";
 
 /**
  * Every tab starts with this, so whatever every tab should have lives
- * here: the "updated N minutes ago" line under the subtitle, and pull to
- * refresh - mounted with the header, so a new tab gets both for free.
+ * here: pull to refresh is mounted with the header, so a new tab gets it for free.
  */
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: ReactNode }) {
   return (
@@ -21,7 +19,6 @@ export function PageHeader({ title, subtitle }: { title: string; subtitle?: Reac
         <h1 className="page-title">{title}</h1>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
       </div>
-      <SyncStatus />
       <PullToRefresh />
     </header>
   );

@@ -298,3 +298,191 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ---- one workout: its sheet and its editor ---------------------------------- */
+
+.workout-text {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.sheet > .pl-notice {
+  margin-top: 12px;
+}
+
+.pl-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.day-picks {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.day-picks > * {
+  min-height: 46px;
+}
+
+.day-picks .pl-btn {
+  padding-inline: 18px;
+}
+
+.day-picks .selected,
+.day-picks select.selected {
+  border: 0;
+  background: var(--fill);
+  color: var(--on-orange);
+}
+
+.day-picks option {
+  background: #1b1614;
+  color: var(--text);
+}
+
+.sheet-actions.second {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.btn.danger {
+  color: #ffb3ad;
+}
+
+.delete-ask {
+  margin-top: 14px;
+}
+
+.delete-ask p {
+  margin: 0;
+}
+
+.ask-coach {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin: 14px 0;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ask-coach > span {
+  flex: 1;
+}
+
+.ask-coach small {
+  display: block;
+  color: var(--muted);
+}
+
+.ask-coach .icon-svg:first-child {
+  color: var(--orange);
+}
+
+.ed-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ed-steps > li {
+  padding: 10px 12px;
+}
+
+.ed-steps.nested {
+  margin-top: 10px;
+}
+
+.ed-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.pl-form .ed-value {
+  gap: 3px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.ed-value.wide {
+  grid-column: span 2;
+}
+
+.ed-value > span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ed-value .pl-input {
+  min-height: 44px;
+  padding: 8px 10px;
+}
+
+.ed-value .pl-input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.ed-value option {
+  background: #1b1614;
+}
+
+.ed-tools {
+  display: flex;
+  justify-content: flex-end;
+  grid-column: -2 / -1;
+}
+
+.ed-tools button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ed-tools button:not(.remove) .icon-svg {
+  transform: rotate(180deg);
+}
+
+.ed-tools .remove {
+  color: #ffb3ad;
+}
+
+.ed-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ed-steps .ed-add {
+  margin-top: 8px;
+}
+
+.ed-add .pl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}

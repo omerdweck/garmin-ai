@@ -92,7 +92,6 @@ html.notif-locked body {
   margin: 0;
 }
 
-.notif-markall,
 .notif-pill {
   display: inline-flex;
   align-items: center;
@@ -106,12 +105,6 @@ html.notif-locked body {
   padding: 8px 14px;
   cursor: pointer;
   white-space: nowrap;
-}
-
-.notif-markall:disabled {
-  background: var(--skeleton);
-  color: var(--muted);
-  cursor: default;
 }
 
 .notif-pill:disabled {

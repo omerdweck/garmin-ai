@@ -317,3 +317,79 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* What the next question is about, above the input. */
+.chat-input:has(.chat-quote) {
+  flex-wrap: wrap;
+}
+
+.chat-quote {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 12px;
+  border-radius: 18px;
+  background: var(--tile);
+  font-size: 14px;
+}
+
+.chat-quote > span {
+  flex: 1;
+  padding: 8px 0;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.chat-input .chat-quote button {
+  background: none;
+  color: var(--muted);
+}
+
+/* A proposed workout's name opens it. */
+.proposal-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.proposal-open > .icon-svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.detail-open {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.detail-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange-hi);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.coach-detail .ch {
+  align-items: center;
+  margin: 0;
+}

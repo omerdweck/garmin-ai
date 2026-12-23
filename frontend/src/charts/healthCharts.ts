@@ -47,6 +47,27 @@ function allDays(start: string, end: string): string[] {
   return out;
 }
 
+export const NOT_MEASURED = "לא נמדד";
+
+/**
+ * A thin dashed line over the days without a reading, from the last measured
+ * day to the next. It shows the line goes on, not what the value was.
+ */
+function bridges(xs: string[], values: (number | null)[], color: string): object {
+  const data: (number | null)[] = values.map((v, i) => (v !== null && (values[i - 1] === null || values[i + 1] === null) ? v : null));
+  const segments: object[] = [];
+  let from = -1;
+  values.forEach((v, i) => {
+    if (v === null) return;
+    if (from >= 0 && i - from > 1) segments.push([{ coord: [xs[from], values[from]] }, { coord: [xs[i], v] }]);
+    from = i;
+  });
+  return {
+    id: "gaps", type: "line", data, silent: true, symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false }, z: 1,
+    markLine: { silent: true, symbol: "none", label: { show: false }, animation: false, lineStyle: { color: alpha(color, 0.5), width: 1.5, type: [3, 5] }, data: segments },
+  };
+}
+
 function movingAverage(values: (number | null)[], window: number): (number | null)[] {
   return values.map((_, i) => {
     const slice = values.slice(Math.max(0, i - window + 1), i + 1).filter((v): v is number => v !== null);
@@ -85,6 +106,7 @@ export function metricLine(
   const series: object[] = [
     ...(opts.year ? [{ id: "days", type: "scatter", symbolSize: 3, itemStyle: { color: opts.color, opacity: 0.3 }, data: values, silent: true, tooltip: { show: false } }] : []),
     { ...glowLine({ id: "main", name: opts.year ? "ממוצע 7 ימים" : undefined, xs: dates, values: shown, color: opts.color, floor: range.min }), connectNulls: opts.year, markArea },
+    ...(opts.year ? [] : [bridges(dates, values, opts.color)]),
   ];
 
   return {
@@ -94,7 +116,7 @@ export function metricLine(
     yAxis: axisY(p, range),
     tooltip: {
       ...(base(p).tooltip as object),
-      valueFormatter: (v: unknown) => (v === null || v === undefined || v === "-" ? "—" : `${v} ${opts.unit}`),
+      valueFormatter: (v: unknown) => (v === null || v === undefined || v === "-" ? NOT_MEASURED : `${v} ${opts.unit}`),
     },
     series,
   };
@@ -115,7 +137,12 @@ export const SLEEP_STAGES = STAGES;
  * scales in one chart are read wrong.
  */
 export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, alerts: Span[] = [], hidden: string[] = []): ChartOption {
-  let rows = nights;
+  let rows: (SleepNight | { date: string; missing: true })[] = nights;
+  if (!year && nights.length) {
+    // Every calendar night has its place, so one that wasn't measured shows.
+    const byDate = new Map(nights.map((n) => [n.date, n]));
+    rows = allDays(nights[0].date, nights[nights.length - 1].date).map((date) => byDate.get(date) ?? { date, missing: true });
+  }
   if (year) {
     const weeks = new Map<string, SleepNight[]>();
     for (const n of nights) {
@@ -165,8 +192,8 @@ export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, ale
       },
       ...STAGES.filter((s) => !hidden.includes(s.key)).map((s) => ({
         id: s.key, name: s.label, type: "bar", stack: "sleep", barMaxWidth: 16, itemStyle: { color: s.color, borderColor: p.card, borderWidth: 1, borderRadius: 3 },
-        tooltip: { valueFormatter: (v: unknown) => `${Number(v).toFixed(1)} ש׳` },
-        data: rows.map((r) => +(r[s.key] / 60).toFixed(2)),
+        tooltip: { valueFormatter: (v: unknown) => (typeof v === "number" ? `${v.toFixed(1)} ש׳` : NOT_MEASURED) },
+        data: rows.map((r) => ("missing" in r ? null : +(r[s.key] / 60).toFixed(2))),
       })),
     ],
   };
@@ -209,7 +236,7 @@ export function simpleTrend(p: Palette, days: Point[], color: string): ChartOpti
 
 // --- one day, hour by hour (the health tab's "day" view) ------------------------
 
-export type TimePoint = [number, number]; // epoch ms, value
+type TimePoint = [number, number]; // epoch ms, value
 
 const hhmm = (ms: number) => {
   const d = new Date(ms);
