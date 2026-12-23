@@ -196,6 +196,26 @@ def test_coach_line_bad_news_wins_over_good():
     assert line.startswith("ישנת רק 5 שעות והעומס המצטבר גבוה")
 
 
+def verdict(level, *reasons):
+    return {"level": level, "reasons": list(reasons)}
+
+
+def test_coach_line_never_argues_with_the_verdict():
+    good, bad = {"hrv": ring("good")}, {"body_battery": ring("low")}
+    planned = [{"sport": "running", "blocks": [{"kind": "interval"}]}]
+
+    # Good signals this morning, but a verdict that rests on the whole week.
+    line = ds.coach_line(good, 450, 80, "balanced", planned, [], verdict("rest", "חוב שינה של 7:00 שעות"))
+    assert line == "חוב שינה של 7:00 שעות, כדאי לדחות את האימון של היום ולנוח"
+    line = ds.coach_line(good, 450, 80, "balanced", [], [], verdict("easy", "חוב שינה של 7:00 שעות"))
+    assert line == "חוב שינה של 7:00 שעות, כדאי יום קל"
+
+    # One weak signal under a verdict to train as usual.
+    for level in ("push", "normal"):
+        line = ds.coach_line(bad, 400, 80, "balanced", planned, [], verdict(level))
+        assert line.startswith("ה-Body Battery נמוך") and "כמתוכנן" in line
+
+
 def test_coach_line_after_a_workout_today():
     line = ds.coach_line({"hrv": ring("low")}, None, None, None, [], [{"name": "ריצת טמפו"}])
     assert line.startswith("ריצת טמפו כבר מאחוריך")
@@ -228,5 +248,4 @@ def test_today_payload_for_the_home_screen(client, session, make_user, make_acti
     assert [d["date"] for d in body["week"]][0] == SUNDAY.isoformat() and len(body["week"]) == 7
     assert len(body["week"][0]["done"]) == 1 and body["week"][4]["planned"][0]["name"] == "רכיבה"
     assert body["coach_line"].startswith("ריצה קלה כבר מאחוריך")
-    # Kept for the top bar until the notifications center replaces it.
     assert "alert" in body and "workouts" in body and "streak_weeks" in body

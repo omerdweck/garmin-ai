@@ -115,6 +115,10 @@ def test_health_metrics(client, session, make_user):
     assert rhr["alerts"] == [{"start": "2026-10-23", "end": "2026-10-26"}]
     assert rhr["last_week"] is not None  # Oct 18-24
     assert body["metrics"]["intensity_minutes"]["days"][0][1] == 20  # moderate + 2 x vigorous
+    # Intensity minutes are a weekly goal, so last week (7 days of 20) is a total.
+    assert body["metrics"]["intensity_minutes"]["last_week"] == 140
+    assert body["metrics"]["intensity_minutes"]["last_week_is_total"] is True
+    assert rhr["last_week_is_total"] is False
     assert body["metrics"]["spo2"]["days"] == []
     assert body["sleep"][0]["deep"] == 80
     assert body["days_recorded"] == 10

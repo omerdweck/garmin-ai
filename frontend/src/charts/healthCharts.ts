@@ -118,8 +118,11 @@ const STAGES = [
 
 export const SLEEP_STAGES = STAGES;
 
-/** Hours by stage per night (per week, averaged, over a year) and the sleep score on its own axis. */
-export function sleepStages(p: Palette, nights: SleepNight[], year: boolean): ChartOption {
+/**
+ * Hours by stage per night (per week, averaged, over a year), the sleep
+ * score on its own axis, and the nights the coach raised an alert about.
+ */
+export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, alerts: Span[] = []): ChartOption {
   let rows = nights;
   if (year) {
     const weeks = new Map<string, SleepNight[]>();
@@ -138,17 +141,37 @@ export function sleepStages(p: Palette, nights: SleepNight[], year: boolean): Ch
       };
     });
   }
+  const dates = rows.map((r) => r.date);
+  // A row covers one night, or in the year view the week that starts on it.
+  const lastDayOf = (iso: string) => {
+    if (!year) return iso;
+    const d = parse(iso);
+    d.setDate(d.getDate() + 6);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const alerted = dates.map((d) => alerts.some((a) => a.start <= lastDayOf(d) && a.end >= d));
   return {
     ...base(p),
     grid: { left: 30, right: 30, top: 34, bottom: 22 },
-    legend: { top: 0, left: "center", icon: "circle", itemWidth: 9, itemHeight: 9, textStyle: { color: p.text, fontSize: 11 } },
-    xAxis: { ...axisX(p, rows.map((r) => r.date)), boundaryGap: true },
+    legend: { data: [...STAGES.map((s) => s.label), "ציון"], top: 0, left: "center", icon: "circle", itemWidth: 9, itemHeight: 9, textStyle: { color: p.text, fontSize: 11 } },
+    // The second axis is hidden and carries only the alert shading: bars on
+    // an axis of their own can fill the whole night without pushing the
+    // stage bars aside, and a single night is still visible.
+    xAxis: [
+      { ...axisX(p, dates), boundaryGap: true },
+      { type: "category", data: dates, show: false, axisPointer: { show: false } },
+    ],
     yAxis: [
       axisY(p, { scale: false, axisLabel: { color: p.muted, fontSize: 10, formatter: "{value}ש׳" } }),
       { type: "value", min: 0, max: 100, splitLine: { show: false }, axisLabel: { color: p.muted, fontSize: 10 } },
     ],
     tooltip: { ...(base(p).tooltip as object), axisPointer: { type: "shadow" } },
     series: [
+      {
+        name: "התראה", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "100%", silent: true, z: 0,
+        itemStyle: { color: p.zone5, opacity: 0.25 }, tooltip: { show: false },
+        data: alerted.map((on) => (on ? 100 : null)),
+      },
       ...STAGES.map((s) => ({
         name: s.label, type: "bar", stack: "sleep", barMaxWidth: 14, itemStyle: { color: s.color, borderColor: p.card, borderWidth: 0.5 },
         tooltip: { valueFormatter: (v: unknown) => `${Number(v).toFixed(1)} ש׳` },

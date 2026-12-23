@@ -92,6 +92,8 @@ function TotalsCard({ s }: { s: Totals }) {
         <Stat label="מרחק" value={s.distance_m === null ? "—" : (s.distance_m / 1000).toFixed(1)} unit="ק״מ" />
         <Stat label="קלוריות" value={n(s.calories)} sub={s.active_calories !== null ? `${n(s.active_calories)} בפעילות` : undefined} />
         <Stat label="דקות עצימות" value={n(s.intensity_minutes)} />
+        {/* Only watches with a barometer count floors. */}
+        {s.floors !== null && <Stat label="קומות" value={n(s.floors)} />}
         <Stat label="דופק ממוצע" value={n(s.avg_hr)} unit="bpm" sub={s.min_hr !== null && s.max_hr !== null ? `בין ${s.min_hr} ל־${s.max_hr}` : undefined} />
         <Stat label="דופק מנוחה" value={n(s.resting_hr)} unit="bpm" />
         <Stat label="Stress ממוצע" value={n(s.avg_stress)} />

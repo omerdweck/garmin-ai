@@ -44,6 +44,7 @@ type TodayData = {
   rings: Ring[];
   readiness_score: number | null;
   coach_line: string | null;
+  alert: { rule: string; text: string; since: string; metric: string | null } | null;
   workouts: Planned[];
   today_done: { id: number; name: string; sport: string; seconds: number; meters: number | null }[];
   next_workout: { name: string; sport: string; date: string; on_watch: boolean } | null;
@@ -65,7 +66,15 @@ type ReadinessData = {
 };
 
 const STATE_COLOR = { good: "#4fd1a1", normal: "#f5f3ef", low: "#ff8a7a", unknown: "rgba(245,243,239,0.5)" };
-const STATE_WORD = { good: "מעל הרגיל", normal: "בטווח הרגיל", low: "מתחת לרגיל", unknown: "אין נתון" };
+// `state` says good or bad for you, not high or low, so each signal has its
+// own words: a good resting heart rate is a low one. Body Battery and sleep
+// are judged on Garmin's 0-100 scale, not against the personal normal.
+const STATE_WORD: Record<string, { good: string; normal: string; low: string }> = {
+  body_battery: { good: "גבוה", normal: "בינוני", low: "נמוך" },
+  hrv: { good: "מעל הרגיל", normal: "בטווח הרגיל", low: "מתחת לרגיל" },
+  sleep: { good: "טובה", normal: "סבירה", low: "חלשה" },
+  rhr: { good: "נמוך מהרגיל", normal: "בטווח הרגיל", low: "גבוה מהרגיל" },
+};
 // Each readiness signal opens its own card on the health tab.
 const SIGNAL_FOCUS: Record<string, string> = {
   body_battery: "metric-body_battery_high",
@@ -73,11 +82,21 @@ const SIGNAL_FOCUS: Record<string, string> = {
   sleep: "metric-sleep",
   rhr: "metric-resting_heart_rate",
 };
+// The alert names the database column it watches; sleep's card has its own id.
+const alertFocus = (metric: string) => (metric === "sleep_score" ? "metric-sleep" : `metric-${metric}`);
 const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 
 const sportOf = (key: string) => SPORTS.find((s) => s.key === key) ?? SPORTS[SPORTS.length - 1];
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const todayIso = () => isoOf(new Date());
+
+/** How old a value from an earlier day is: "אתמול", "שלשום", "לפני 3 ימים". Empty for today's. */
+function ageLabel(iso: string | null): string {
+  if (!iso) return "";
+  const days = Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 86_400_000);
+  if (days <= 0) return "";
+  return days === 1 ? "אתמול" : days === 2 ? "שלשום" : `לפני ${days} ימים`;
+}
 
 /** A whole card as one tap target, with the keyboard behaving like a button's. */
 function tappable(onTap: () => void) {
@@ -112,10 +131,12 @@ function readinessWords(score: number): string {
 // --- 1. readiness -------------------------------------------------------------
 
 /**
- * The dark card: Garmin's readiness score, the coach's one sentence, and
- * the four signals - each a button into the health tab. Built from the
- * hero-card classes directly rather than HeroCard, whose stats aren't
- * tappable.
+ * The dark card: the day's one verdict, Garmin's readiness score beside it,
+ * the coach's one sentence, an open alert if there is one, and the four
+ * signals - each a button into the health tab. The title is our verdict and
+ * not Garmin's score in words, so the screen gives one answer; the score
+ * speaks only when there is no verdict yet. Built from the hero-card classes
+ * directly rather than HeroCard, whose stats aren't tappable.
  */
 function Readiness({ data }: { data: TodayData | null }) {
   const nav = useNav();
@@ -125,9 +146,9 @@ function Readiness({ data }: { data: TodayData | null }) {
   return (
     <section className="hero-card home-hero">
       <div className="hero-kicker">מוכנות להיום</div>
-      <div className="hero-title">{score != null ? readinessWords(score) : "איך הגוף שלך היום"}</div>
+      <div className="hero-title">{data.readiness?.title ?? (score != null ? readinessWords(score) : "איך הגוף שלך היום")}</div>
       <div className="hero-sub">
-        {score != null ? <>ציון המוכנות של Garmin: <span className="num">{score}/100</span></> : "ארבעת המדדים מול הנורמה האישית שלך"}
+        {score != null ? <>ציון המוכנות של Garmin: <span className="num">{score}/100</span></> : "ארבעת המדדים שמתארים את מצב הגוף"}
       </div>
       {pct !== null && (
         <div className="hero-progress">
@@ -141,19 +162,39 @@ function Readiness({ data }: { data: TodayData | null }) {
           {data.coach_line}
         </p>
       )}
+      {data.alert && <AlertLine alert={data.alert} />}
       <div className="hero-stats">
         {data.rings.map((r) => {
-          const stale = r.value !== null && r.as_of !== todayIso();
+          const age = r.value === null ? "" : ageLabel(r.as_of);
           return (
             <button key={r.key} type="button" onClick={() => nav.openTab("health", SIGNAL_FOCUS[r.key])}>
               <div className="value"><span className="num">{r.value ?? "—"}</span></div>
-              <div className="label">{r.label + (stale ? " · אתמול" : "")}</div>
-              <div className="state" style={{ color: STATE_COLOR[r.state] }}>{STATE_WORD[r.state]}</div>
+              <div className="label">{r.label}</div>
+              {/* On its own line: beside a long label it would be cut off. */}
+              {age && <div className="age">{age}</div>}
+              <div className="state" style={{ color: STATE_COLOR[r.state] }}>{r.state === "unknown" ? "אין נתון" : STATE_WORD[r.key]?.[r.state]}</div>
             </button>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** The coach's open alert, leading to the card that shows it: the metric's, or the workouts tab for the training rules. */
+function AlertLine({ alert }: { alert: NonNullable<TodayData["alert"]> }) {
+  const nav = useNav();
+  const since = new Date(`${alert.since}T00:00:00`);
+  return (
+    <button
+      type="button"
+      className="alert-line"
+      onClick={() => (alert.metric ? nav.openTab("health", alertFocus(alert.metric)) : nav.openTab("workouts"))}
+    >
+      <Icon name="alert" size={16} stroke={2.2} />
+      <span>{alert.text} · מאז <bdi className="num">{since.getDate()}.{since.getMonth() + 1}</bdi></span>
+      <Icon name="chevronLeft" size={16} />
+    </button>
   );
 }
 
@@ -353,17 +394,17 @@ function ActivityRingsCard({ rings }: { rings: ActivityRings }) {
   );
 }
 
-// --- 4. readiness ----------------------------------------------------------------
-// The verdict first (what to do today), then why: load, HRV against the
-// athlete's own normal, and sleep debt against their own target. The Form
-// gauge stays at the bottom for the picture of where the load sits.
+// --- 4. what's behind the verdict ---------------------------------------------------
+// The dark card gives the verdict; this one says what to do about it and why:
+// load, HRV against the athlete's own normal, and sleep debt against their own
+// target. The Form gauge stays at the bottom for where the load sits.
 
 function ReadinessCard({ data, balance }: { data: ReadinessData | null; balance: LoadBalanceData | null }) {
   const nav = useNav();
   if (!data) {
     return (
       <section className="card home-load">
-        <div className="card-head"><h2 className="card-title">מוכנות להיום</h2></div>
+        <div className="card-head"><h2 className="card-title">מה עומד מאחורי המוכנות</h2></div>
         <p className="card-caption" style={{ margin: "6px 0 0" }}>
           אין עדיין מספיק נתונים. אחרי כמה ימים עם השעון (שינה, HRV ואימונים) יופיע כאן אם היום מתאים לאימון קשה.
         </p>
@@ -373,11 +414,10 @@ function ReadinessCard({ data, balance }: { data: ReadinessData | null; balance:
   return (
     <section className={`card home-load readiness level-${data.level}`} {...tappable(() => nav.openTab("workouts", "workouts-form"))}>
       <div className="card-head">
-        <h2 className="card-title">מוכנות להיום</h2>
+        <h2 className="card-title">מה עומד מאחורי המוכנות</h2>
         {data.estimated && <span className="load-number">חלק מהעומס מוערך</span>}
       </div>
-      <div className="readiness-verdict">{data.emoji} {data.title}</div>
-      <p className="load-advice">{data.advice}</p>
+      <div className="readiness-verdict">{data.emoji} {data.advice}</div>
       {data.reasons.length > 0 && <p className="readiness-reasons">למה: {data.reasons.join(" · ")}</p>}
       <ul className="readiness-rows">
         {data.rows.map((r) => (

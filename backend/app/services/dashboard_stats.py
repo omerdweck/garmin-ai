@@ -304,12 +304,17 @@ def _hours(minutes: int) -> str:
 
 
 def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: Optional[int],
-               zone: Optional[str], planned: list[dict], done: list[dict]) -> Optional[str]:
+               zone: Optional[str], planned: list[dict], done: list[dict],
+               verdict: Optional[dict] = None) -> Optional[str]:
     """
     One sentence for the top of the home screen: why today looks the way it
     does, and what that means for today's plan. Rule-based on purpose - it
     is read every morning and has to be instant and predictable, not a
     model call. At most two reasons, worst news first.
+
+    `verdict` is the readiness card (readiness.card), whose title heads the
+    same screen. It decides what to do today; the signals here only explain
+    it, so the line can never recommend the opposite of the title above it.
     """
     if done:
         name = done[-1]["name"]
@@ -355,6 +360,19 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
     )
     strength = any(w["sport"] == "strength" for w in planned)
 
+    level = verdict["level"] if verdict else None
+    if level in ("easy", "rest") and not bad:
+        # The verdict rests on something these signals don't show (a week's
+        # sleep debt, a 7-day HRV average): use its own reason.
+        bad = verdict["reasons"][:1]
+    if bad and level == "rest":
+        if planned:
+            return f"{joined(bad)}, כדאי לדחות את האימון של היום ולנוח"
+        return f"{joined(bad)}, כדאי לנוח היום"
+    if bad and level in ("push", "normal"):
+        if planned:
+            return f"{joined(bad)}, אבל שאר המדדים תקינים: אפשר להתאמן כמתוכנן ולהקשיב לגוף"
+        return f"{joined(bad)}, אבל שאר המדדים תקינים: אפשר להתאמן ולהקשיב לגוף"
     if bad:
         if hard:
             return f"{joined(bad)}, כדאי להוריד עצימות באימון של היום"
@@ -436,13 +454,15 @@ def today(session: Session, user_id: int, today_: date) -> dict:
     if sleep_on is not None and sleep_on < today_ - timedelta(days=1):
         sleep_minutes = None
     balance = load_balance(session, user_id, today_)
+    # Same snapshot the coach's get_readiness_today returns.
+    verdict = readiness_card(readiness_snapshot(session, user_id, today_))
 
     return {
         "rings": rings,
         "readiness_score": readiness,
         "coach_line": coach_line(
             {r["key"]: r for r in rings}, sleep_minutes, readiness,
-            balance["zone"] if balance else None, workouts, today_done,
+            balance["zone"] if balance else None, workouts, today_done, verdict,
         ),
         "alert": None if alert is None else {
             "rule": alert.rule,
@@ -461,8 +481,7 @@ def today(session: Session, user_id: int, today_: date) -> dict:
         "week": week,
         "activity_rings": activity_rings(session, user_id, today_, week_done),
         "load_balance": balance,
-        # Same snapshot the coach's get_readiness_today returns.
-        "readiness": readiness_card(readiness_snapshot(session, user_id, today_)),
+        "readiness": verdict,
         "streak_weeks": weeks,
         "streak_rule": STREAK_MIN_WORKOUTS,
     }
@@ -483,6 +502,10 @@ HEALTH_METRICS = [
     ("respiration", lambda m: m.avg_sleep_respiration),
     ("spo2", lambda m: m.avg_spo2),
 ]
+
+# Metrics people know as a weekly total (Garmin's goal is 150 a week): the
+# last full week is summed for them, and averaged for all the others.
+WEEKLY_TOTAL_METRICS = {"intensity_minutes"}
 
 
 def health(session: Session, user_id: int, kind: str, offset: int, today_: date) -> dict:
@@ -508,9 +531,15 @@ def health(session: Session, user_id: int, kind: str, offset: int, today_: date)
         points = [[m.date.isoformat(), get(m)] for m in rows if get(m) is not None]
         week_values = [get(m) for m in last_week if get(m) is not None]
         rule = RULE_FOR_METRIC.get(key)
+        weekly_total = key in WEEKLY_TOTAL_METRICS
         metrics[key] = {
             "days": points,
-            "last_week": round(sum(week_values) / len(week_values), 1) if week_values else None,
+            "last_week": (
+                None if not week_values
+                else sum(week_values) if weekly_total
+                else round(sum(week_values) / len(week_values), 1)
+            ),
+            "last_week_is_total": weekly_total,
             "band": bands.get(key),
             "alerts": [
                 {"start": max(a.started_on, start).isoformat(), "end": min(a.ended_on or a.last_seen_on, end).isoformat()}
