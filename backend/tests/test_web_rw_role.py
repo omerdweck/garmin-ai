@@ -80,6 +80,8 @@ ALLOWED = [
     """SELECT gender_garmin, gender_choice FROM "user" WHERE id = 1""",
     """UPDATE "user" SET gender_choice = 'female' WHERE id = 1""",
     "SELECT * FROM goal_race",
+    "INSERT INTO user_avatar (user_id, initials, updated_at) VALUES (1, 'OD', now())",
+    "UPDATE user_avatar SET initials = 'AB' WHERE user_id = 1",
     # Connecting Garmin: drop a sealed token in for the worker.
     """INSERT INTO garmin_token_handoff (user_id, sealed_token, created_at) VALUES (1, 'sealed', now())""",
     # The website's calorie screen reads the tracking state.

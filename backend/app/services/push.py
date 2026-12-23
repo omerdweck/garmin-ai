@@ -59,6 +59,7 @@ def url_for(link: Optional[dict]) -> str:
         return "/?" + urlencode({"admin": link.get("section") or "overview"})
     if link and link.get("type") == "activity" and link.get("id"):
         return f"/?activity={int(link['id'])}"
+    # {"type": "coach"} falls through: the notification itself leads on to the coach.
     if link and link.get("type") == "tab" and link.get("tab"):
         query = {"tab": link["tab"]}
         if link.get("focus"):

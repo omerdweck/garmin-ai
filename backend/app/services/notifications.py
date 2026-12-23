@@ -82,6 +82,19 @@ def link_for_event(session: Session, event: CoachEvent) -> Optional[dict]:
     return None
 
 
+# The coach's own remarks: what to do about them is a question for the coach,
+# so tapping one opens the conversation about it, not a chart.
+_COACH_KINDS = {KIND_ANOMALY, "daily_summary", "weekly_report"}
+
+
+def shown_link(kind: str, link: Optional[dict]) -> Optional[dict]:
+    """
+    Where a tap goes today. Decided when read, not when recorded, so
+    messages stored before this rule follow it too.
+    """
+    return {"type": "coach"} if kind in _COACH_KINDS else link
+
+
 # --- recording ---------------------------------------------------------------
 
 
@@ -269,7 +282,7 @@ def page(session: Session, user_id: int, before: Optional[int], limit: int) -> d
                 "id": row.id,
                 "kind": row.kind,
                 "text": row.text,
-                "link": row.link,
+                "link": shown_link(row.kind, row.link),
                 "created_at": _iso(row.created_at),
                 "read": row.read_at is not None,
             }

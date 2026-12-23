@@ -244,7 +244,9 @@ def test_today_payload_for_the_home_screen(client, session, make_user, make_acti
     assert body["today_done"] == [
         {"id": done.id, "name": "ריצה קלה", "sport": "running", "seconds": 1800.4, "meters": 5012}
     ]
-    assert body["next_workout"] == {"name": "רכיבה", "sport": "cycling", "date": "2026-10-29", "on_watch": False}
+    planned = body["next_workout"]
+    assert planned.pop("id")
+    assert planned == {"name": "רכיבה", "sport": "cycling", "date": "2026-10-29", "on_watch": False}
     assert [d["date"] for d in body["week"]][0] == SUNDAY.isoformat() and len(body["week"]) == 7
     assert len(body["week"][0]["done"]) == 1 and body["week"][4]["planned"][0]["name"] == "רכיבה"
     assert body["coach_line"].startswith("ריצה קלה כבר מאחוריך")

@@ -15,7 +15,7 @@ tokens, passwords or coach conversations at all.
 from fastapi import FastAPI
 
 from app import models  # noqa: F401 - registers every table, so foreign keys resolve
-from app.routers import admin, chat, feedback, miniapp, push, web_auth, web_garmin
+from app.routers import admin, avatar, chat, feedback, miniapp, push, web_auth, web_garmin
 from app.routers import settings as settings_router
 from app.routers import planner as planner_router
 
@@ -25,6 +25,7 @@ app = FastAPI(title="Garmin AI - Mini App", docs_url=None, redoc_url=None, opena
 app.include_router(miniapp.router)
 app.include_router(web_auth.router)
 app.include_router(push.router)
+app.include_router(avatar.router)
 app.include_router(chat.router)
 app.include_router(web_garmin.router)
 app.include_router(settings_router.router)

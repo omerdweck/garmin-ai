@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copies the owner's rows, and only theirs, from production into the preview.
-# Production is only read. The goal race and the settings choice made in the
-# preview are kept.
+# Production is only read. What belongs to the preview is kept: its logins, the
+# goal race, the profile picture and the settings choice.
 set -euo pipefail
 cd "$(dirname "$0")"
 PROD_DB=${PROD_DB:-garmin-ai-db-1}
@@ -21,15 +21,16 @@ SELECT c.table_name || '|' || string_agg(quote_ident(c.column_name), ',' ORDER B
 FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
   AND (table_name = 'user' OR table_name IN (SELECT table_name FROM information_schema.columns WHERE column_name = 'user_id'))
-  AND table_name NOT IN ('auth_token','web_session','web_signup','push_subscription','garmin_token_handoff','goal_race')
+  AND table_name NOT IN ('auth_token','web_session','web_signup','push_subscription','garmin_token_handoff','goal_race','user_avatar')
 GROUP BY c.table_name;
 SQL
 )
 
+KEEP="web_signup web_session goal_race user_avatar"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 {
   echo "BEGIN; SET LOCAL session_replication_role = replica;"
-  echo "CREATE TEMP TABLE keep_race AS SELECT * FROM goal_race;"
+  for t in $KEEP; do echo "CREATE TEMP TABLE keep_$t AS SELECT * FROM $t;"; done
   echo "CREATE TEMP TABLE keep_choice AS SELECT id, gender_choice FROM \"user\";"
   echo "TRUNCATE \"user\" CASCADE;"
   while IFS='|' read -r table cols; do
@@ -39,7 +40,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
     echo '\.'
     echo "SELECT setval(pg_get_serial_sequence('\"$table\"','id'), (SELECT coalesce(max(id),1) FROM \"$table\"));"
   done <<< "$TABLES"
-  echo "INSERT INTO goal_race SELECT * FROM keep_race;"
+  for t in $KEEP; do echo "INSERT INTO $t SELECT * FROM keep_$t WHERE user_id = $OWNER;"; done
   echo "UPDATE \"user\" u SET gender_choice = coalesce(k.gender_choice, u.gender_choice) FROM keep_choice k WHERE k.id = u.id;"
   # Never a working Garmin token here.
   echo "UPDATE garmin_account SET encrypted_token = 'preview';"

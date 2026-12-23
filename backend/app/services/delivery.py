@@ -54,4 +54,4 @@ def notify(
     # Pushed only the first time it is recorded: a retried task that already
     # got this far must not buzz the phone again.
     if notifications.record_safely(session, user.id, kind, text, source_key, link):
-        push.send_to_user(session, user.id, text, link, tag=source_key)
+        push.send_to_user(session, user.id, text, notifications.shown_link(kind, link), tag=source_key)

@@ -31,6 +31,7 @@ services:
     mem_limit: 400m
     env_file: [preview.env]
     environment:
+      PREVIEW_MODE: "true"
       POSTGRES_USER: web_rw
       POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?run preview/up.sh}
       ANTHROPIC_API_KEY: ""
@@ -44,6 +45,7 @@ services:
     mem_limit: 500m
     env_file: [preview.env]
     environment:
+      PREVIEW_MODE: "true"
       # Not a real token: nothing done here may reach a Telegram chat.
       TELEGRAM_BOT_TOKEN: "0:preview"
     depends_on: [db, redis]

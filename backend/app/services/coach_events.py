@@ -217,5 +217,5 @@ def deliver(session: Session, event_id: int) -> str:
     session.commit()
     # After the commit, so the phone never buzzes for a message that was
     # rolled back; the event is SENT now, so no retry reaches this twice.
-    push.send_to_user(session, user.id, text, link, tag=source_key)
+    push.send_to_user(session, user.id, text, notifications.shown_link(event.kind, link), tag=source_key)
     return "sent"

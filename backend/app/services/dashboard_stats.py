@@ -201,6 +201,23 @@ def _week(session: Session, user_id: int, today_: date) -> tuple[list[dict], lis
     return week, done
 
 
+def _more(session: Session, user_id: int, today_: date, balance: Optional[dict]) -> dict:
+    """The small numbers under the home screen: whatever is missing stays None and is not drawn."""
+    vo2 = session.exec(
+        select(DailyMetric.vo2_max)
+        .where(DailyMetric.user_id == user_id, DailyMetric.vo2_max.is_not(None), DailyMetric.date <= today_)
+        .order_by(col(DailyMetric.date).desc())
+    ).first()
+    race = goal_race.get(session, user_id)
+    days_left = (race.race_date - today_).days if race else -1
+    return {
+        "fitness": balance["fitness"] if balance else None,
+        "fatigue": balance["fatigue"] if balance else None,
+        "vo2_max": vo2,
+        "race": {"name": race.name, "days_left": days_left} if days_left >= 0 else None,
+    }
+
+
 def _latest_goal(session: Session, user_id: int, column, through: date) -> Optional[int]:
     """The most recent goal Garmin sent on or before `through`, if it ever sent one."""
     return session.exec(
@@ -440,6 +457,7 @@ def today(session: Session, user_id: int, today_: date) -> dict:
     ).all()
     workouts = [
         {
+            "id": w.id,
             "name": w.name,
             "sport": dashboard_sport(w.sport),
             "on_watch": w.status == STATUS_SENT,
@@ -448,7 +466,7 @@ def today(session: Session, user_id: int, today_: date) -> dict:
         for w in planned
     ]
     next_planned = session.exec(
-        select(StoredWorkout.name, StoredWorkout.sport, StoredWorkout.scheduled_for, StoredWorkout.status)
+        select(StoredWorkout.id, StoredWorkout.name, StoredWorkout.sport, StoredWorkout.scheduled_for, StoredWorkout.status)
         .where(
             StoredWorkout.user_id == user_id,
             StoredWorkout.scheduled_for > today_,
@@ -490,6 +508,7 @@ def today(session: Session, user_id: int, today_: date) -> dict:
         "workouts": workouts,
         "today_done": today_done,
         "next_workout": None if next_planned is None else {
+            "id": next_planned.id,
             "name": next_planned.name,
             "sport": dashboard_sport(next_planned.sport),
             "date": next_planned.scheduled_for.isoformat(),
@@ -498,6 +517,7 @@ def today(session: Session, user_id: int, today_: date) -> dict:
         "week": week,
         "activity_rings": activity_rings(session, user_id, today_, week_done),
         "load_balance": balance,
+        "more": _more(session, user_id, today_, balance),
         "readiness": verdict,
         "streak_weeks": weeks,
         "streak_rule": STREAK_MIN_WORKOUTS,

@@ -94,11 +94,14 @@ def request_sync(session: Session, user_id: int) -> str:
       syncing   - one is already running or queued; nothing new queued
       fresh     - the last sync is only minutes old
       busy      - Garmin is throttling us (or Redis is unreachable)
+      preview   - this is the private preview, which has no Garmin connection
       unlinked  - no active Garmin account; the scheduled sync skips these too
     """
     row = _account(session, user_id)
     if row is None or row.disconnected_at is not None:
         return "unlinked"
+    if settings.preview_mode:
+        return "preview"
     last_sync = _utc(row.last_sync_at)
     try:
         client = _redis()

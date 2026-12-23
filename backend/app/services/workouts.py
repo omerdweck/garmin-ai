@@ -165,6 +165,42 @@ def remove_from_watch(session: Session, user: User, workout_id: int) -> None:
     session.commit()
 
 
+def edit_workout(session: Session, user: User, workout_id: int, workout: Workout) -> StoredWorkout:
+    """
+    Replaces what a kept or proposed workout contains; its day stays. One on
+    the watch is uploaded as a new Garmin workout first and the old copy
+    deleted last, so a refusal in the middle leaves the old one in place.
+    """
+    row = session.get(StoredWorkout, workout_id)
+    if row is None or row.user_id != user.id or row.status == STATUS_REMOVED:
+        raise WorkoutNotFound(workout_id)
+    workout = workout.model_copy(update={"date": row.scheduled_for})
+    old_garmin_id = row.garmin_workout_id if row.status == STATUS_SENT else None
+    garmin = None
+    if old_garmin_id is not None:
+        garmin = _garmin(session, user.id)
+        payload = to_garmin(workout, user_ftp(session, user.id))
+        new_id, _ = upload_workout(garmin, payload)
+        try:
+            schedule_id = schedule_workout(garmin, new_id, row.scheduled_for.isoformat())
+        except Exception:
+            delete_workout(garmin, new_id)
+            raise
+        row.garmin_workout_id, row.garmin_schedule_id = new_id, schedule_id
+        row.sent_json, row.sent_at = payload, clock.now_utc()
+    row.name = workout.name
+    row.spec = workout.model_dump(mode="json", exclude_none=True)
+    session.add(row)
+    session.commit()
+    if old_garmin_id is not None:
+        try:
+            delete_workout(garmin, old_garmin_id)
+        except Exception:
+            # The new version is in place; the leftover copy is only in the library.
+            logger.warning("Old version %s of workout %s stayed in Garmin", old_garmin_id, row.id, exc_info=True)
+    return row
+
+
 def plan_workout(session: Session, user_id: int, workout_id: int, day: date) -> StoredWorkout:
     """
     Saves it in the bot for `day` - the athlete's week, the morning reminder -

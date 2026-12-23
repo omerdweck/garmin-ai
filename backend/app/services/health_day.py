@@ -23,6 +23,7 @@ from typing import Optional
 from sqlmodel import Session, select
 
 from app.core import clock
+from app.core.config import settings
 from app.core.garmin_client import (
     GarminAuthError,
     GarminRateLimitError,
@@ -314,6 +315,19 @@ def from_cache(user_id: int, offset: int, now: Optional[datetime] = None) -> Opt
     return build(parsed, start, end, _ms(now)) if parsed is not None else None
 
 
+def latest_cached(user_id: int, now: Optional[datetime] = None) -> Optional[dict]:
+    """
+    The newest day that has something in it, among those already cached, with
+    its offset: what a screen shows when today is still empty or Garmin does
+    not answer. Never asks Garmin.
+    """
+    for offset in range(MAX_OFFSET + 1):
+        view = from_cache(user_id, offset, now)
+        if view is not None and not view["empty"]:
+            return {**view, "offset": offset}
+    return None
+
+
 def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = None) -> dict:
     """(worker) The view, fetching from Garmin whichever days aren't cached."""
     now = now or clock.now_utc()
@@ -324,6 +338,8 @@ def load(session: Session, user_id: int, offset: int, now: Optional[datetime] = 
         account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user_id)).first()
         if account is None or account.disconnected_at is not None:
             raise HealthDayError("כדי לראות את היום צריך חשבון Garmin מחובר.")
+        if settings.preview_mode:
+            raise HealthDayError("התצוגה הפרטית לא מחוברת ל־Garmin, ולכן היום הזה עוד לא כאן.")
         if garmin_throttle.is_throttled():
             raise HealthDayError("Garmin עמוס כרגע. נסה שוב בעוד כמה דקות.")
         try:

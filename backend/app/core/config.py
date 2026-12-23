@@ -14,6 +14,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Set only by preview/docker-compose.yml: a copy of the app with no Garmin
+    # connection, which should say so instead of "Garmin is busy".
+    preview_mode: bool = False
+
     # Postgres
     postgres_user: str = "garmin_app"
     postgres_password: str = "change_me_locally"

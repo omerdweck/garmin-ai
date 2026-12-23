@@ -11,6 +11,7 @@ can decrypt, and the public process can't write these tables at all.
 
 import base64
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Optional
@@ -24,7 +25,7 @@ from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry
 from app.models.daily_metric import DailyMetric
 from app.models.plan_session import DAY_NAMES_HE, week_index
 from app.models.user import User
-from app.models.workout import STATUS_PLANNED, STATUS_SENT, StoredWorkout
+from app.models.workout import STATUS_DRAFT, STATUS_PLANNED, STATUS_SENT, StoredWorkout
 from app.services import calorie_tracking as calories
 from app.services import goal_race
 from app.services import manual_activity as manual
@@ -33,8 +34,8 @@ from app.services.activity_view import type_label
 from app.services.plan_view import day_label, discipline_label
 from app.services.schedule import DONE, MISSED, activity_family, week_schedule
 from app.services.workout_files import FORMATS, FileError, available_formats
-from app.services.workout_schema import parse_workout
-from app.services.workout_view import SPORT_LABELS
+from app.services.workout_schema import ALLOWED_ENDS, ALLOWED_TARGETS, estimated_seconds, parse_workout
+from app.services.workout_view import SPORT_LABELS, describe
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +229,35 @@ def manual_recent(session: Session, user_id: int) -> dict:
     }
 
 
+def workout_detail(session: Session, user_id: int, workout_id: int) -> Optional[dict]:
+    """One proposed or scheduled workout, with everything its sheet and editor need."""
+    row = session.exec(
+        select(StoredWorkout).where(
+            StoredWorkout.id == workout_id, StoredWorkout.user_id == user_id,
+            col(StoredWorkout.status).in_([STATUS_DRAFT, STATUS_PLANNED, STATUS_SENT]),
+        )
+    ).first()
+    workout = parse_workout(row.spec)[0] if row is not None else None
+    if workout is None:
+        return None
+    sender = _sender(session, user_id)
+    return {
+        "id": row.id,
+        "name": row.name,
+        "sport": row.sport,
+        "status": row.status,
+        "day": row.scheduled_for.isoformat() if row.scheduled_for else None,
+        "minutes": round(estimated_seconds(workout) / 60),
+        "text": describe(workout),
+        "spec": workout.model_dump(mode="json", exclude_none=True, exclude={"date"}),
+        "targets": sorted(ALLOWED_TARGETS[row.sport]),
+        "ends": sorted(ALLOWED_ENDS[row.sport]),
+        "pick_days": pick_days(),
+        "can_send": workout_service.can_send_to_watch(sender, row.sport),
+        "files": workout_files(sender, row, workout_service.user_ftp(session, user_id)),
+    }
+
+
 # --- changing (worker only) ------------------------------------------------------
 
 def _pickable(day_iso: Optional[str]) -> date:
@@ -316,6 +346,27 @@ def _to_watch(session: Session, user: User, row: StoredWorkout, day: date) -> st
     return f"📲 {sent.name} בשעון ל{day_label(day)}. הוא יופיע אחרי הסנכרון הבא."
 
 
+def _edited(row: StoredWorkout, spec) -> tuple:
+    """The member's version, held to the same rules as the coach's, with a refusal in Hebrew."""
+    given = spec if isinstance(spec, dict) else {}
+    # The sport decides which rules apply, so an edit can't change it.
+    workout, errors = parse_workout({**given, "sport": row.sport, "date": None})
+    if workout is not None:
+        return workout
+    logger.info("Edit of workout %s refused: %s", row.id, errors)
+    step = re.search(r"step (\d+)", errors[0])
+    if step is None:
+        step = re.search(r"steps\.(\d+)", errors[0])
+        number = int(step.group(1)) + 1 if step else None
+    else:
+        number = int(step.group(1))
+    if "longer than" in errors[0]:
+        raise PlannerError("האימון ארוך מדי: עד 6 שעות.")
+    if "catalog" in errors[0]:
+        raise PlannerError(f"התרגיל בשלב {number} לא קיים ברשימה של Garmin. כדאי לבחור מההצעות.")
+    raise PlannerError(f"יש ערך לא תקין בשלב {number}." if number else "לאימון צריך שם ולפחות שלב אחד.")
+
+
 def _calories_value(value, low: int, high: int, what: str) -> int:
     try:
         number = int(value)
@@ -345,6 +396,11 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
 
     if action == "workout_send":
         row = _kept_workout(session, uid, p.get("workout_id"))
+        if p.get("date"):
+            day = _pickable(p.get("date"))
+            if not workout_service.can_send_to_watch(user, row.sport):
+                raise PlannerError("שליחה לשעון לענף הזה עוד לא פתוחה.")
+            return _to_watch(session, user, row, day)
         if row.status == STATUS_SENT:
             return f"📲 {row.name} כבר בשעון."
         if not row.scheduled_for or row.scheduled_for < clock.today():
@@ -352,6 +408,25 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
         if not workout_service.can_send_to_watch(user, row.sport):
             raise PlannerError("שליחה לשעון לענף הזה עוד לא פתוחה.")
         return _to_watch(session, user, row, row.scheduled_for)
+
+    if action == "workout_edit":
+        row = session.get(StoredWorkout, int(p.get("workout_id") or 0))
+        if row is None or row.user_id != uid or row.status not in (STATUS_DRAFT, STATUS_PLANNED, STATUS_SENT):
+            raise PlannerError("האימון הזה כבר לא קיים.")
+        on_watch = row.status == STATUS_SENT
+        if on_watch and row.scheduled_for < clock.today():
+            raise PlannerError("היום של האימון הזה כבר עבר, ולכן אי אפשר לערוך אותו.")
+        workout = _edited(row, p.get("spec"))
+        try:
+            workout_service.edit_workout(session, user, row.id, workout)
+        except GarminRateLimitError:
+            raise PlannerError("גרמין מגבילים כרגע את הבקשות, והאימון נשאר כמו שהיה. אפשר לנסות שוב בעוד כמה דקות.")
+        except GarminAuthError:
+            raise PlannerError("החיבור לגרמין פג תוקף, והאימון נשאר כמו שהיה. צריך להתחבר מחדש.")
+        except (GarminRequestError, workout_service.WorkoutNotFound):
+            logger.exception("Garmin rejected the edited workout %s", row.id)
+            raise PlannerError("גרמין לא קיבלו את השינוי, והאימון נשאר כמו שהיה.")
+        return "האימון עודכן, גם בשעון." if on_watch else "האימון עודכן."
 
     if action == "workout_delete":
         row = _kept_workout(session, uid, p.get("workout_id"))

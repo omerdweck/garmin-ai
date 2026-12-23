@@ -275,6 +275,12 @@ def health_day_view(
     return {"job": _start(user_id, "app.tasks.health_day_task", [user_id, offset])}
 
 
+@router.get("/health-day/latest")
+def health_day_latest(user_id: int = Depends(get_miniapp_user_id)) -> dict:
+    """The newest day already here, for when today is empty; null when there is none."""
+    return {"day": health_day.latest_cached(user_id)}
+
+
 @router.get("/goals")
 def goals(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> dict:
     return dashboard_stats.goals(session, user_id, clock.today())
