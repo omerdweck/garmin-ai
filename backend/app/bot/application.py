@@ -44,6 +44,7 @@ from app.bot.preferences import (
     on_account_action,
     on_notify_setting,
     on_settings_action,
+    on_gender_setting,
     on_sleep_setting,
     on_summary_hour,
     on_weekly_setting,
@@ -136,6 +137,7 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(on_weekly_setting, pattern=r"^weekly:"))
     application.add_handler(CallbackQueryHandler(on_notify_setting, pattern=r"^notify:"))
     application.add_handler(CallbackQueryHandler(on_sleep_setting, pattern=r"^sleep:"))
+    application.add_handler(CallbackQueryHandler(on_gender_setting, pattern=r"^gender:"))
     application.add_handler(CallbackQueryHandler(on_talk_about_it, pattern=r"^talk:"))
     application.add_handler(CallbackQueryHandler(on_profile_action, pattern=r"^profile:"))
     # plancancel: before plan: - the narrower pattern has to win.

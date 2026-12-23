@@ -130,6 +130,28 @@ def _summary(summary: dict) -> dict:
     }
 
 
+# Garmin's codes for the stages in sleepLevels.
+SLEEP_STAGE = {0: "deep", 1: "light", 2: "rem", 3: "awake"}
+
+
+def _timeline(sleep: dict) -> list[list]:
+    """
+    [[start ms, end ms, stage], ...] in order, or [] when Garmin sent none
+    (older watches): the page then draws the plain stage totals.
+    """
+    out = []
+    for level in (sleep or {}).get("sleepLevels") or []:
+        if not isinstance(level, dict):
+            continue
+        start, end = _gmt(level.get("startGMT")), _gmt(level.get("endGMT"))
+        code = _num(level.get("activityLevel"))
+        stage = SLEEP_STAGE.get(code) if code is not None else None
+        if start is None or end is None or end <= start or stage is None:
+            continue
+        out.append([start, end, stage])
+    return sorted(out)
+
+
 def _sleep(sleep: dict) -> Optional[dict]:
     """The night that ended on this day's morning, or None if none was recorded."""
     dto = (sleep or {}).get("dailySleepDTO") or {}
@@ -148,6 +170,9 @@ def _sleep(sleep: dict) -> Optional[dict]:
         "qualifier": details["sleep_score_qualifier"],
         "bed": hhmm(details["sleep_start_local"]),
         "wake": hhmm(details["sleep_end_local"]),
+        "hrv": _num((sleep or {}).get("avgOvernightHrv")),
+        "respiration": _num(dto.get("averageRespirationValue")),
+        "timeline": _timeline(sleep),
     }
 
 
@@ -184,7 +209,7 @@ def parse_day(heart: dict, stress: dict, steps: list, summary: Optional[dict] = 
 
 
 def _key(user_id: int, day: date) -> str:
-    return f"health-day:v2:{user_id}:{day.isoformat()}"
+    return f"health-day:v3:{user_id}:{day.isoformat()}"
 
 
 def _cached(user_id: int, day: date) -> Optional[dict]:

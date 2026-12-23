@@ -28,16 +28,18 @@ from app.core.garmin_client import (
     get_hrv_data,
     get_max_metrics,
     get_personal_records,
+    get_profile_settings,
     get_race_predictions,
     get_sleep_data,
     get_training_load,
     get_watch_last_upload,
 )
 from app.services.garmin_session import open_garmin
-from app.services import audit
+from app.services import audit, gender
 from app.models.activity import SOURCE_GARMIN, Activity
 from app.models.daily_metric import DailyMetric
 from app.models.garmin_account import GarminAccount
+from app.models.user import User
 from app.services.activity_detail import build_detail, is_current
 from app.services.records import sync_personal_records
 from app.services.sleep_details import apply_sleep_details
@@ -260,6 +262,19 @@ def _sync_race_predictions(
     session.commit()
 
 
+def _sync_gender(session: Session, user_id: int, garmin_session: Garmin) -> None:
+    """
+    Reads the gender in the Garmin profile once, for wording and pictures.
+    Only that field is kept. A failed read is simply retried on the next sync.
+    """
+    user = session.get(User, user_id)
+    if user is None or user.gender_garmin is not None:
+        return
+    user.gender_garmin = gender.from_garmin(get_profile_settings(garmin_session))
+    session.add(user)
+    session.commit()
+
+
 def _sync_activities(session: Session, user_id: int, garmin_session: Garmin, limit: int = 20) -> None:
     store_activities(session, user_id, get_activities(garmin_session, 0, limit))
 
@@ -466,6 +481,12 @@ def sync_user_garmin_data(
         except Exception:
             session.rollback()
             logger.warning("Checking for deleted activities failed for user %s", user_id, exc_info=True)
+
+        try:
+            _sync_gender(session, user_id, garmin_session)
+        except Exception:
+            session.rollback()
+            logger.info("Could not read the Garmin profile of user %s", user_id, exc_info=True)
 
         # Last, and its result carried back to the caller: a broken record is
         # the one thing in a sync worth an unprompted message, and only the

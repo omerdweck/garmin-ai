@@ -47,7 +47,7 @@ from app.models.history_import import HistoryImport
 from app.models.user import User
 from app.models.web_auth import WebSignup
 from app.services import activity as activity_counter
-from app.services import activity_page, app_sync, dashboard_stats, health_day, notifications, rate_limit, web_auth, workout_stats
+from app.services import activity_page, app_sync, dashboard_stats, gender, health_day, muscles, notifications, rate_limit, web_auth, workout_stats
 
 router = APIRouter(prefix="/api", tags=["miniapp"])
 
@@ -63,6 +63,8 @@ class AuthResponse(BaseModel):
     token: str
     first_name: str
     garmin_linked: bool
+    # 'male', 'female' or null: wording and pictures only.
+    gender: Optional[str] = None
 
 
 class MeResponse(BaseModel):
@@ -155,6 +157,7 @@ def auth(body: AuthRequest, session: Session = Depends(get_session)) -> AuthResp
         token=create_miniapp_token(user_id),
         first_name=str(tg_user.get("first_name") or ""),
         garmin_linked=_garmin_linked(session, user_id),
+        gender=gender.of(session, user_id),
     )
 
 
@@ -168,6 +171,7 @@ class WebMe(BaseModel):
     display_name: str
     email: Optional[str]
     garmin_linked: bool
+    gender: Optional[str] = None
     # Shows the dashboard entry; the admin routes check it again themselves.
     is_admin: bool = False
 
@@ -180,7 +184,7 @@ def web_me(user_id: int = Depends(get_miniapp_user_id), session: Session = Depen
     is_admin = bool(session.exec(select(User.is_admin).where(User.id == user_id)).first())
     return WebMe(
         user_id=user_id, display_name=name or "", email=email, garmin_linked=_garmin_linked(session, user_id),
-        is_admin=is_admin,
+        is_admin=is_admin, gender=gender.of(session, user_id),
     )
 
 
@@ -290,6 +294,14 @@ def activities(
     user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session),
 ) -> dict:
     return activity_page.recent(session, user_id, before, limit)
+
+
+@router.get("/muscles")
+def muscle_map(
+    days: int = Query(30, ge=7, le=365),
+    user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session),
+) -> dict:
+    return muscles.window(session, user_id, clock.today(), days)
 
 
 @router.get("/activities/{activity_id}")

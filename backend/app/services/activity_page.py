@@ -13,6 +13,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.models.activity import SOURCE_MANUAL, Activity
+from app.services import muscles
 from app.services.activity_detail import is_current
 from app.services.activity_view import EXERCISE_MUSCLE_GROUPS
 from app.services.workout_stats import dashboard_sport
@@ -76,15 +77,11 @@ def recent(session: Session, user_id: int, before: Optional[int], limit: int) ->
 def _sets(activity: Activity) -> list[dict]:
     """Strength: each working set with its exercise, reps and weight."""
     out = []
-    for entry in (activity.exercise_sets or {}).get("exerciseSets") or []:
-        if entry.get("setType") != "ACTIVE":
-            continue
-        candidates = [e for e in entry.get("exercises") or [] if e.get("category") not in (None, "UNKNOWN")]
-        best = max(candidates, key=lambda e: e.get("probability") or 0) if candidates else {}
-        category = best.get("category")
+    for entry in muscles.active_sets(activity.exercise_sets):
+        category = muscles.best_category(entry)
         weight = entry.get("weight")
         out.append({
-            "exercise": (category or "").replace("_", " ").title() or None,
+            "exercise": muscles.pretty(category) if category else None,
             "muscle": EXERCISE_MUSCLE_GROUPS.get(category),
             "reps": entry.get("repetitionCount"),
             # Garmin sends grams.
@@ -113,6 +110,7 @@ def page(session: Session, user_id: int, activity_id: int) -> Optional[dict]:
         "max_hr": round(activity.max_heart_rate) if activity.max_heart_rate else None,
         "extra": {name: raw.get(key) for key, name in RAW_FIELDS.items() if raw.get(key) is not None},
         "sets": _sets(activity),
+        "muscles": muscles.summarize([activity.exercise_sets]) if activity.exercise_sets else None,
         "detail": activity.detail,
         "status": status,
     }

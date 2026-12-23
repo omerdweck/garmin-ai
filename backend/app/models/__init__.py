@@ -20,6 +20,7 @@ from app.models.coach_event import CoachEvent  # noqa: F401
 from app.models.daily_metric import DailyMetric  # noqa: F401
 from app.models.garmin_account import GarminAccount  # noqa: F401
 from app.models.garmin_handoff import GarminTokenHandoff  # noqa: F401
+from app.models.goal_race import GoalRace  # noqa: F401
 from app.models.history_import import HistoryImport  # noqa: F401
 from app.models.join_request import JoinRequest  # noqa: F401
 from app.models.meal_plan import MealOption, MealPlan  # noqa: F401

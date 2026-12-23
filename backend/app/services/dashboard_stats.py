@@ -23,6 +23,7 @@ from app.models.personal_record import PersonalRecord
 from app.models.training_plan import TrainingPlan
 from app.models.workout import STATUS_PLANNED, STATUS_SENT, StoredWorkout
 from app.services import anomaly_rules as rules
+from app.services import goal_race
 from app.services.achievements import (
     DISTANCE_MILESTONES_KM,
     STREAK_MIN_WORKOUTS,
@@ -394,8 +395,22 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
     return "המדדים בטווח הרגיל, יום טוב לאימון קל או מתון"
 
 
+TREND_DAYS = 14
+RING_FIELD = {
+    "body_battery": "body_battery_high", "hrv": "avg_hrv", "sleep": "sleep_score", "rhr": "resting_heart_rate",
+}
+
+
+def _trend(rows: list[DailyMetric], field: str, today_: date) -> list[list]:
+    """[[date, value or None], ...] for each of the last TREND_DAYS days: a day without data stays a gap."""
+    by_day = {m.date: getattr(m, field) for m in rows}
+    days = (today_ - timedelta(days=i) for i in range(TREND_DAYS - 1, -1, -1))
+    return [[d.isoformat(), by_day.get(d)] for d in days]
+
+
 def today(session: Session, user_id: int, today_: date) -> dict:
-    metrics = _metrics(session, user_id, today_ - timedelta(days=3), today_)
+    trend_rows = _metrics(session, user_id, today_ - timedelta(days=TREND_DAYS - 1), today_)
+    metrics = [m for m in trend_rows if m.date >= today_ - timedelta(days=3)]
     bands = {k: _band(v) for k, v in _baselines(session, user_id).items()}
 
     rings = []
@@ -407,6 +422,8 @@ def today(session: Session, user_id: int, today_: date) -> dict:
     rings.append(_ring("sleep", "שינה", value, as_of, 100, None, True))
     value, as_of = _latest(metrics, "resting_heart_rate")
     rings.append(_ring("rhr", "דופק מנוחה", value, as_of, None, bands.get("resting_heart_rate"), False))
+    for ring in rings:
+        ring["trend"] = _trend(trend_rows, RING_FIELD[ring["key"]], today_)
 
     alert = session.exec(
         select(MetricAlert)
@@ -619,6 +636,7 @@ def goals(session: Session, user_id: int, today_: date) -> dict:
     ).all()
 
     return {
+        "goal_race": goal_race.view(goal_race.get(session, user_id), today_, {r["key"]: r["now"] for r in races}),
         "races": races,
         "vo2max": vo2,
         "week": week,

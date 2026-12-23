@@ -19,6 +19,7 @@ from sqlmodel import Session, col, select
 
 from app.core import clock
 from app.models.activity import SOURCE_MANUAL, Activity
+from app.services import muscles
 from app.services.activity_numbers import mm_ss, pace_seconds, timer_seconds, watch_time
 
 RLM = "‏"
@@ -293,23 +294,9 @@ def _muscle_lines(activity: Activity) -> list[str]:
     if not sets:
         return []
 
-    muscle_reps: dict[str, int] = {}
-    exercise_reps: dict[str, int] = {}
-
-    for entry in sets:
-        if entry.get("setType") != "ACTIVE":
-            continue
-        candidates = [e for e in (entry.get("exercises") or []) if e.get("category") not in (None, "UNKNOWN")]
-        if not candidates:
-            continue
-        best = max(candidates, key=lambda e: e.get("probability") or 0)
-        category = best["category"]
-        reps = entry.get("repetitionCount") or 0
-
-        muscle = EXERCISE_MUSCLE_GROUPS.get(category)
-        if muscle:
-            muscle_reps[muscle] = muscle_reps.get(muscle, 0) + reps
-        exercise_reps[category] = exercise_reps.get(category, 0) + reps
+    summary = muscles.summarize([activity.exercise_sets])
+    muscle_reps = {m["muscle"]: m["reps"] for m in summary["muscles"]}
+    exercise_reps = {e["exercise"]: e["reps"] for e in summary["exercises"]}
 
     if not muscle_reps and not exercise_reps:
         return []
@@ -321,8 +308,7 @@ def _muscle_lines(activity: Activity) -> list[str]:
     if exercise_reps:
         lines.append("")
         lines.append(_rtl("*תרגילים שזוהו*"))
-        for category, reps in sorted(exercise_reps.items(), key=lambda kv: -kv[1])[:6]:
-            pretty = category.replace("_", " ").title()
+        for pretty, reps in sorted(exercise_reps.items(), key=lambda kv: -kv[1])[:6]:
             lines.append(_rtl(f"   • {pretty} — {reps} חזרות"))
         lines.append(_rtl("_זיהוי התרגילים אוטומטי ע\"י גרמין, ייתכנו אי-דיוקים_"))
     return lines

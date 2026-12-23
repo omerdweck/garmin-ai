@@ -46,6 +46,9 @@ class SettingsUpdate(BaseModel):
         default=None, ge=MIN_SLEEP_TARGET_MINUTES, le=MAX_SLEEP_TARGET_MINUTES
     )
 
+    # null: follow what Garmin says.
+    gender_choice: Optional[Literal["male", "female", "none"]] = None
+
 
 class ActionRequest(BaseModel):
     action: Literal["delete_note", "clear_notes", "pause_garmin", "resume_garmin"]

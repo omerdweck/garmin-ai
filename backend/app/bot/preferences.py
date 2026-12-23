@@ -379,3 +379,51 @@ async def on_sleep_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         current = user.sleep_target_minutes or DEFAULT_SLEEP_TARGET_MINUTES
 
     await query.message.reply_text(SLEEP_TEXT, parse_mode="Markdown", reply_markup=_sleep_keyboard(current))
+
+
+# --------------------------------------------------------------------------
+# How to address the member - Garmin's value, or a correction
+# --------------------------------------------------------------------------
+
+GENDER_LABELS = {"auto": "אוטומטי מגרמין", "male": "זכר", "female": "נקבה", "none": "בלי העדפה"}
+
+GENDER_TEXT = (
+    "👤 *פנייה ותמונות*\n\n"
+    "לפי זה נבחרים הניסוח והתמונות באפליקציה. ברירת המחדל נלקחת מהפרופיל בגרמין, "
+    "ואפשר לתקן כאן. זה לא משנה את קושי האימונים."
+)
+
+
+def _gender_keyboard(choice: str | None) -> InlineKeyboardMarkup:
+    current = choice or "auto"
+    buttons = [
+        InlineKeyboardButton(f"{'✅ ' if key == current else ''}{label}", callback_data=f"gender:set:{key}")
+        for key, label in GENDER_LABELS.items()
+    ]
+    return InlineKeyboardMarkup([buttons[:2], buttons[2:]])
+
+
+async def on_gender_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    parts = query.data.split(":")
+
+    with Session(engine) as session:
+        user = _find_user(session, query.message.chat_id)
+        if user is None:
+            await query.edit_message_text("עדיין לא התחלנו - שלח /start 🔗")
+            return
+
+        if len(parts) == 3 and parts[1] == "set":
+            # The value arrives from a button, which a client can forge.
+            if parts[2] not in GENDER_LABELS:
+                return
+            user.gender_choice = None if parts[2] == "auto" else parts[2]
+            session.add(user)
+            session.commit()
+            await query.edit_message_text(f"✅ נשמר: {GENDER_LABELS[parts[2]]}.")
+            return
+
+        choice = user.gender_choice
+
+    await query.message.reply_text(GENDER_TEXT, parse_mode="Markdown", reply_markup=_gender_keyboard(choice))

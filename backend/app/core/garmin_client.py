@@ -64,6 +64,7 @@ __all__ = [
     "get_day_steps",
     "get_day_totals",
     "get_day_sleep",
+    "get_profile_settings",
 ]
 
 
@@ -479,3 +480,8 @@ def get_day_totals(session: Garmin, date: str) -> dict:
 def get_day_sleep(session: Garmin, date: str) -> dict:
     """get_sleep_data, with errors translated like the reads above."""
     return _write(session.get_sleep_data, date) or {}
+
+
+def get_profile_settings(session: Garmin) -> dict:
+    """The account's user settings. Callers take only the field they need; the rest is never stored."""
+    return session.get_user_profile() or {}

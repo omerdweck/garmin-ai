@@ -119,4 +119,9 @@ class User(SQLModel, table=True):
     # the default on every row.
     sleep_target_minutes: Optional[int] = None
 
+    # How to address the member (services/gender.py): Garmin's own value, read
+    # once by the sync, and the member's correction from the settings page.
+    gender_garmin: Optional[str] = Field(default=None, max_length=12)
+    gender_choice: Optional[str] = Field(default=None, max_length=12)
+
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

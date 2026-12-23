@@ -20,7 +20,7 @@ from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.chat import JobResponse, _start
 from app.routers.miniapp import get_miniapp_user_id
-from app.services import rate_limit, web_planner
+from app.services import goal_race, rate_limit, web_planner
 
 router = APIRouter(tags=["planner"], dependencies=[Depends(require_same_site)])
 
@@ -30,6 +30,7 @@ Action = Literal[
     "workout_move", "workout_send", "workout_delete", "workout_file",
     "cal_target", "cal_add", "cal_delete", "cal_burn", "cal_burn_average", "cal_reminders",
     "manual_add", "manual_delete",
+    "race_save", "race_delete",
 ]
 
 
@@ -46,6 +47,8 @@ class PlannerAction(BaseModel):
     minutes: Optional[int] = Field(default=None, ge=1, le=24 * 60)
     distance_m: Optional[float] = Field(default=None, gt=0, le=1_000_000)
     effort: Optional[int] = Field(default=None, ge=1, le=10)
+    name: Optional[str] = Field(default=None, max_length=80)
+    target_seconds: Optional[int] = Field(default=None, ge=60, le=goal_race.MAX_TARGET_SECONDS)
     format: Optional[Literal["fit", "zwo", "erg", "mrc"]] = None
 
 

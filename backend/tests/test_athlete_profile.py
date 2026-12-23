@@ -114,10 +114,12 @@ def test_profile_goes_after_the_cache_point(session, make_user, captured):
     assert "tuesday" in profile["text"] and "cache_control" not in profile
 
 
-def test_no_profile_means_no_extra_block(session, make_user, captured):
-    me = make_user()
-    claude_client.chat_with_coach(session, me, "היי")
-    assert len(captured[0]["system"]) == 1
+def test_without_a_profile_the_coach_is_only_told_how_to_address_them(session, make_user, captured):
+    claude_client.chat_with_coach(session, make_user(gender_garmin="female"), "היי")
+    claude_client.chat_with_coach(session, make_user(), "היי")
+    for call, expected in zip(captured, ("feminine forms", "gender-neutral")):
+        _, how = call["system"]
+        assert expected in how["text"] and "\n" not in how["text"] and "cache_control" not in how
 
 
 def test_empty_profile_has_no_prompt_block(session, make_user):

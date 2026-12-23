@@ -55,6 +55,7 @@ from app.services.workout_schema import parse_workout, search_exercises, tool_in
 from app.services.workout_view import describe as describe_workout
 from app.services.schedule import schedule_as_dict
 from app.services.workouts import can_send_to_watch, save_week, save_workout, scheduled_between, user_ftp
+from app.services import gender, goal_race
 from app.services.athlete_profile import add_note, profile_as_dict, profile_prompt_block, update_profile
 from app.services.records import format_value, record_meta
 from app.services.weekly_report import build_weekly_facts, format_weekly_facts
@@ -307,7 +308,8 @@ TOOLS = [
     {
         "name": "get_training_goal",
         "description": (
-            "Returns the training goal the user previously told the coach, or null if none is set. "
+            "Returns the training goal the user previously told the coach, or null if none is set, and "
+            "the goal race they entered in the app (name, date, distance, target time), if any. "
             "Check this before proposing a training plan so advice matches what they're working toward."
         ),
         "input_schema": {"type": "object", "properties": {}},
@@ -941,7 +943,15 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
         return json.dumps(activity_splits(session, user.id, tool_input.get("activity_id")), ensure_ascii=False)
 
     if name == "get_training_goal":
-        return json.dumps({"goal": user.training_goal}, ensure_ascii=False)
+        race = goal_race.get(session, user.id)
+        return json.dumps({
+            "goal": user.training_goal,
+            "goal_race": None if race is None else {
+                "name": race.name, "date": race.race_date.isoformat(),
+                "days_left": (race.race_date - clock.today()).days,
+                "distance_m": race.distance_m, "target_seconds": race.target_seconds,
+            },
+        }, ensure_ascii=False)
 
     if name == "set_training_goal":
         user.training_goal = tool_input.get("goal")
@@ -1281,8 +1291,9 @@ def chat_with_coach(
     # It differs per user and changes over time; inside the cached block it
     # would make every user's prefix unique and every edit a cache miss.
     profile_block = profile_prompt_block(session, user.id)
-    if profile_block:
-        system.append({"type": "text", "text": profile_block})
+    system.append({"type": "text", "text": "\n\n".join(
+        part for part in (gender.coach_line(gender.of(session, user.id)), profile_block) if part
+    )})
 
     def ask(**extra):
         return _call_claude(
@@ -1438,7 +1449,8 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
                 "type": "text",
                 "text": DAILY_SUMMARY_SYSTEM_PROMPT,
                 "cache_control": {"type": "ephemeral"},
-            }
+            },
+            {"type": "text", "text": gender.coach_line(gender.of(session, user.id))},
         ],
         messages=[
             {
@@ -1493,7 +1505,8 @@ def generate_weekly_summary(session: Session, user: User) -> Optional[str]:
                 "type": "text",
                 "text": WEEKLY_SUMMARY_SYSTEM_PROMPT,
                 "cache_control": {"type": "ephemeral"},
-            }
+            },
+            {"type": "text", "text": gender.coach_line(gender.of(session, user.id))},
         ],
         messages=[
             {
@@ -1537,7 +1550,8 @@ def generate_post_workout_note(session: Session, user: User, facts: dict) -> Opt
                 "type": "text",
                 "text": POST_WORKOUT_SYSTEM_PROMPT,
                 "cache_control": {"type": "ephemeral"},
-            }
+            },
+            {"type": "text", "text": gender.coach_line(gender.of(session, user.id))},
         ],
         messages=[
             {
@@ -1570,7 +1584,8 @@ def generate_anomaly_note(session: Session, user: User, facts: dict) -> Optional
                 "type": "text",
                 "text": ANOMALY_SYSTEM_PROMPT,
                 "cache_control": {"type": "ephemeral"},
-            }
+            },
+            {"type": "text", "text": gender.coach_line(gender.of(session, user.id))},
         ],
         messages=[
             {

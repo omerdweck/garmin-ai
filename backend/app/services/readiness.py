@@ -33,6 +33,8 @@ from app.core.config import settings
 from app.models.daily_metric import DailyMetric
 from app.models.metric_alert import MetricBaseline
 from app.models.user import User
+from app.services.gender import of as gender_of
+from app.services.gender import word
 
 DEFAULT_SLEEP_TARGET_MINUTES = 8 * 60
 MIN_SLEEP_TARGET_MINUTES = 5 * 60
@@ -69,9 +71,9 @@ LOAD_ZONE_TEXT = {
 MAJOR_FLAGS = {"load_high", "hrv_low", "rhr_high"}
 
 VERDICTS = {
-    # level: (emoji, title, what to do)
-    "push": ("🟢", "מוכן לאימון איכותי", "יום טוב לאימון קשה"),
-    "normal": ("🟢", "מוכן לאימון כרגיל", "אפשר להתאמן כמתוכנן"),
+    # level: (emoji, title as {masculine|feminine|neutral}, what to do)
+    "push": ("🟢", "{מוכן|מוכנה|הגוף מוכן} לאימון איכותי", "יום טוב לאימון קשה"),
+    "normal": ("🟢", "{מוכן|מוכנה|הגוף מוכן} לאימון כרגיל", "אפשר להתאמן כמתוכנן"),
     "easy": ("🟡", "עדיף יום קל", "אימון קל או קצר יותר מהמתוכנן"),
     "rest": ("🔴", "הגוף מבקש מנוחה", "מנוחה או תנועה קלה בלבד"),
 }
@@ -184,10 +186,10 @@ def _flags(load, hrv, rhr, sleep) -> tuple[list[dict], list[dict]]:
         if load["zone"] == "high":
             flags.append({"code": "load_high", "text": f"העומס המצטבר גבוה (רעננות {load['form']:+.0f})"})
         elif load["zone"] == "fresh":
-            positives.append({"code": "fresh", "text": f"אתה רענן (רעננות {load['form']:+.0f})"})
+            positives.append({"code": "fresh", "text": f"הגוף רענן (רעננות {load['form']:+.0f})"})
         ramp, base = load["ramp_7d"], load["ramp_base"]
         if ramp is not None and ramp >= RAMP_FLAG_MIN_POINTS and ramp > (base or 0) * RAMP_FLAG_PCT / 100:
-            flags.append({"code": "ramp_fast", "text": f"הכושר עלה מהר השבוע (+{ramp:.0f}), שים לב לעומס יתר"})
+            flags.append({"code": "ramp_fast", "text": f"הכושר עלה מהר השבוע (+{ramp:.0f}), כדאי להיזהר מעומס יתר"})
 
     if hrv:
         if hrv["status"] == "low":
@@ -237,6 +239,7 @@ def assess(
     garmin: dict,
     hrv_std_factor: float,
     rhr_delta: int,
+    gender: Optional[str] = None,
 ) -> dict:
     load = _load(fitness_series, estimated_share)
     hrv_part = _hrv(hrv, today, hrv_base, hrv_std_factor)
@@ -250,7 +253,7 @@ def assess(
     if load or hrv_part or sleep_part:
         level = _verdict(flags, load)
         emoji, title, advice = VERDICTS[level]
-        verdict = {"level": level, "emoji": emoji, "title": title, "advice": advice}
+        verdict = {"level": level, "emoji": emoji, "title": word(title, gender), "advice": advice}
 
     return {
         "date": today.isoformat(),
@@ -324,6 +327,7 @@ def snapshot(session: Session, user_id: int, today: date) -> dict:
         },
         hrv_std_factor=settings.anomaly_hrv_std_factor,
         rhr_delta=settings.anomaly_rhr_delta,
+        gender=gender_of(session, user_id),
     )
 
 

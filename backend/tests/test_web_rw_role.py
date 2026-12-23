@@ -76,6 +76,10 @@ ALLOWED = [
        FROM "user" WHERE id = 1""",
     """UPDATE "user" SET daily_summary_hour = 7, weekly_summary_day = 0, weekly_summary_hour = 20,
        notify_post_workout = false, notify_anomalies = false WHERE id = 1""",
+    # How to address the member: Garmin's value is read, only the correction is written.
+    """SELECT gender_garmin, gender_choice FROM "user" WHERE id = 1""",
+    """UPDATE "user" SET gender_choice = 'female' WHERE id = 1""",
+    "SELECT * FROM goal_race",
     # Connecting Garmin: drop a sealed token in for the worker.
     """INSERT INTO garmin_token_handoff (user_id, sealed_token, created_at) VALUES (1, 'sealed', now())""",
     # The website's calorie screen reads the tracking state.
@@ -85,6 +89,8 @@ ALLOWED = [
 ]
 
 FORBIDDEN = [
+    """UPDATE "user" SET gender_garmin = 'male'""",
+    "INSERT INTO goal_race (user_id, name, race_date, distance_m, updated_at) VALUES (1, 'x', now(), 5000, now())",
     # A User is created only by the owner's approval, in the bot.
     """INSERT INTO "user" (is_active, is_admin, created_at) VALUES (true, true, now())""",
     """UPDATE "user" SET is_active = true""",

@@ -17,12 +17,13 @@ from sqlmodel import Session, select
 
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
+from app.services import gender
 from app.services.athlete_profile import clear_notes, delete_note, profile_as_dict
 from app.services.readiness import DEFAULT_SLEEP_TARGET_MINUTES
 
 PREFERENCES = (
     "daily_summary_hour", "weekly_summary_day", "weekly_summary_hour", "notify_post_workout", "notify_anomalies",
-    "sleep_target_minutes",
+    "sleep_target_minutes", "gender_choice",
 )
 
 
@@ -31,6 +32,7 @@ def read(session: Session, user_id: int) -> dict:
         select(
             User.daily_summary_hour, User.weekly_summary_day, User.weekly_summary_hour,
             User.notify_post_workout, User.notify_anomalies, User.sleep_target_minutes,
+            User.gender_garmin, User.gender_choice,
             User.telegram_chat_id, User.email,
         ).where(User.id == user_id)
     ).one()
@@ -46,6 +48,9 @@ def read(session: Session, user_id: int) -> dict:
         "notify_anomalies": row.notify_anomalies,
         # Never null on the way out: the page shows the target in effect.
         "sleep_target_minutes": row.sleep_target_minutes or DEFAULT_SLEEP_TARGET_MINUTES,
+        # What Garmin says ("male", "female" or null) and the member's correction (null = follow Garmin).
+        "gender_garmin": gender.effective(row.gender_garmin, None),
+        "gender_choice": row.gender_choice,
         "telegram_linked": row.telegram_chat_id is not None,
         "email": row.email,
         "garmin": {

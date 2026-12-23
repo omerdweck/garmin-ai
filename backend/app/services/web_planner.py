@@ -26,6 +26,7 @@ from app.models.plan_session import DAY_NAMES_HE, week_index
 from app.models.user import User
 from app.models.workout import STATUS_PLANNED, STATUS_SENT, StoredWorkout
 from app.services import calorie_tracking as calories
+from app.services import goal_race
 from app.services import manual_activity as manual
 from app.services import workouts as workout_service
 from app.services.activity_view import type_label
@@ -435,6 +436,22 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
         if not manual.delete_manual_activity(session, uid, int(p.get("activity_id") or 0)):
             raise PlannerError("האימון הזה כבר לא קיים.")
         return "🗑 האימון נמחק."
+
+    # The goal race
+    if action == "race_save":
+        try:
+            goal_race.save(
+                session, uid, clock.today(), name=p.get("name"), day=p.get("date"),
+                distance_m=p.get("distance_m"), target_seconds=p.get("target_seconds"),
+            )
+        except goal_race.GoalRaceError as exc:
+            raise PlannerError(str(exc))
+        return "התחרות נשמרה."
+
+    if action == "race_delete":
+        if not goal_race.delete(session, uid):
+            raise PlannerError("אין תחרות שמורה.")
+        return "התחרות נמחקה."
 
     raise PlannerError("פעולה לא מוכרת.")
 
