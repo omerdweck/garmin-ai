@@ -1,0 +1,15 @@
+import /etc/caddy/Caddyfile
+
+# Everything without the key, page and API alike, gets a plain 404. The link
+# with the key leaves a cookie, and the normal login still applies after it.
+__HOST__ {
+	@key query key=__KEY__
+	header @key Set-Cookie "preview_key=__KEY__; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=None"
+	header X-Robots-Tag "noindex, nofollow"
+	@stranger {
+		not query key=__KEY__
+		not header_regexp Cookie "(^|; )preview_key=__KEY__(;|$)"
+	}
+	respond @stranger 404
+	reverse_proxy garmin-preview-web:80
+}

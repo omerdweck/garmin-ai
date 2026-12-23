@@ -1,0 +1,77 @@
+# A private preview of a branch, next to production and separate from it.
+# Started by preview/up.sh; see preview/README.md.
+#
+# Its own database, Redis, network and secrets. No bot and no beat, so it
+# never sends or schedules anything, and no Garmin token: Garmin retires a
+# refresh token when it is used, so a second copy would disconnect the
+# member's real account.
+name: garmin-preview
+
+services:
+  web:
+    build: ../frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      # Plain http inside Docker; HTTPS and the private link are in front.
+      MINIAPP_DOMAIN: ":80"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on: [webapp]
+    networks:
+      default:
+      # The production Caddy joins this network only. On the default one it
+      # would see two services called "webapp" and mix them up.
+      edge:
+        aliases: [garmin-preview-web]
+
+  webapp:
+    build: ../backend
+    restart: unless-stopped
+    mem_limit: 400m
+    env_file: [preview.env]
+    environment:
+      POSTGRES_USER: web_rw
+      POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?run preview/up.sh}
+      ANTHROPIC_API_KEY: ""
+      FERNET_KEY: ""
+    depends_on: [db, redis]
+    command: uvicorn app.webapp:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="*"
+
+  worker:
+    build: ../backend
+    restart: unless-stopped
+    mem_limit: 500m
+    env_file: [preview.env]
+    environment:
+      # Not a real token: nothing done here may reach a Telegram chat.
+      TELEGRAM_BOT_TOKEN: "0:preview"
+    depends_on: [db, redis]
+    command: celery -A app.celery_app worker -Q celery,coach --loglevel=info --concurrency=2
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    mem_limit: 300m
+    environment:
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run preview/up.sh}
+      POSTGRES_DB: garmin_preview
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U preview -d garmin_preview"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    mem_limit: 100m
+    volumes: ["redis:/data"]
+
+networks:
+  edge:
+
+volumes:
+  db:
+  redis:
