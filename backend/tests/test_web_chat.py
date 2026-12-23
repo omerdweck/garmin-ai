@@ -103,6 +103,10 @@ def test_every_waiting_proposal_is_a_card(session, make_user, today):
     assert [c["kind"] for c in cards] == ["plan", "workout", "week"]
     assert cards[1]["id"] == single["workout_id"] and cards[1]["days"][0]["date"] == today.isoformat()
     assert cards[2]["proposal_id"] == week["proposal_id"] and len(cards[2]["workouts"]) == 2
+    # Each card says when it was proposed, in a message's shape (UTC, no zone),
+    # so the page can place it in the conversation instead of after it.
+    times = [datetime.fromisoformat(c["created_at"]) for c in cards]
+    assert all(t.tzinfo is None for t in times) and times[1] <= times[2]
 
 
 def test_another_members_proposals_never_show(session, make_user):

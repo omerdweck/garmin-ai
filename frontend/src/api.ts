@@ -231,10 +231,12 @@ export type WorkoutCardItem = {
   status?: string;
 };
 
-export type ChatCard =
-  | { kind: "plan"; key: string; title: string; text: string }
-  | ({ kind: "workout"; key: string; days: CardDay[] } & WorkoutCardItem)
-  | { kind: "week"; key: string; proposal_id: string; title: string; workouts: WorkoutCardItem[] };
+/** created_at: when the coach proposed it (UTC, no zone, like a message's). */
+export type ChatCard = { key: string; created_at: string } & (
+  | { kind: "plan"; title: string; text: string }
+  | ({ kind: "workout"; days: CardDay[] } & WorkoutCardItem)
+  | { kind: "week"; proposal_id: string; title: string; workouts: WorkoutCardItem[] }
+);
 
 export type CardAction =
   | "plan_approve" | "plan_discard"

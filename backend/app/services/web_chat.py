@@ -17,7 +17,7 @@ on the website too, and one approved in Telegram is simply gone from here.
 
 import logging
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Optional
 
@@ -131,10 +131,24 @@ def _workout_card_fields(user, row: StoredWorkout, ftp: Optional[int] = None) ->
     }
 
 
+def _utc_iso(moment: datetime) -> str:
+    """
+    A card's time in the same shape as a chat message's created_at (UTC, no
+    zone), so the page can place the card among the messages by comparing
+    the two directly.
+    """
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment.isoformat()
+
+
 def pending_cards(session: Session, user_id: int) -> list[dict]:
     """
     Everything the coach proposed that still waits for the member's answer:
     training plans, single workouts, and proposed weeks.
+
+    Each card carries created_at - when the coach proposed it - so the page
+    shows it at that point in the conversation, not after all of it.
     """
     # Only the columns the website's role may read: the user row also holds
     # the password hash and flags this process has no business loading.
@@ -154,6 +168,7 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
                 "key": "plan:" + ",".join(str(p.id) for p in plans),
                 "title": "תוכנית אימונים שממתינה לאישור",
                 "text": "\n\n".join(plan_view.format_plan(session, p) for p in plans),
+                "created_at": _utc_iso(min(p.created_at for p in plans)),
             }
         )
 
@@ -171,7 +186,15 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
     for row in drafts:
         fields = _workout_card_fields(user, row, ftp)
         if fields is not None:
-            cards.append({"kind": "workout", "key": f"workout:{row.id}", "days": _day_choices(today), **fields})
+            cards.append(
+                {
+                    "kind": "workout",
+                    "key": f"workout:{row.id}",
+                    "days": _day_choices(today),
+                    "created_at": _utc_iso(row.created_at),
+                    **fields,
+                }
+            )
 
     proposal_ids: list[str] = []
     for pid in session.exec(
@@ -200,6 +223,7 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
                     "proposal_id": pid,
                     "title": f"הצעה לשבוע · {len(items)} אימונים",
                     "workouts": items,
+                    "created_at": _utc_iso(min(row.created_at for row in rows)),
                 }
             )
     return cards
