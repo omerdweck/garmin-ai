@@ -1252,9 +1252,11 @@ def _text_of(response) -> str:
 
 
 def _store_message(
-    session: Session, user_id: int, role: str, content: str, channel: str = CHANNEL_TELEGRAM
+    session: Session, user_id: int, role: str, content: str, channel: str = CHANNEL_TELEGRAM,
+    created_at: datetime | None = None,
 ) -> None:
-    session.add(ChatMessage(user_id=user_id, role=role, content=content, channel=channel))
+    stamp = {"created_at": created_at} if created_at else {}
+    session.add(ChatMessage(user_id=user_id, role=role, content=content, channel=channel, **stamp))
     session.commit()
 
 
@@ -1270,6 +1272,10 @@ def chat_with_coach(
     it can offer the approve button. Inferring that from the reply text would
     mean pattern-matching prose the model is free to word however it likes.
     """
+    # When the question arrived. Both sides are stored at the end of the turn,
+    # but what the coach builds on the way is stamped as it is built - and the
+    # website shows that after the question that asked for it.
+    asked_at = datetime.now(timezone.utc)
     tools_used: set[str] = set()
     client = _client()
     # `channel` only labels the two stored rows. The history replayed below
@@ -1372,7 +1378,7 @@ def chat_with_coach(
     # Store the user's original text, not the date-prefixed version sent to
     # the API - the prefix is transport detail, and replaying old dates as
     # if current would confuse later turns.
-    _store_message(session, user.id, "user", user_message, channel)
+    _store_message(session, user.id, "user", user_message, channel, asked_at)
     _store_message(session, user.id, "assistant", reply, channel)
 
     return reply, tools_used

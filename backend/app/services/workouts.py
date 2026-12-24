@@ -240,14 +240,15 @@ def take_over_from_old(session: Session, user_id: int, row: StoredWorkout) -> Op
     return None
 
 
-def retire_old_version_of(session: Session, user_id: int, row: StoredWorkout, tasks) -> None:
+def retire_old_version_of(session: Session, user_id: int, row: StoredWorkout, tasks, *, tell: bool = True) -> None:
     """
     A new version was kept: the one it replaces goes. Off the watch through
     the worker (`tasks` is passed in so this module never imports Celery).
+    `tell=False` from the website: its own card already said what happened.
     """
     old_on_watch = take_over_from_old(session, user_id, row)
     if old_on_watch is not None:
-        tasks.remove_workout_task.delay(user_id, old_on_watch, True)
+        tasks.remove_workout_task.delay(user_id, old_on_watch, True, **({} if tell else {"tell": False}))
 
 
 def discard_draft(session: Session, user_id: int, workout_id: int) -> bool:

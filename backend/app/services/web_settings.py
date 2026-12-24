@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
-from app.services import gender
+from app.services import gender, push
 from app.services.athlete_profile import clear_notes, delete_note, profile_as_dict
 from app.services.readiness import DEFAULT_SLEEP_TARGET_MINUTES
 
@@ -126,6 +126,9 @@ def _send(chat_id: int, text: str, reply_markup=None) -> None:
 
 
 def _tell_telegram(session: Session, user_id: int, text: str) -> None:
+    """Not for someone who gets their notifications in the app: they just did this there."""
+    if push.has_device(session, user_id):
+        return
     chat_id = session.exec(select(User.telegram_chat_id).where(User.id == user_id)).first()
     if chat_id is not None:
         _send(chat_id, text)

@@ -23,10 +23,10 @@ import { WorkoutBuilder } from "../components/WorkoutBuilder";
 import { WorkoutFiles } from "../components/WorkoutFiles";
 
 /**
- * The coach, on the website. One conversation with Telegram: what was said
- * there shows here and goes on from here, and the other way round. Proposals
- * the coach makes (a plan, a workout, a week) wait as cards under the
- * conversation, and answering one here answers it in Telegram too.
+ * The coach, on the website. The coach remembers one conversation, whether it
+ * was held here or in Telegram, and what was said there shows here too. What is
+ * said here is not sent to Telegram. Proposals the coach makes (a plan, a
+ * workout, a week) wait as cards under the answer that introduced them.
  *
  * Questions and card buttons go to the worker through a queue; the page asks
  * for the answer until it comes (see waitForJob).
@@ -35,12 +35,6 @@ import { WorkoutFiles } from "../components/WorkoutFiles";
 type Pending = { id: string; text: string; failed?: string; retryable?: boolean };
 
 const MAX_CHARS = 2000;
-const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
-  telegram: "טלגרם",
-  web: null,
-  watch: "שעון",
-  system: "הודעה מהמאמן",
-};
 
 const POLL_MS = 4000;
 
@@ -210,7 +204,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
 
   return (
     <>
-    <PageHeader title="מאמן" subtitle="אותה שיחה כמו בטלגרם." />
+    <PageHeader title="מאמן" subtitle="המאמן זוכר גם מה שנכתב בטלגרם." />
     <div className={`onepage coach-layout${beside ? " with-detail" : ""}`}>
     <section className="chat" aria-label="שיחה עם המאמן">
       <div className="chat-list" ref={list} aria-live="polite">
@@ -233,9 +227,10 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
         ))}
         {pending && (
           <>
-            <div className="bubble mine">{pending.text}</div>
+            <div className="bubble mine"><Who mine />{pending.text}</div>
             {pending.failed ? (
               <div className="bubble coach failed" role="alert">
+                <Who />
                 {pending.failed}
                 <button className="chat-retry" onClick={() => { if (pending.retryable) setDraft(pending.text); setPending(null); }}>
                   {pending.retryable ? "לנסות שוב" : "סגירה"}
@@ -319,12 +314,13 @@ function Detail({ card, onOpen, onClose }: { card: Exclude<ChatCard, { kind: "pl
   );
 }
 
+const Who = ({ mine }: { mine?: boolean }) => <span className="bubble-who">{mine ? "אני" : "מאמן"}</span>;
+
 function Bubble({ message }: { message: ChatMessage }) {
   const mine = message.role === "user";
-  const label = CHANNEL_LABEL[message.channel];
   return (
     <div className={`bubble ${mine ? "mine" : "coach"}`}>
-      {label && <span className="bubble-channel">{label}</span>}
+      <Who mine={mine} />
       <Rich text={message.content} />
       <time className="bubble-time" dateTime={message.created_at}>{timeLabel(message.created_at)}</time>
     </div>
@@ -473,7 +469,9 @@ function dayLabel(iso: string): string {
 // conversation: after the last message sent before it. The coach proposes
 // in the middle of a turn (a tool call), before its reply is stored, so a
 // card that falls between a question and the reply to it goes after the
-// reply - the reply is what introduces it. A card older than every message
+// reply - the reply is what introduces it. Questions used to be stored only
+// with their reply, so there the card came before both: a pair stored within
+// a moment, right after the card, is the turn that made it. A card older than every message
 // on screen (its messages are on an older page) goes first; with no
 // messages at all, every card does.
 
@@ -481,11 +479,19 @@ function at(iso: string): number {
   return asDate(iso).getTime();
 }
 
+const STORED_TOGETHER_MS = 1000;
+const LONGEST_TURN_MS = 5 * 60_000; // the server stops a turn before that
+
 /** Index of the message each card follows; -1 for "before them all". */
 function anchorOf(card: ChatCard, messages: ChatMessage[]): number {
   const t = at(card.created_at);
   let i = -1;
   while (i + 1 < messages.length && at(messages[i + 1].created_at) <= t) i++;
+  const [question, reply] = [messages[i + 1], messages[i + 2]];
+  if (
+    question?.role === "user" && reply?.role === "assistant"
+    && at(reply.created_at) - at(question.created_at) < STORED_TOGETHER_MS && at(question.created_at) - t < LONGEST_TURN_MS
+  ) return i + 2;
   if (i >= 0 && messages[i].role === "user" && messages[i + 1]?.role === "assistant") i++;
   return i;
 }

@@ -271,7 +271,7 @@ def _send_week(session: Session, user: User, rows: list[StoredWorkout], to_watch
     stopped: Optional[str] = None
     for row in rows:
         workout_service.plan_workout(session, user.id, row.id, row.scheduled_for)
-        workout_service.retire_old_version_of(session, user.id, row, tasks)
+        workout_service.retire_old_version_of(session, user.id, row, tasks, tell=False)
         saved += 1
         if not to_watch or stopped or not workout_service.can_send_to_watch(user, row.sport):
             continue
@@ -346,7 +346,7 @@ def act_on_card(
 
     if action == "workout_save":
         workout_service.plan_workout(session, user_id, row.id, day)
-        workout_service.retire_old_version_of(session, user_id, row, tasks)
+        workout_service.retire_old_version_of(session, user_id, row, tasks, tell=False)
         return f"💾 נשמר ל{plan_view.day_label(day)}."
 
     if action == "workout_send":
@@ -354,7 +354,7 @@ def act_on_card(
             raise CardError("שליחה לשעון לענף הזה עוד לא פתוחה.")
         # Saved for that day first: if Garmin refuses, it is still in the week.
         workout_service.plan_workout(session, user_id, row.id, day)
-        workout_service.retire_old_version_of(session, user_id, row, tasks)
+        workout_service.retire_old_version_of(session, user_id, row, tasks, tell=False)
         try:
             sent = workout_service.send_to_watch(session, user, row.id, day)
         except GarminRateLimitError:

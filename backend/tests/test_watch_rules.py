@@ -127,24 +127,27 @@ def test_garmin_refusing_leaves_the_workout_as_it_was(session, make_user):
 
 
 def test_the_answer_is_cleaned_for_the_watch():
-    with patch("app.services.coach_turn.run_coach_turn", return_value=("**כן** 💪", set())) as turn, \
-         patch("app.services.chat_mirror.echo_question"), patch("app.services.chat_mirror.echo_answer") as echoed:
+    with patch("app.services.coach_turn.run_coach_turn", return_value=("**כן** 💪", set())) as turn:
         assert tasks.watch_coach_turn_task(1, "שאלה") == {"ok": True, "text": "כן"}
     assert turn.call_args.kwargs["channel"] == CHANNEL_WATCH
-    assert echoed.call_args.args[1] == "**כן** 💪"  # Telegram still gets the full formatting
 
 
-@pytest.mark.parametrize("alerted, telegrams", [(True, 0), (False, 1)])
-def test_the_phone_is_quiet_when_the_watch_already_spoke(session, make_user, monkeypatch, alerted, telegrams):
+@pytest.mark.parametrize("alerted, in_app, telegrams, pushes", [
+    (True, False, 0, 0), (True, True, 0, 0), (False, False, 1, 0), (False, True, 0, 1),
+])
+def test_the_phone_is_quiet_when_the_watch_already_spoke(
+        session, make_user, monkeypatch, alerted, in_app, telegrams, pushes):
     me = make_user()
     session.add(WatchDevice(user_id=me.id, token_hash="h", name="fenix 7",
                             last_alert_on=clock.today() if alerted else clock.today() - timedelta(days=1)))
     session.commit()
     monkeypatch.setitem(ce.COMPOSERS, KIND_ANOMALY, ce.Composer(lambda s, u, e: "שים לב", uses_ai=False))
     event = ce.record_event(session, me.id, KIND_ANOMALY, "anomaly:1", {})
-    with patch.object(ce, "send_telegram_message") as sent, patch.object(ce.push, "send_to_user") as pushed:
+    with patch.object(ce, "send_telegram_message") as sent, \
+         patch.object(ce.push, "has_device", return_value=in_app), \
+         patch.object(ce.delivery, "push_or_telegram") as pushed:
         assert ce.deliver(session, event.id) == "sent"
-    assert sent.call_count == pushed.call_count == telegrams
+    assert (sent.call_count, pushed.call_count) == (telegrams, pushes)
     # Either way it is on record, so "why?" finds it.
     assert len(session.exec(select(Notification)).all()) == 1
 
