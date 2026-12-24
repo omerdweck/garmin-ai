@@ -142,10 +142,8 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
   };
 }
 
-export function yearCalendar(p: Palette, start: string, end: string, days: CalendarDay[], width: number): ChartOption {
+export function yearCalendar(p: Palette, start: string, end: string, days: CalendarDay[], cell: number): ChartOption {
   const max = Math.max(60, ...days.map((d) => d.load));
-  // 53 week columns across whatever width the phone has.
-  const cell = Math.max(12, Math.floor((width - 24) / 54));
   return {
     tooltip: {
       ...(base(p).tooltip as object),

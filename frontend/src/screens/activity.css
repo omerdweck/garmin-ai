@@ -440,6 +440,19 @@
   font-size: 16px;
 }
 
+/* The two numbers move together: beside the title, or under it on a phone. */
+.act-nums {
+  display: flex;
+  gap: 4px 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  .act-metric-head .act-nums {
+    flex-basis: 100%;
+  }
+}
+
 .act-metric-head span {
   display: inline-flex;
   align-items: baseline;
@@ -558,6 +571,10 @@
     gap: 14px;
   }
 
+  .act-charts .act-metric-head b {
+    font-size: 15px;
+  }
+
   .act-charts.n1 {
     grid-template-columns: 1fr;
   }
@@ -576,10 +593,11 @@
     flex: 1.6;
   }
 
+  /* Clear of the question mark, which has the corner. */
   .act-lengths .act-pair {
     position: absolute;
     top: 10px;
-    inset-inline-end: 18px;
+    inset-inline-end: 54px;
     grid-auto-flow: column;
   }
 

@@ -81,13 +81,18 @@
   --muscle: #d0cbc1;
   --muscle-line: #f5f4f0;
   --hero-bg: linear-gradient(160deg, #1c1d20, #2b2c30);
+  /* The photo cards: the card, the glow behind the athlete, the veil under the text. */
+  --photo-bg: #ffffff;
+  --photo-glow: rgba(240, 123, 63, 0.26);
+  --photo-veil: #ffffff;
+  --photo-veil-mid: 80%;
   color-scheme: light;
 }
 
-/* The hero cards are dark in both themes, so whatever sits in one uses the
-   dark tokens. */
+/* The card over a map is dark in both themes, like the map, so whatever sits
+   in it uses the dark tokens. */
 :root[data-theme="dark"],
-:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+:is(.hero-card, .act-page .hero) {
   --bg: #111214;
   --card: #1c1e21;
   --text: #f1efea;
@@ -118,9 +123,13 @@
 
 :root[data-theme="dark"] {
   --hero-bg: linear-gradient(160deg, #24262a, #2f3135);
+  --photo-bg: var(--hero-bg);
+  --photo-glow: rgba(240, 123, 63, 0.2);
+  --photo-veil: #0c0b0b;
+  --photo-veil-mid: 62%;
 }
 
-:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+:is(.hero-card, .act-page .hero) {
   --text: #f5f3ef;
   --muted: rgba(245, 243, 239, 0.68);
   --line: rgba(255, 255, 255, 0.14);
@@ -133,7 +142,7 @@
 /* Built from the tokens above; repeated on the hero cards because a custom
    property is resolved where it is declared. */
 :root,
-:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+:is(.hero-card, .act-page .hero) {
   /* The primary button and every sliding knob: black on light, white on dark. */
   --fill: var(--text);
   --on-fill: var(--bg);

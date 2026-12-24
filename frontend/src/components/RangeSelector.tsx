@@ -75,7 +75,7 @@ export function RangeSelector({ day }: { day?: DayOption } = {}) {
         <button className="arrow" onClick={step(range.back)} disabled={!range.canGoBack} aria-label="התקופה הקודמת">
           <Icon name="chevronRight" size={20} />
         </button>
-        <div className="range-label">{range.label}</div>
+        <div className="range-label">{range.label.split(" · ").map((part, i) => <span key={part}>{i > 0 && <i> · </i>}{part}</span>)}</div>
         <button className="arrow" onClick={step(range.forward)} disabled={!range.canGoForward} aria-label="התקופה הבאה">
           <Icon name="chevronLeft" size={20} />
         </button>

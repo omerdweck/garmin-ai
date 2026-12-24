@@ -94,7 +94,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: linear-gradient(270deg, rgba(12, 11, 11, 0.93) 30%, rgba(12, 11, 11, 0.62) 68%, rgba(12, 11, 11, 0.3));
+  background: linear-gradient(270deg, color-mix(in srgb, var(--photo-veil) 93%, transparent) 30%, color-mix(in srgb, var(--photo-veil) var(--photo-veil-mid), transparent) 68%, color-mix(in srgb, var(--photo-veil) 30%, transparent));
 }
 
 .ready-body {
@@ -151,7 +151,7 @@
 .ready .alert-line {
   min-height: 44px;
   padding: 6px 12px;
-  background: rgba(92, 30, 26, 0.72);
+  background: color-mix(in srgb, var(--bad) 13%, var(--photo-veil));
 }
 
 .ready .why {
@@ -562,7 +562,7 @@
   }
 
   .ready .photo::after {
-    background: linear-gradient(0deg, rgba(12, 11, 11, 0.95) 34%, rgba(12, 11, 11, 0.5) 66%, rgba(12, 11, 11, 0.08));
+    background: linear-gradient(0deg, color-mix(in srgb, var(--photo-veil) 95%, transparent) 34%, color-mix(in srgb, var(--photo-veil) 50%, transparent) 66%, color-mix(in srgb, var(--photo-veil) 8%, transparent));
   }
 
   .ready .reel-button {

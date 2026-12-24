@@ -113,7 +113,9 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
     <Card
       id={only ? undefined : "workouts-form"} title="כושר, עייפות ו־Form" icon="pulse" explain={only === "form" ? "form" : "fitness"}
       caption={week ? "6 השבועות האחרונים" : undefined}
-      read={day && <><b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b><span className="sub">Form {at === null ? "היום" : date}</span></>}
+      read={day && (only === "form"
+        ? <><b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b><span className="sub">Form {at === null ? "היום" : date}</span></>
+        : <><b><bdi dir="ltr" className="num">{Math.round(day.fitness)}</bdi></b><span className="sub">כושר {at === null ? "היום" : date}, עייפות <bdi className="num">{Math.round(day.fatigue)}</bdi></span></>)}
     >
       {!days ? <ChartPlaceholder height={350} /> : !days.length ? (
         <EmptyState icon="pulse" text="עוד אין אימונים עם עומס. אימון עם דופק מהשעון יתחיל למלא את הגרף." />
@@ -121,7 +123,7 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
         <div className="fill" style={stale ? { opacity: 0.55 } : undefined}>
           {only !== "form" && <Chart build={buildFitness} height={only ? "fill" : 210} group="load" onPointer={setAt} label="כושר ועייפות לאורך התקופה" />}
           {only !== "form" && <Switches items={LOAD_SERIES} hidden={hidden} onToggle={toggle} />}
-          {!only && <div className="has-explain" style={{ margin: "16px 0 4px", minHeight: 24 }}><b>Form</b><Explain of="form" /></div>}
+          {!only && <div className="ch has-explain form-head"><h4 className="ct">Form</h4>{day && <b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b>}<Explain of="form" /></div>}
           {only !== "fitness" && <Chart build={buildForm} height={only ? "fill" : 140} group="load" onPointer={setAt} label="Form לאורך התקופה" />}
         </div>
       )}
@@ -175,7 +177,7 @@ function SportBars({ hours }: { hours: HoursBucket[] | undefined }) {
                 <Icon name={r.icon} size={22} />
                 <span>{r.label}</span>
                 <span className="v"><span className="num">{fmt(r.total, 1)}</span> ש׳{r.key === "strength" && <Icon name="chevronLeft" size={16} />}</span>
-                <i><b style={{ "--w": `${(100 * r.total) / most}%` } as CSSProperties} /></i>
+                <i><b style={{ "--w": `${(100 * r.total) / most}%`, "--c": r.color } as CSSProperties} /></i>
               </>
             );
             return r.key === "strength"
@@ -207,6 +209,8 @@ function HoursCard({ data, kind, fill }: { data: Summary | null; kind: string; f
 
 const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const LoadScale = () => <div className="scale" dir="ltr"><span>יום קל</span><i /><span>יום עמוס</span></div>;
 
 /** The last weeks, a row each, with the day's load written in its square. */
 function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number }) {
@@ -244,7 +248,7 @@ function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number })
               </div>
             ))}
           </div>
-          <div className="scale" dir="ltr"><span>יום קל</span><i /><span>יום עמוס</span></div>
+          <LoadScale />
         </>
       )}
     </Card>
@@ -263,7 +267,7 @@ function YearCard({ data }: { data: Calendar | null }) {
   }, []);
   const cell = Math.max(10, Math.floor((width - 24) / 54));
   const full = Math.max(width, cell * 54 + 24);
-  const build = useCallback((p: Palette) => yearCalendar(p, data!.start, data!.end, data!.days, full), [data, full]);
+  const build = useCallback((p: Palette) => yearCalendar(p, data!.start, data!.end, data!.days, cell), [data, cell]);
   // Start at the newest weeks: the chart runs left to right inside a right-to-left page.
   useEffect(() => {
     if (ref.current && data) ref.current.scrollLeft = ref.current.scrollWidth;
@@ -273,6 +277,7 @@ function YearCard({ data }: { data: Calendar | null }) {
       <div ref={ref} className="year-scroll" dir="ltr" tabIndex={0} role="group" aria-label="לוח שנתי של עומס האימונים">
         {data && width > 0 ? <div style={{ width: full }}><Chart build={build} height={cell * 7 + 34} label="עומס האימונים בכל יום בשנה" /></div> : <ChartPlaceholder height={120} />}
       </div>
+      <LoadScale />
     </Card>
   );
 }

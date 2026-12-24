@@ -4,6 +4,7 @@ import { Card, EmptyState, PageHeader, RETRY } from "../components/ui";
 import { useGender } from "../gender";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
+import { athleteSrc, useLight } from "../athletes";
 import { useCountUp } from "../hooks/useCountUp";
 import { useNav } from "../nav";
 import { useRange } from "../range";
@@ -44,6 +45,7 @@ function MyYear({ year }: { year: Records["year"] }) {
   const nav = useNav();
   const range = useRange();
   const gender = useGender();
+  const light = useLight();
   const count = useCountUp<HTMLDivElement>();
   const set = YEAR_PHOTO[gender ?? "none"];
   const photo = set[year.top_sport ?? "other"] ?? set.other;
@@ -69,8 +71,8 @@ function MyYear({ year }: { year: Records["year"] }) {
           לפירוט השנה
         </button>
       </div>
-      <div className="photo" aria-hidden="true"><img src={`/${photo}.jpg`} alt="" loading="lazy"
-        style={{ objectPosition: photo.startsWith("photos/") ? "50% 40%" : "16% 30%" }} /></div>
+      <div className="photo" aria-hidden="true"><img src={athleteSrc(photo, light)} alt="" loading="lazy"
+        style={{ objectPosition: !light && photo.startsWith("photos/") ? "50% 40%" : "16% 30%" }} /></div>
     </section>
   );
 }

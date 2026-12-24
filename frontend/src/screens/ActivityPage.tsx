@@ -129,7 +129,7 @@ function MetricCard({ icon, title, explain, left, right, points, series, onPoint
     <section className="act-card act-metric">
       <div className="act-metric-head has-explain">
         <h3 className="ct"><Icon name={icon} size={19} />{title}</h3>
-        {[left, right].map(([label, value]) => value && <span key={label}><small>{label}</small><b className="act-value">{value}</b></span>)}
+        <div className="act-nums">{[left, right].map(([label, value]) => value && <span key={label}><small>{label}</small><b className="act-value">{value}</b></span>)}</div>
         <Explain of={explain} />
       </div>
       <Chart build={build} height={fill ? "fill" : 120} label={title} group={CHART_GROUP} onPointer={onPointer} />
@@ -203,16 +203,16 @@ function Zones({ zones, drift }: { zones: Detail["zones"]; drift: number | null 
         <Sheet title="עליית דופק (Cardiac drift)" narrow onClose={() => setWhy(false)}>
           <div className="act-big"><bdi dir="ltr">{drift > 0 ? "+" : ""}{drift}%</bdi></div>
           <p className="act-caption">
-            כשהגוף מתעייף, הלב צריך לפעום מהר יותר כדי לשמור על אותו קצב.
-            המדד משווה את החצי השני של האימון לחצי הראשון: כמה דופק "עלה" כל ק״מ באותה מהירות.
+            כשהגוף מתעייף או מתחמם, הלב פועם מהר יותר כדי לשמור על אותו קצב.
+            בכל חצי של האימון מחלקים את הדופק הממוצע במהירות הממוצעת, ומשווים את החצי השני לראשון.
           </p>
           <p className="act-caption">
             {drift > 0
-              ? <>באימון הזה: באותו קצב, הדופק בחצי השני היה גבוה ב-{drift}% מאשר בחצי הראשון.</>
-              : <>באימון הזה: באותו קצב, הדופק בחצי השני לא היה גבוה יותר מבחצי הראשון.</>}
+              ? <>באימון הזה: ביחס למהירות, הדופק בחצי השני היה גבוה ב־{drift}% מאשר בחצי הראשון.</>
+              : <>באימון הזה: ביחס למהירות, הדופק בחצי השני לא היה גבוה יותר מאשר בחצי הראשון.</>}
           </p>
           <p className="act-caption">
-            עד 5%: הגוף החזיק יציב לאורך כל האימון. מעל 5%: סימן לעייפות, חום או חוסר נוזלים.
+            כלל אצבע: עד 5% הגוף החזיק יציב. מעל 5% יכול להעיד על עייפות, חום או חוסר נוזלים. באימון עם עליות או קטעים מהירים המספר פחות אמין, כי גם המהירות משתנה.
           </p>
         </Sheet>
       )}
@@ -264,6 +264,7 @@ function Summary({ a }: { a: Activity }) {
   const e = a.extra;
   if (Number(e.elevation_gain) > 0) rows.push(["טיפוס", `${fmt(Number(e.elevation_gain))} מ׳`]);
   if (e.cadence) rows.push(["Cadence ממוצע", `${fmt(Number(e.cadence))} צעדים/דק׳`]);
+  if (e.bike_cadence) rows.push(["Cadence ממוצע", `${fmt(Number(e.bike_cadence))} סיבובים/דק׳`]);
   if (e.avg_power) rows.push(["הספק ממוצע", `${fmt(Number(e.avg_power))} W`]);
   if (e.aerobic_te != null) rows.push(["Training Effect", `${Number(e.aerobic_te).toFixed(1)} אירובי · ${Number(e.anaerobic_te ?? 0).toFixed(1)} אנאירובי`]);
   if (e.load != null) rows.push(["עומס האימון", fmt(Number(e.load))]);
@@ -304,7 +305,7 @@ export function ActivityPage({ id }: { id: number }) {
     const cadence = points.cad.map((c) => (c && c > 0 ? (doubled ? c * 2 : c) : null));
     return {
       hr: { scale: "heart", values: points.hr, format: (v: number) => `${Math.round(v)}` } as Series,
-      // Slow is up: the axis runs from the fastest pace at the bottom to the slowest at the top.
+      // Fast is up: fewer seconds per km are drawn higher.
       pace: { scale: "pace", inverse: true, values: paces, format: (v: number) => duration(v) } as Series,
       speed: { scale: "speed", values: points.speed.map((s) => (s != null ? +(s * 3.6).toFixed(1) : null)), format: (v: number) => `${v}` } as Series,
       elev: { scale: "elevation", values: points.elev, format: (v: number) => `${Math.round(v)}` } as Series,
@@ -330,7 +331,7 @@ export function ActivityPage({ id }: { id: number }) {
   const isStrength = a.type === "strength_training";
   const tabs: [Tab, string][] = isStrength
     ? [["metrics", "מדדים"], ["zones", "אזורי דופק"]]
-    : [["metrics", "מדדים"], ["splits", isSwim ? "בריכות" : "קצב"], ["charts", "גרפים"], ["zones", "אזורי דופק"]];
+    : [["metrics", "מדדים"], ["splits", isSwim ? "בריכות" : a.sport === "cycling" ? "מהירות" : "קצב"], ["charts", "גרפים"], ["zones", "אזורי דופק"]];
   const hrValues = points?.hr.filter((v): v is number => v != null) ?? [];
   const paceValues = series?.pace.values.filter((v): v is number => v != null) ?? [];
   const elevGain = Number(a.extra.elevation_gain ?? 0);
@@ -352,7 +353,7 @@ export function ActivityPage({ id }: { id: number }) {
     ) : (
       <MetricCard key="pace" icon="clock" title="קצב" explain="pace" points={points} series={series.pace} onPointer={onPointer} fill={wide}
         left={["ממוצע", `${pace(avgSpeed(a))} /km`]}
-        right={["מהיר ביותר", `${duration(Math.min(...paceValues))} /km`]} />
+        right={["הכי מהיר", `${duration(Math.min(...paceValues))} /km`]} />
     )),
     points.elev.some((v) => v != null) && x?.byDistance && (
       <MetricCard key="elev" icon="mountain" title="גובה" explain="elevation" points={points} series={series.elev} onPointer={onPointer} fill={wide}
@@ -399,19 +400,24 @@ export function ActivityPage({ id }: { id: number }) {
   // A computer: the whole workout on one screen. What it was and where on
   // one side, how it went on the other; a long list scrolls inside its card.
   if (wide) {
+    // Without a map or a muscle map the side has room, and the charts need it.
+    const zones = <Zones zones={d?.zones ?? []} drift={d?.drift ?? null} />;
+    const splits = !isSwim && !isStrength && d && d.splits.length > 0 && <SplitsTable splits={d.splits} unit={d.split_meters} sport={a.sport} />;
     return (
       <div className="act-page act-board">
-        <div className="act-side">{hero}{isStrength && muscles && <Sets sets={a.sets} />}{!map && !muscles && <Summary a={a} />}</div>
+        <div className="act-side">{hero}{isStrength && muscles && <Sets sets={a.sets} />}{!map && !muscles && <><Summary a={a} />{zones}</>}</div>
         <div className="act-main">
           {muscles}
           {isStrength && !muscles && <Sets sets={a.sets} />}
           {isSwim && d && <Lengths lengths={d.lengths} fill />}
           {charts.length > 0 && <div className={`act-charts n${charts.length}`}>{charts}</div>}
-          <div className="act-foot">
-            <Zones zones={d?.zones ?? []} drift={d?.drift ?? null} />
-            {!isSwim && !isStrength && d && <SplitsTable splits={d.splits} unit={d.split_meters} sport={a.sport} />}
-            {(map || muscles) && <Summary a={a} />}
-          </div>
+          {(map || muscles || splits) && (
+            <div className="act-foot">
+              {(map || muscles) && zones}
+              {splits}
+              {(map || muscles) && <Summary a={a} />}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -449,7 +455,6 @@ export function ActivityPage({ id }: { id: number }) {
           {tab === "charts" && points && series && (
             <section className="act-card">
               <div className="act-card-head has-explain"><Explain of="together" /><h3 className="ct"><Icon name="bars" size={20} />הכול ביחד</h3></div>
-              <p className="act-caption">{x?.byDistance ? "הציר בק״מ" : "הציר בדקות"}</p>
               {hrValues.length > 0 && <ChartRow label="דופק" points={points} series={series.hr} height={100} onPointer={onPointer} />}
               {paceValues.length > 0 && !isSwim && (
                 <ChartRow label={a.sport === "cycling" ? "מהירות" : "קצב"} points={points}

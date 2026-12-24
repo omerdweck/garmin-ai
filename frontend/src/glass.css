@@ -48,6 +48,13 @@ p {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
 }
 
+/* The photo cards follow the theme, like every other card. */
+.home > .ready,
+.year-hero {
+  background: radial-gradient(70% 75% at 18% 38%, var(--photo-glow), transparent 72%), var(--photo-bg);
+  box-shadow: var(--surface-shadow);
+}
+
 .hero-card {
   padding: 20px 20px 0;
 }
@@ -950,7 +957,7 @@ button.cell {
   height: 100%;
   width: var(--w);
   border-radius: inherit;
-  background: var(--orange);
+  background: var(--c, var(--orange));
   transform-origin: left;
   transition: width var(--spring);
 }
@@ -1252,6 +1259,15 @@ button.cell {
   .dates .range-nav {
     position: static;
     padding: 0;
+  }
+
+  /* A narrow column: the period's name takes two lines, broken where it should. */
+  .dates .range-label span {
+    display: block;
+  }
+
+  .dates .range-label i {
+    display: none;
   }
 
   .dates .glass-seg button {
@@ -1869,4 +1885,22 @@ button.cell {
 .zone-bar,
 .next-step i {
   direction: ltr;
+}
+
+/* Form's own line, under the fitness chart on a phone. */
+.form-head {
+  align-items: center;
+  margin: 16px 0 4px;
+}
+
+.form-head h4 {
+  margin: 0;
+}
+
+.form-head > b {
+  font-size: 1.2rem;
+}
+
+.range-label i {
+  font-style: normal;
 }

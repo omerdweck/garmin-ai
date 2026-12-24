@@ -1,8 +1,7 @@
 /**
- * One look per sport, used by every chart and screen: a shade from the orange
- * family, a line icon and a label. The shades alone are close to each other on
- * purpose (one design line), so a sport is always shown with its icon or label,
- * and the charts add a pattern to two of them (charts/theme.ts).
+ * One look per sport, used by every chart and screen: a color of its own, a
+ * line icon and a label. Color alone is not enough for everyone, so a sport is
+ * always shown with its icon or label too.
  */
 
 import type { IconName } from "./components/icons";

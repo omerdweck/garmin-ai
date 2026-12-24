@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { athleteSrc, useLight } from "../athletes";
 import { useGender } from "../gender";
 import { reducedMotion } from "../hooks/useCountUp";
 import { Icon } from "./icons";
 
-/** AI-generated, fictional athletes (public/athletes): one set per gender, and silhouettes when it isn't known. */
+/** One set per gender, and silhouettes when it isn't known. */
 const SETS = {
   male: ["run-m", "lift-m", "swim-m", "ride-n"],
   female: ["run-f", "lift-f", "swim-f", "ride-n"],
@@ -17,7 +18,8 @@ const EVERY_MS = 6500;
  */
 export function Reel() {
   const gender = useGender();
-  const set = SETS[gender ?? "none"];
+  const light = useLight();
+  const set = SETS[gender ?? "none"].map((name) => athleteSrc(`athletes/${name}`, light));
   const [still] = useState(reducedMotion);
   const [paused, setPaused] = useState(false);
   const [at, setAt] = useState(0);
@@ -37,13 +39,13 @@ export function Reel() {
   return (
     <>
       <div className="photo reel" aria-hidden="true">
-        {set.map((name, i) => {
-          const wanted = i === current || loaded.has(name) || (!still && i === next && loaded.has(set[current]));
+        {set.map((src, i) => {
+          const wanted = i === current || loaded.has(src) || (!still && i === next && loaded.has(set[current]));
           return wanted && (
             <img
-              key={name} src={`/athletes/${name}.jpg`} alt="" className={i === current ? "on" : undefined}
+              key={src} src={src} alt="" className={i === current ? "on" : undefined}
               style={{ objectPosition: "16% 30%" }}
-              onLoad={() => setLoaded((l) => new Set(l).add(name))}
+              onLoad={() => setLoaded((l) => new Set(l).add(src))}
             />
           );
         })}

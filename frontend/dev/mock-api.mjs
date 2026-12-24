@@ -153,7 +153,7 @@ const getActivity = (id) => {
   const speed = a.meters / a.seconds;
   return {
     ...a, max_hr: a.avg_hr && a.avg_hr + 24, calories: 480 + id * 20, status: a.manual ? "manual" : "ready",
-    extra: { avg_speed: speed, max_speed: speed * 1.4, elevation_gain: run ? 134 : 0, elevation_loss: 128, cadence: 172, aerobic_te: 3.4, anaerobic_te: 1.2, load: 142, te_label: "TEMPO", ...(gym ? { sets: 25 } : {}) },
+    extra: { avg_speed: speed, max_speed: speed * 1.4, elevation_gain: run ? 134 : 0, elevation_loss: 128, ...(a.sport === "cycling" ? { bike_cadence: 84, avg_power: 190, norm_power: 205 } : run ? { cadence: 172 } : {}), aerobic_te: 3.4, anaerobic_te: 1.2, load: 142, te_label: "TEMPO", ...(gym ? { sets: 25 } : {}) },
     sets: gym ? EX.flatMap((e) => Array.from({ length: e[2] }, () => ({ exercise: e[0], muscle: e[1], reps: e[3] ? Math.round(e[3] / e[2]) : null, kg: e[4], seconds: 45 }))) : [],
     muscles: gym ? muscles() : null,
     detail: a.manual ? null : {
@@ -161,7 +161,7 @@ const getActivity = (id) => {
       points: {
         t: arr((i) => (i * a.seconds) / n), d: a.meters ? arr((i) => (i * a.meters) / n) : arr(() => 0), hr: arr((i) => Math.round(a.avg_hr + 14 * Math.sin(i / 14) + rnd(i) * 6 - (i < 15 ? 25 - i : 0))),
         speed: run ? arr((i) => +(speed * (1 + 0.12 * Math.sin(i / 11) + (rnd(i + 9) - 0.5) * 0.08)).toFixed(2)) : nul, elev: run ? arr((i) => 60 + 34 * Math.sin(i / 38) + 12 * Math.sin(i / 9)) : nul,
-        cad: run ? arr((i) => 172 + Math.round(6 * Math.sin(i / 8))) : nul, power: a.sport === "cycling" ? arr((i) => 190 + Math.round(60 * Math.sin(i / 7) * rnd(i))) : nul,
+        cad: run ? arr((i) => (a.sport === "cycling" ? 84 : 172) + Math.round(6 * Math.sin(i / 8))) : nul, power: a.sport === "cycling" ? arr((i) => 190 + Math.round(60 * Math.sin(i / 7) * rnd(i))) : nul,
         lat: run ? arr((i) => 32.08 + 0.012 * Math.sin((i / n) * 6.28)) : nul, lon: run ? arr((i) => 34.79 + 0.016 * Math.cos((i / n) * 6.28)) : nul,
       },
       track: run ? arr((i) => [32.08 + 0.012 * Math.sin((i / n) * 6.28), 34.79 + 0.016 * Math.cos((i / n) * 6.28)]) : [],

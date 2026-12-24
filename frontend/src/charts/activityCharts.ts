@@ -17,16 +17,22 @@ export type Points = {
 
 export const CHART_GROUP = "activity";
 
+/** Up to here the distance reads better in metres: a swim, not a run. */
+const METRES_UP_TO = 3000;
+
 export function xAxisOf(points: Points): { values: number[]; label: (v: number) => string; byDistance: boolean } {
-  const byDistance = points.d.length > 0 && (points.d.at(-1) ?? 0) > 500;
+  const total = points.d.at(-1) ?? 0;
+  const byDistance = total > 500;
   // A sample without a position stays where the last one was.
   let last = 0;
   const values = (byDistance ? points.d : points.t).map((v) => (last = Math.max(last, v ?? last)));
   return {
     values,
     byDistance,
-    // Kilometres, or minutes into the workout.
-    label: byDistance ? (v) => String(+(v / 1000).toFixed(2)) : (v) => `${Math.floor(v / 60)}′`,
+    // With the unit: metres, kilometres, or minutes into the workout.
+    label: !byDistance ? (v) => `${Math.floor(v / 60)}′`
+      : total <= METRES_UP_TO ? (v) => `${Math.round(v)} m`
+      : (v) => `${+(v / 1000).toFixed(2)} km`,
   };
 }
 
@@ -83,7 +89,7 @@ export function metricChart(p: Palette, points: Points, series: Series): ChartOp
       ...(base(p).tooltip as object),
       formatter: (params: unknown) => {
         const [along, value] = (params as { value: [number, number | null] }[])[0].value;
-        const at = x.label(along) + (x.byDistance ? " ק״מ" : "");
+        const at = `<bdi dir="ltr">${x.label(along)}</bdi>`;
         return value == null ? at : `${at}<br/><b>${series.format(value)}</b>`;
       },
     },
