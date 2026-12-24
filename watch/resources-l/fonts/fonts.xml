@@ -1,0 +1,6 @@
+<fonts>
+    <font id="Small" filename="small.fnt" antialias="true" scope="glance" />
+    <font id="Body" filename="body.fnt" antialias="true" />
+    <font id="Title" filename="title.fnt" antialias="true" />
+    <font id="Number" filename="number.fnt" antialias="true" />
+</fonts>

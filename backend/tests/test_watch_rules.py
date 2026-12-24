@@ -49,8 +49,8 @@ def _snap(minutes=460, level="normal", flags=()):
 @pytest.mark.parametrize("snap, score, title", [
     (_snap(), 80, None),
     (_snap(level="push"), 80, None),
-    (_snap(minutes=359), 80, "לילה קצר, 5:59 שעות"),
-    (_snap(minutes=380, flags=["short_night"]), 80, "לילה קצר, 6:20 שעות"),  # far under their own target
+    (_snap(minutes=359), 80, "לילה קצר, 5:59"),
+    (_snap(minutes=380, flags=["short_night"]), 80, "לילה קצר, 6:20"),  # far under their own target
     (_snap(), 55, "שינה פחות טובה, ציון 55"),
     (_snap(level="rest"), 80, "כותרת"),
     (_snap(minutes=None), None, None),

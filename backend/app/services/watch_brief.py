@@ -67,7 +67,7 @@ def morning_alert(
         return None
 
     if short:
-        title = f"לילה קצר, {_hours(minutes)} שעות"
+        title = f"לילה קצר, {_hours(minutes)}"
     elif low_score:
         title = f"שינה פחות טובה, ציון {sleep_score}"
     else:

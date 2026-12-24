@@ -1,0 +1,74 @@
+<strings>
+    <string id="AppName" scope="background">המאמן שלי</string>
+    <string id="WatchName">שעון Garmin</string>
+    <!-- Shared with the glance and the background service -->
+    <string id="GlanceLink" scope="glance">לחיבור השעון, לפתוח</string>
+    <string id="GlanceOpen" scope="glance">לפתוח לעדכון היום</string>
+    <string id="GlanceLeft" scope="glance">נשארו</string>
+    <string id="GlanceOver" scope="glance">חריגה של</string>
+    <string id="Ease" scope="background">להקל</string>
+    <string id="Why" scope="background">למה?</string>
+    <string id="FoodReminder" scope="background">מה אכלת? לרשום קלוריות</string>
+    <string id="OtherAmount" scope="background">מספר אחר</string>
+    <!-- Linking -->
+    <string id="PairTitle">חיבור השעון</string>
+    <string id="PairHelp">להקליד את הקוד באתר, בהגדרות.</string>
+    <string id="PairWait">המסך יתעדכן לבד</string>
+    <!-- Home and today -->
+    <string id="Moment">רגע…</string>
+    <string id="Today">היום שלי</string>
+    <string id="LogFood">רישום אכילה</string>
+    <string id="AskCoach">לשאול את המאמן</string>
+    <string id="Settings">הגדרות</string>
+    <string id="OldData">אין חיבור, מוצג המידע האחרון</string>
+    <string id="NoData">אין עדיין נתונים להיום</string>
+    <string id="AskWhy">למה?</string>
+    <string id="WhyQuestion">למה זו ההמלצה להיום, ומה כדאי לי לעשות?</string>
+    <string id="Reasons">מה ראינו</string>
+    <string id="Slept">שינה</string>
+    <string id="Score">ציון</string>
+    <string id="Minutes">דק'</string>
+    <string id="EaseQuestion">להקל את האימון?</string>
+    <string id="EaseExplain">יוחלף בגרסה קצרה, בקצב קל.</string>
+    <string id="Updating">מעדכן את האימון…</string>
+    <string id="Yes">כן</string>
+    <string id="No">לא</string>
+    <!-- Food -->
+    <string id="LeftOf">נשארו מתוך</string>
+    <string id="OverOf">מעל היעד של</string>
+    <string id="Waiting">נשמר, מחכה לחיבור</string>
+    <string id="TrackingOff">מעקב הקלוריות כבוי. אפשר להפעיל אותו באתר.</string>
+    <string id="Undo">ביטול האחרון</string>
+    <string id="LogIt">לרשום</string>
+    <string id="SayFood">להגיד מה אכלתי</string>
+    <string id="SayFoodHelp">למשל: חומוס עם פיתה</string>
+    <!-- Coach -->
+    <string id="Q1">מה כדאי לי לעשות היום?</string>
+    <string id="Q2">איך ההתאוששות שלי?</string>
+    <string id="Q3">איך מתקדם השבוע שלי?</string>
+    <string id="Q4">מה לאכול סביב האימון?</string>
+    <string id="Type">להקליד שאלה</string>
+    <string id="Record">להקליט שאלה</string>
+    <string id="RecordHelp">אפשר לדבר עכשיו</string>
+    <string id="Listening">מקליט</string>
+    <string id="Finish">סיום</string>
+    <string id="Understanding">מבין מה אמרת…</string>
+    <string id="RecordAgain">להקליט שוב</string>
+    <string id="Send">לשלוח</string>
+    <string id="Thinking">המאמן חושב…</string>
+    <string id="Close">סגירה</string>
+    <!-- Settings -->
+    <string id="SetAlerts">התראת בוקר</string>
+    <string id="SetFood">תזכורות אכילה</string>
+    <string id="SetFoodHelp">בשעות שנקבעו באתר</string>
+    <string id="UnlinkHelp">ניתוק השעון: בהגדרות באתר</string>
+    <string id="On">פועל</string>
+    <string id="Off">כבוי</string>
+    <!-- Trouble -->
+    <string id="NoConnection">אין חיבור</string>
+    <string id="NoConnectionHelp">צריך טלפון קרוב עם Garmin Connect פתוח ברקע.</string>
+    <string id="Again">לנסות שוב</string>
+    <string id="Trouble">משהו השתבש. לנסות שוב בעוד רגע.</string>
+    <string id="TooMany">יותר מדי שאלות. לנסות שוב בעוד דקה.</string>
+    <string id="NoMic">אי אפשר להקליט כרגע.</string>
+</strings>

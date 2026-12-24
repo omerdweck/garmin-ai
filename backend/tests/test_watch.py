@@ -169,7 +169,7 @@ def test_morning_waits_for_the_night_then_alerts(client, admin_db, paired):
     body = client.post("/api/watch/morning", headers=auth).json()
     assert body["wait"] is False
     alert = body["home"]["alert"]
-    assert alert["title"] == "לילה קצר, 5:10 שעות" and alert["ease"] is True and alert["why"]
+    assert alert["title"] == "לילה קצר, 5:10" and alert["ease"] is True and alert["why"]
     assert watch.alerted_today(admin_db, me) is True
 
 

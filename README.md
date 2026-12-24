@@ -52,6 +52,13 @@ It is not, and does not present itself as, medical advice — the system prompt
 sends anything health-related to a professional rather than reasoning about
 it.
 
+**A watch app** — `watch/`, a Connect IQ app for round and rectangular Garmin
+watches. A morning alert only when the night or the load is unusual, with
+buttons to make today's workout easier or ask why; one-tap meal logging that
+survives a phone out of range; short answers from the coach; and, on models
+with a microphone and a configured transcription service, asking by voice. It
+only talks to our server, so no key is ever on the watch.
+
 **Calorie tracking** — entirely optional, and off unless the user sets a
 target. Intake is logged by hand against Garmin's *total* daily expenditure,
 not workout calories: comparing a 2,000 kcal intake against a 400 kcal workout
@@ -194,6 +201,7 @@ backend/app/
   routers/            FastAPI endpoints (website, currently paused)
 backend/tests/        pytest suite (see "Tests" below)
 backend/tools/        One-off developer scripts, never run in production
+watch/                The Connect IQ watch app (Monkey C)
 scripts/
   deploy.sh           Pull, build, migrate, recreate, verify
   backup.sh           Encrypted nightly database dump
@@ -314,6 +322,32 @@ undocumented per-workout endpoints. Run it once, then read the files before
 committing them.
 
 ---
+
+### The watch app
+
+Needs the Connect IQ SDK, a JDK, and a developer key at
+`~/.garmin-ai/watch_developer_key.der` (or `WATCH_KEY`). Back the key up and
+never commit it: the store accepts updates only when they are signed with the
+same key.
+
+```bash
+cd watch
+python3 tools/make_manifest.py   # after downloading more models in the SDK Manager
+./build.sh fenix7                # bin/fenix7.prg, for a real watch
+./build.sh fenix7 dev            # talks to a server on this computer, port 8009
+./build.sh fenix7 test           # unit tests, for the simulator
+./build.sh store                 # bin/app.iq, every model in one package
+```
+
+To install by hand, connect the watch by USB and copy the `.prg` into
+`GARMIN/APPS`. A Mac needs an MTP program for that. Then link the watch in the
+website's settings with the code it shows.
+
+Two choices in it are easy to undo by accident. Text is drawn with our own
+Hebrew fonts and cut into runs by direction (`Rtl.mc`), because the system lays
+a mixed Hebrew and English line out left to right. And battery: nothing polls
+or animates, the glance draws only what is already stored, and the background
+wakes once a morning, plus a few retries while the night's data is missing.
 
 ## Deployment
 
