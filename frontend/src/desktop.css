@@ -167,3 +167,10 @@
   min-height: 42px;
   align-items: center;
 }
+
+/* On a computer the button floats outside the column: the title lines up with the list. */
+@media (min-width: 1000px) {
+  .web .notif-header {
+    padding-inline-start: 0;
+  }
+}

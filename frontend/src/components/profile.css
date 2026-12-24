@@ -193,7 +193,7 @@
   color: var(--bad);
 }
 
-/* The sidebar's layout puts the circle at the far left: open towards the page. */
+/* On a computer the circle is at the far left: open towards the page. */
 @media (min-width: 1000px) {
   .profile-menu {
     inset-inline: auto 0;

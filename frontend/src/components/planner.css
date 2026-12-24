@@ -417,6 +417,17 @@
   gap: 8px;
 }
 
+/* A pace step has six fields: narrower, so its buttons stay on the same row. */
+@media (min-width: 900px) {
+  .ed-fields {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+
+  .ed-fields select.pl-input {
+    padding-inline: 8px 18px;
+  }
+}
+
 .pl-form .ed-value {
   gap: 3px;
   min-width: 0;

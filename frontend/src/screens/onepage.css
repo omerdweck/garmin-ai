@@ -698,6 +698,11 @@
 
   /* ---- coach ---- */
 
+  /* The conversation scrolls by itself, so in a low window it shrinks and the input stays in view. */
+  .onepage.coach-layout {
+    min-height: 320px;
+  }
+
   .coach-layout .chat {
     width: 100%;
     max-width: none;

@@ -142,7 +142,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     const frame = requestAnimationFrame(toEnd);
     void document.fonts?.ready.then(toEnd);
     return () => cancelAnimationFrame(frame);
-  }, [messages, pending, cards]);
+  }, [messages, pending, cards, about]);
 
   // A notification brought the person here to ask about it.
   const ready = messages !== null;
@@ -282,7 +282,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
           }}
           placeholder={about ? "מה לשאול על זה?" : g("כתוב למאמן…", "כתבי למאמן…", "הודעה למאמן…")}
           rows={1}
-          dir="auto"
+          dir={draft ? "auto" : "rtl"} // "auto" reads the empty box as left to right, placeholder included
           aria-label="הודעה למאמן"
         />
         <button type="submit" disabled={!draft.trim() || !!pending} aria-label="שליחה">

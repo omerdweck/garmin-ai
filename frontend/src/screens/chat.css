@@ -28,10 +28,7 @@
 
 .chat-older {
   align-self: center;
-  border: 1px solid var(--line);
-  background: var(--well);
   color: var(--muted);
-  border-radius: 999px;
   padding: 6px 14px;
   font-size: 13px;
   cursor: pointer;
@@ -248,21 +245,16 @@
   gap: 8px;
 }
 
+/* The button itself, primary included, is styled in glass.css with the others. */
 .card-action {
-  border: 1px solid var(--line);
-  background: var(--well);
   color: var(--text);
-  border-radius: 999px;
   padding: 8px 14px;
   font-size: 14px;
-  font-weight: 600;
   cursor: pointer;
 }
 
 .card-action.primary {
-  background: var(--fill);
   color: var(--on-fill);
-  border-color: transparent;
 }
 
 .card-action:disabled {
@@ -321,6 +313,13 @@
 /* What the next question is about, above the input. */
 .chat-input:has(.chat-quote) {
   flex-wrap: wrap;
+}
+
+/* The input grows by the quote's height: the last line still clears it. */
+@media (max-width: 999px) {
+  .chat:has(.chat-quote) .chat-list {
+    padding-bottom: 152px;
+  }
 }
 
 .chat-quote {

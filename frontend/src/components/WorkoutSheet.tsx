@@ -112,7 +112,7 @@ export function WorkoutSheet({ id, onClose, onDone }: { id: number; onClose(): v
 
       {view === "delete" ? (
         <div className="delete-ask">
-          <p>{draft ? "לוותר על ההצעה?" : sent ? "למחוק את האימון מהלו״ז וגם מהשעון?" : "למחוק את האימון מהלו״ז?"} אי אפשר לשחזר אותו.</p>
+          <p>{draft ? "לוותר על ההצעה?" : sent ? "למחוק את האימון מהלו״ז וגם מהשעון?" : "למחוק את האימון מהלו״ז?"} אי אפשר לשחזר {draft ? "אותה" : "אותו"}.</p>
           <div className="sheet-actions">
             <button type="button" className="btn danger" disabled={busy !== null} onClick={remove}>{busy === "delete" ? "מוחק…" : "מחיקה"}</button>
             <button type="button" className="btn" disabled={busy !== null} onClick={() => setView("show")}>ביטול</button>
