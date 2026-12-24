@@ -190,3 +190,58 @@ def test_the_coachs_message_after_a_workout_is_pushed_and_opens_it(session, make
         assert ce.deliver(session, event.id) == "already_handled"
     assert send.call_count == 1
     assert send.call_args.args[1]["url"] == "/?activity=42"
+
+
+# --- one buzz, never two ----------------------------------------------------------
+
+def _notify(session, user, status, times=1):
+    with patch("app.services.delivery.send_telegram_message") as telegram, \
+         patch.object(push, "_send_one", return_value=status) as send:
+        for _ in range(times):
+            delivery.notify(session, user, "hi", kind="reminder", source_key="reminder:1")
+    return telegram.call_count, send.call_count
+
+
+def test_the_app_alone_when_it_has_notifications_on(session, make_user, vapid):
+    user = make_user()
+    _subscribe(session, user)
+    assert _notify(session, user, None, times=2) == (0, 1)  # a retry stays quiet too
+
+
+def test_telegram_when_no_device_took_it(session, make_user, vapid):
+    user = make_user()
+    _subscribe(session, user)
+    assert _notify(session, user, 410) == (1, 1)
+    # The dead device is forgotten, so from now on it is Telegram as before.
+    assert push.has_device(session, user.id) is False
+
+
+def test_telegram_alone_without_the_app(session, make_user, vapid):
+    user, other = make_user(), make_user()
+    _subscribe(session, other)  # someone else's phone changes nothing here
+    with patch("app.services.delivery.send_telegram_message") as telegram, patch.object(push, "_send_one") as send:
+        delivery.notify(session, user, "hi", kind="reminder", source_key="reminder:1")
+    assert telegram.call_count == 1 and send.call_count == 0
+
+
+@pytest.mark.parametrize("subscribed, status, telegram_count, push_count", [
+    (True, None, 0, 1), (True, 410, 1, 1), (False, None, 1, 0),
+])
+def test_the_coachs_messages_follow_the_same_rule(
+    session, make_user, vapid, monkeypatch, subscribed, status, telegram_count, push_count,
+):
+    from app.models.coach_event import KIND_POST_WORKOUT, STATUS_SENT
+    from app.services import coach_events as ce
+
+    monkeypatch.setitem(ce.COMPOSERS, KIND_POST_WORKOUT, ce.Composer(lambda *_: "כל הכבוד", uses_ai=False))
+    user = make_user()
+    if subscribed:
+        _subscribe(session, user)
+    event = ce.record_event(session, user.id, KIND_POST_WORKOUT, "post_workout:42", {"activity_id": 42})
+    with patch.object(ce, "send_telegram_message") as first, \
+         patch("app.services.delivery.send_telegram_message") as fallback, \
+         patch.object(push, "_send_one", return_value=status) as send:
+        assert ce.deliver(session, event.id) == "sent"
+    session.refresh(event)
+    assert event.status == STATUS_SENT
+    assert first.call_count + fallback.call_count == telegram_count and send.call_count == push_count

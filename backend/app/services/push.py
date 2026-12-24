@@ -10,7 +10,8 @@ subscribed phones cost nothing until there is something to say.
 
 Everything here is best effort and never raises: a notification that
 can't be pushed is still in the app's notifications screen, and a failed
-push must never make a task retry (which would send Telegram twice).
+push must never make a task retry. The caller learns how many devices took it,
+and uses Telegram when none did (services/delivery.py).
 """
 
 import html
@@ -88,6 +89,13 @@ def _send_one(sub: PushSubscription, data: dict) -> Optional[int]:
         return None
     except WebPushException as exc:
         return exc.response.status_code if exc.response is not None else 0
+
+
+def has_device(session: Session, user_id: int) -> bool:
+    """Whether the user turned notifications on in the app, on any device."""
+    if not enabled():
+        return False
+    return session.exec(select(PushSubscription.id).where(PushSubscription.user_id == user_id).limit(1)).first() is not None
 
 
 def send_to_user(session: Session, user_id: int, text: str, link: Optional[dict] = None,

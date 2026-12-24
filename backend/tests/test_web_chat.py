@@ -252,11 +252,12 @@ def test_a_card_from_the_worker(session, make_user):
     assert tasks.web_card_action_task(me.id, "plan_discard", None, None, None)["ok"] is False
 
 
-def test_a_website_members_old_version_still_comes_off_the_watch(session, make_user):
-    me = make_user(telegram_chat_id=None)
+@pytest.mark.parametrize("chat, tell", [(None, True), (777001, False)])
+def test_a_website_edit_takes_the_old_version_off_the_watch_quietly(session, make_user, chat, tell):
+    me = make_user(telegram_chat_id=chat)
     with patch.object(workout_service, "remove_from_watch") as removed, \
             patch.object(tasks, "send_telegram_message") as told:
-        tasks.remove_workout_task(me.id, 42, True)
+        tasks.remove_workout_task(me.id, 42, True, tell)
     removed.assert_called_once()
     told.assert_not_called()
 
@@ -271,68 +272,20 @@ def test_the_chat_screen_can_never_leave_a_draft_removed_by_accident(session, ma
     assert session.exec(select(StoredWorkout).where(StoredWorkout.status == STATUS_REMOVED)).all() == []
 
 
-# --- one conversation in both places ----------------------------------------------
+# --- the website and the bot -------------------------------------------------------
 
 
-@pytest.fixture(autouse=True)
-def bot_out():
-    """What the worker would post to Telegram, captured (never sent from tests)."""
-    with patch("app.services.chat_mirror.send_telegram_message") as sent:
-        yield sent
-
-
-def _posted(bot_out):
-    return [(c.args[0], c.args[1], c.kwargs.get("reply_markup")) for c in bot_out.call_args_list]
-
-
-def test_a_website_turn_shows_up_in_the_bot(make_user, bot_out):
-    me = make_user()
-    with patch.object(coach_turn, "run_coach_turn", return_value=("כדאי לנוח היום", set())):
-        tasks.web_coach_turn_task(me.id, "לרוץ היום?")
-    [(chat, question, _), (chat2, answer, _)] = _posted(bot_out)
-    assert chat == chat2 == me.telegram_chat_id
-    assert "שאלת באתר" in question and "לרוץ היום?" in question
-    assert answer == "כדאי לנוח היום"
-    assert bot_out.call_args_list[0].kwargs["markdown"] is False  # the member's words, not our Markdown
-
-
-def test_a_proposal_from_the_website_gets_its_buttons_in_the_bot(make_user, bot_out):
-    me = make_user()
-    with patch.object(coach_turn, "run_coach_turn", return_value=("הנה תוכנית", {"set_training_plan"})):
-        tasks.web_coach_turn_task(me.id, "תוכנית?")
-    _, text, keyboard = _posted(bot_out)[-1]
-    assert "לא* נכנסה למעקב" in text
-    assert [b.callback_data for b in keyboard.inline_keyboard[0]] == ["plan:approve", "plan:discard"]
-
-
-def test_a_website_only_member_has_nothing_to_mirror(make_user, bot_out):
-    me = make_user(telegram_chat_id=None, email="web@example.com")
-    with patch.object(coach_turn, "run_coach_turn", return_value=("שלום", set())):
-        assert tasks.web_coach_turn_task(me.id, "היי")["ok"] is True
-    bot_out.assert_not_called()
-
-
-def test_telegram_trouble_never_fails_the_website(make_user, bot_out):
-    me = make_user()
-    bot_out.side_effect = RuntimeError("telegram down")
-    with patch.object(coach_turn, "run_coach_turn", return_value=("שלום", set())):
-        assert tasks.web_coach_turn_task(me.id, "היי") == {"ok": True, "reply": "שלום", "tools": []}
-
-
-def test_a_failed_turn_echoes_only_the_question(make_user, bot_out):
-    me = make_user()
-    with patch.object(coach_turn, "run_coach_turn", side_effect=coach_turn.CoachBusy()):
-        tasks.web_coach_turn_task(me.id, "היי")
-    assert len(_posted(bot_out)) == 1
-
-
-def test_a_card_answered_on_the_website_is_told_in_the_bot(session, make_user, bot_out):
+def test_nothing_said_on_the_website_is_sent_to_telegram(session, make_user):
     me = make_user()
     session.add(TrainingPlan(user_id=me.id, discipline="running", plan="p", is_active=False))
     session.commit()
-    tasks.web_card_action_task(me.id, "plan_approve", None, None, None)
-    [(chat, text, _)] = _posted(bot_out)
-    assert chat == me.telegram_chat_id and "באתר" in text and "נכנסה למעקב" in text
+    with patch("telegram.Bot.send_message") as low, \
+            patch.object(tasks, "send_telegram_message") as sent, \
+            patch.object(coach_turn, "run_coach_turn", return_value=("הנה תוכנית", {"set_training_plan"})):
+        assert tasks.web_coach_turn_task(me.id, "תוכנית?")["ok"] is True
+        assert tasks.web_card_action_task(me.id, "plan_approve", None, None, None)["ok"] is True
+    sent.assert_not_called()
+    low.assert_not_called()
 
 
 def test_newer_lines_only_and_in_order(session, make_user):

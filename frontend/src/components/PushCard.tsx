@@ -57,7 +57,7 @@ export function PushCard() {
       </div>
       {state === "on" && (
         <>
-          <p>הסיכומים, הודעות המאמן וההתראות יגיעו גם כהתראה במכשיר הזה.</p>
+          <p>הסיכומים, הודעות המאמן וההתראות יגיעו כהתראה במכשיר הזה, ולא יישלחו גם בטלגרם.</p>
           <button className="push-secondary" disabled={busy} onClick={() => void run(async () => { await disablePush(); return "off"; })}>
             כיבוי במכשיר הזה
           </button>

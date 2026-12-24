@@ -103,3 +103,22 @@ def test_conversations_never_cross_between_users(session, make_user, captured):
     claude_client.chat_with_coach(session, me, "היי", channel=CHANNEL_WEB)
 
     assert "סוד של משתמש אחר" not in _texts(captured[1]["messages"])
+
+
+def test_a_question_is_stamped_when_asked_not_when_answered(session, make_user, monkeypatch):
+    """What the coach builds during a turn falls between the question and its reply (the website's order)."""
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    during = []
+
+    def fake_call(client, **kwargs):
+        during.append(datetime.now(timezone.utc).replace(tzinfo=None))
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="תשובה")])
+
+    me = make_user()
+    with patch.object(claude_client, "_call_claude", side_effect=fake_call):
+        claude_client.chat_with_coach(session, me, "תבנה לי אימון", channel=CHANNEL_WEB)
+    question, reply = session.exec(select(ChatMessage).where(ChatMessage.user_id == me.id).order_by(ChatMessage.id)).all()
+    assert (question.role, reply.role) == ("user", "assistant")
+    assert question.created_at.replace(tzinfo=None) <= during[0] <= reply.created_at.replace(tzinfo=None)

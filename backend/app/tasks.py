@@ -956,15 +956,15 @@ def workout_fit_task(user_id: int, workout_id: int) -> None:
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
-def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False) -> None:
-    """`replaced`: the old version of a workout that was just edited - said differently."""
+def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False, tell: bool = True) -> None:
+    """`replaced`: the old version of a workout that was just edited - said differently. `tell`: in Telegram."""
     with Session(engine) as session:
         user = session.get(User, user_id)
         if user is None:
             return
-        if user.telegram_chat_id is None:
-            # A website member: nobody to tell in Telegram, but the old
-            # version must still come off the watch.
+        if user.telegram_chat_id is None or not tell:
+            # Edited on the website, or no Telegram at all: nobody to tell
+            # there, but the old version must still come off the watch.
             try:
                 workout_service.remove_from_watch(session, user, workout_id)
             except Exception:
@@ -995,19 +995,16 @@ WEB_CARD_SOFT_LIMIT, WEB_CARD_HARD_LIMIT = 150, 180
 @celery_app.task(soft_time_limit=WEB_TURN_SOFT_LIMIT, time_limit=WEB_TURN_HARD_LIMIT)
 def web_coach_turn_task(user_id: int, text: str) -> dict:
     from app.models.chat_message import CHANNEL_WEB
-    from app.services import chat_mirror, coach_turn, web_chat
+    from app.services import coach_turn, web_chat
 
-    # One conversation in both places: the bot shows the question at once
-    # and the answer when it's ready (services/chat_mirror.py).
-    chat_mirror.echo_question(user_id, text)
-    started = clock.now_utc()
+    # Answered here only. The coach remembers one conversation across both
+    # channels, but a question asked on the website doesn't buzz in Telegram.
     try:
         reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WEB)
     except Exception as exc:  # every failure becomes a line in the chat, never a dead spinner
         if not isinstance(exc, (coach_turn.CoachBusy, web_chat.QuotaExceeded)):
             logger.exception("Website coach turn failed for user %s", user_id)
         return {"ok": False, "message": web_chat.error_message(exc)}
-    chat_mirror.echo_answer(user_id, reply, tools_used, started)
     return {"ok": True, "reply": reply, "tools": sorted(tools_used)}
 
 
@@ -1015,7 +1012,7 @@ def web_coach_turn_task(user_id: int, text: str) -> dict:
 def web_card_action_task(
     user_id: int, action: str, workout_id: int | None, day_iso: str | None, proposal_id: str | None
 ) -> dict:
-    from app.services import chat_mirror, web_chat
+    from app.services import web_chat
 
     with Session(engine) as session:
         try:
@@ -1025,8 +1022,6 @@ def web_card_action_task(
         except Exception:
             logger.exception("Website card %s failed for user %s", action, user_id)
             return {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}
-    # The same card may still be showing in the bot: say it was answered.
-    chat_mirror.echo_card_result(user_id, message)
     return {"ok": True, "message": message}
 
 
