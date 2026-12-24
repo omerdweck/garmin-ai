@@ -112,7 +112,8 @@ class Confirm(BaseModel):
 def confirm(
     body: Confirm, user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)
 ) -> dict:
-    _limit(f"confirm:{user_id}", 10)
+    if not rate_limit.hit(f"watch:confirm:{user_id}", 10):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה.")
     try:
         return watch.confirm(session, user_id, body.code)
     except watch.PairingError as exc:

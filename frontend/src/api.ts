@@ -200,7 +200,7 @@ export type ChatMessage = {
   id: number;
   role: "user" | "assistant";
   content: string;
-  channel: "telegram" | "web" | "system";
+  channel: "telegram" | "web" | "watch" | "system";
   created_at: string;
 };
 
@@ -345,6 +345,14 @@ export type Settings = {
 };
 export type CoachProfile = { profile: Record<string, unknown>; notes: { id: number; text: string }[] };
 export type SettingsAction = "delete_note" | "clear_notes" | "pause_garmin" | "resume_garmin";
+
+export type WatchDevice = { id: number; name: string; created_at: string; last_used_at: string };
+
+export const watchApi = {
+  devices: () => apiGet<{ devices: WatchDevice[] }>("/api/watch/devices").then((r) => r.devices),
+  confirm: (code: string) => apiPost<{ name: string }>("/api/watch/confirm", { code }),
+  remove: (id: number) => apiPost<{ devices: WatchDevice[] }>(`/api/watch/devices/${id}/remove`).then((r) => r.devices),
+};
 
 export const settingsApi = {
   get: () => apiGet<Settings>("/api/settings"),

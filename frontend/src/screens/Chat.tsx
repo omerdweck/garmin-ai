@@ -38,6 +38,7 @@ const MAX_CHARS = 2000;
 const CHANNEL_LABEL: Record<ChatMessage["channel"], string | null> = {
   telegram: "טלגרם",
   web: null,
+  watch: "שעון",
   system: "הודעה מהמאמן",
 };
 

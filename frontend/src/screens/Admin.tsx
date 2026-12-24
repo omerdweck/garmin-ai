@@ -45,7 +45,7 @@ const KIND_LABELS: Record<string, string> = {
   post_workout: "אחרי אימון",
   anomaly: "חריגה במדדים",
 };
-const CHANNEL_LABELS: Record<string, string> = { bot: "בוט", miniapp: "מיני־אפ", web: "אתר" };
+const CHANNEL_LABELS: Record<string, string> = { bot: "בוט", miniapp: "מיני־אפ", web: "אתר", watch: "שעון" };
 const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 // --- formatting -------------------------------------------------------------------
@@ -865,7 +865,7 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
 
 type ActivityReport = {
   heatmap: [number, number, number][];
-  daily: { date: string; dau: number; wau: number; mau: number; bot: number; miniapp: number; web: number }[];
+  daily: { date: string; dau: number; wau: number; mau: number; bot: number; miniapp: number; web: number; watch: number }[];
   queues: Record<string, number | null>;
   garmin: { linked: number; stale: number; errors: number; throttled: boolean | null };
 };
@@ -935,7 +935,7 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
     (p: Palette): ChartOption => {
       if (state.status !== "ready") return {};
       const d = state.data.daily;
-      const bar = (key: "bot" | "miniapp" | "web", color: string) => ({
+      const bar = (key: "bot" | "miniapp" | "web" | "watch", color: string) => ({
         name: CHANNEL_LABELS[key], type: "bar" as const, stack: "c", data: d.map((x) => x[key]), itemStyle: { color },
       });
       return {
@@ -944,7 +944,7 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
         grid: { left: 40, right: 16, top: 34, bottom: 24 },
         xAxis: { type: "category", axisLabel: { color: p.muted }, data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
         yAxis: { type: "value", splitLine: { lineStyle: { color: p.line } }, axisLabel: { color: p.muted, formatter: (v: number) => compact(v) } },
-        series: [bar("bot", p.sport.swimming), bar("miniapp", p.sport.running), bar("web", p.accent)],
+        series: [bar("bot", p.sport.swimming), bar("miniapp", p.sport.running), bar("web", p.accent), bar("watch", p.sport.cycling)],
       };
     },
     [state],

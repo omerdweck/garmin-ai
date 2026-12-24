@@ -12,6 +12,7 @@ enough here, because the question is what to do *today*.
 """
 
 import re
+import unicodedata
 from typing import Optional
 
 from sqlmodel import Session, select
@@ -25,8 +26,10 @@ from app.services.workout_schema import estimated_seconds, parse_workout
 
 MAX_REASONS = 3
 
-# Watch fonts have no emoji, and an unknown character is drawn as a box.
-_NOT_FOR_WATCH = re.compile(r"[^\u0020-\u007e\u00a0-\u00ff\u0590-\u05ff\u2010-\u2014\u2018-\u201d\u2022\u2026\u20aa\n]")
+# Exactly the glyphs in the watch app's font (watch/tools/make_fonts.py):
+# anything else would be drawn as a box.
+_NOT_FOR_WATCH = re.compile(r"[^\u0020-\u007e\u05d0-\u05ea\u05f3\u05f4°·×–…•\n]")
+_SAME_AS = str.maketrans({"־": "-", "—": "–", "‘": "'", "’": "'", "“": '"', "”": '"', "\u00a0": " ", "₪": 'ש"ח', "→": "–"})
 _MARKDOWN = re.compile(r"[*_`#]+|^[ \t]*[-•][ \t]+", re.MULTILINE)
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 
@@ -34,7 +37,9 @@ _LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 def plain(text: str, limit: int = 700) -> str:
     """Text a watch can draw: no Markdown, no emoji, no invisible direction marks."""
     text = _LINK.sub(r"\1", text or "")
-    text = _MARKDOWN.sub("", text).replace("־", "-")
+    text = _MARKDOWN.sub("", text).translate(_SAME_AS)
+    # An accented letter keeps its base ("fēnix" -> "fenix").
+    text = unicodedata.normalize("NFD", text)
     text = _NOT_FOR_WATCH.sub("", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r" ?\n ?", "\n", re.sub(r"\n{3,}", "\n\n", text)).strip()

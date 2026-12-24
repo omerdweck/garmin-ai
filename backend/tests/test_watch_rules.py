@@ -63,6 +63,7 @@ def test_when_the_morning_speaks(snap, score, title):
 def test_text_is_drawable_on_a_watch():
     got = watch_brief.plain("**שלום** 💪 ה־HRV\u200f ירד\n\n\n- [קישור](https://x.y) `קוד`")
     assert got == "שלום ה-HRV ירד\n\nקישור קוד"
+    assert watch_brief.plain("fēnix — “טוב”") == 'fenix – "טוב"'
     assert len(watch_brief.plain("מילה " * 400, limit=100)) <= 101
 
 

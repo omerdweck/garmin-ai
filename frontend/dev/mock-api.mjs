@@ -314,6 +314,8 @@ function get(p, q) {
     case "/api/chat/cards": return { cards: state === "empty" ? [] : cards };
     case "/api/chat/builder": return { sports: [{ key: "running", emoji: "🏃", label: "ריצה", focus: [{ key: "easy", label: "קל" }, { key: "tempo", label: "טמפו" }], distance: { min: 1000, max: 42000 } }, { key: "strength", emoji: "🏋️", label: "כוח", focus: [{ key: "full", label: "כל הגוף" }], distance: null }, { key: "swimming", emoji: "🏊", label: "שחייה", focus: [{ key: "endurance", label: "סיבולת" }], distance: { min: 400, max: 6000 } }], durations: [30, 45, 60, 90], minutes: { min: 10, max: 240 }, days: days() };
     case "/api/push/key": return { public_key: null };
+    case "/api/watch/devices": return { devices: [{ id: 1, name: "fēnix 7", created_at: utc(9000), last_used_at: utc(30) }] };
+    case "/api/watch/confirm": return { name: "fēnix 7" };
     case "/api/web/auth/passkeys": return { passkeys: [] };
     case "/api/web/auth/sender": return { email: "noreply@example.com" };
     default: {
@@ -370,6 +372,7 @@ createServer((req, res) => {
     if (url.pathname === "/api/chat/send") messages = [...messages, { id: messages.length + 1, role: "user", content: body.text, channel: "web", created_at: utc(0) }, { id: messages.length + 2, role: "assistant", content: "קיבלתי. זו תשובה לדוגמה משרת הדמה.", channel: "web", created_at: utc(0) }];
     if (url.pathname === "/api/chat/card") cards = [];
     if (url.pathname === "/api/notifications/read") { notes.forEach((n) => (n.read = true)); return out({ unread: 0 }); }
+    if (url.pathname === "/api/watch/confirm") return out({ name: "fēnix 7" });
     if (url.pathname === "/api/sync") return out({ status: "fresh" });
     return out({ job: "1", status: "ok" });
   });

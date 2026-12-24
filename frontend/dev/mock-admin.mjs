@@ -105,7 +105,7 @@ const REPORTS = {
   },
   activity: (days) => ({
     heatmap: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => [d, h, h < 6 ? 0 : between(d * 24 + h, 0, h > 17 ? 60 : 28)])).flat().filter((x) => x[2]),
-    daily: lastDays(days, (i) => ({ dau: between(i, 1, 4), wau: between(i + 9, 4, 5), mau: 5, bot: between(i, 20, 60), miniapp: between(i + 3, 40, 160), web: between(i + 6, 10, 90) })),
+    daily: lastDays(days, (i) => ({ dau: between(i, 1, 4), wau: between(i + 9, 4, 5), mau: 5, bot: between(i, 20, 60), miniapp: between(i + 3, 40, 160), web: between(i + 6, 10, 90), watch: between(i + 2, 0, 25) })),
     queues: { celery: 0, coach: 2 }, garmin: { linked: 4, stale: 1, errors: 1, throttled: false },
   }),
   server: (days) => ({

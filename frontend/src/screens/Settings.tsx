@@ -22,6 +22,7 @@ import { AvatarSettings } from "../components/AvatarSettings";
 import { Icon } from "../components/icons";
 import { plain } from "../format";
 import { g, setGender } from "../gender";
+import { WatchCard } from "../components/WatchCard";
 import { FeedbackForm } from "../components/FeedbackForm";
 import { addPasskey, listPasskeys, passkeysSupported, removePasskey, type PasskeyRow } from "../passkeys";
 import "./settings.css";
@@ -287,6 +288,8 @@ export function Settings({ name, email, onLoggedOut, onDeleted, onLogout, onTele
           </>
         )}
       </section>
+
+      <WatchCard onLoggedOut={onLoggedOut} />
 
       <FeedbackForm context="settings" onLoggedOut={onLoggedOut} />
 
