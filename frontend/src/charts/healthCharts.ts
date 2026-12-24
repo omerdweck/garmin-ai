@@ -208,6 +208,17 @@ export const clock = (seconds: number) => {
 
 const DAY_MS = 86_400_000;
 
+/** The first of every second month, once the period is long enough for months to be the ticks. */
+function monthTicks(from: number, to: number): number[] | undefined {
+  if (to - from < 150 * DAY_MS) return undefined;
+  const ticks: number[] = [];
+  const d = new Date(from);
+  for (d.setDate(1), d.setHours(0, 0, 0, 0); d.getTime() <= to; d.setMonth(d.getMonth() + 1)) {
+    if (d.getTime() >= from && d.getMonth() % 2 === 1) ticks.push(d.getTime());
+  }
+  return ticks;
+}
+
 /**
  * Readings on a real time axis: a month without one takes a month's room.
  * Only the days that have a reading are points; the line joins them.
@@ -225,7 +236,7 @@ function overTime(p: Palette, days: Point[], color: string, range: Axis, format:
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { show: false },
-      axisLabel: { color: p.muted, fontSize: 11, hideOverlap: true, formatter: (v: number) => { const d = new Date(v); return `${d.getDate()}.${d.getMonth() + 1}`; } },
+      axisLabel: { color: p.muted, fontSize: 11, hideOverlap: true, customValues: monthTicks(at[0], at[at.length - 1]), formatter: (v: number) => { const d = new Date(v); return `${d.getDate()}.${d.getMonth() + 1}`; } },
     },
     yAxis: axisY(p, { ...range, inverse: faster, axisLabel: { color: p.muted, fontSize: 11, formatter: format } }),
     tooltip: {

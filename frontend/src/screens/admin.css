@@ -19,12 +19,8 @@
 }
 
 .admin-refresh {
-  border: 1px solid var(--line);
-  background: var(--control);
   color: var(--text);
-  border-radius: 999px;
   padding: 8px 16px;
-  font: inherit;
   font-size: 14px;
   cursor: pointer;
   margin-inline-start: auto;
@@ -109,7 +105,13 @@
 .admin-table.compact td {
   padding: 7px 4px;
 }
+/* Under their Hebrew headings, whichever way the text itself runs. */
+.admin-table td.num,
+.admin-table [dir="ltr"] {
+  text-align: right;
+}
 .admin-table td.num {
+  direction: rtl;
   font-variant-numeric: tabular-nums;
 }
 .admin-table .muted,
@@ -158,7 +160,8 @@
 
 /* Room for the website's back button, which sits over the start of the page. */
 .admin-header {
-  padding-inline-start: 52px;
+  padding-inline-start: 62px;
+  min-height: 56px;
 }
 
 /* On a wide screen the back button follows the dashboard's own edge, not
@@ -242,14 +245,9 @@
   gap: 8px;
 }
 .admin-button {
-  border: 1px solid var(--line);
-  background: var(--well);
   color: var(--text);
-  border-radius: 10px;
-  padding: 8px 14px;
-  font: inherit;
+  padding: 8px 16px;
   font-size: 14px;
-  font-weight: 600;
   cursor: pointer;
 }
 .admin-button:disabled {
@@ -258,16 +256,14 @@
 }
 .admin-button.good {
   background: var(--good);
-  border-color: var(--good);
-  color: #fff;
+  color: var(--card);
 }
 .admin-button.warn {
   color: var(--warn);
 }
 .admin-button.bad {
   background: var(--bad);
-  border-color: var(--bad);
-  color: #fff;
+  color: var(--card);
 }
 .admin-requests li {
   align-items: center;
@@ -332,10 +328,10 @@
   flex-direction: column;
   gap: 8px;
 }
-.admin-feedback > li.new {
+.admin-feedback > li.is-new {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
-.admin-feedback > li.done {
+.admin-feedback > li.is-done {
   opacity: 0.75;
 }
 .admin-feedback-text {
@@ -395,10 +391,12 @@
   }
 }
 .admin-tabs {
-  max-width: 100%;
+  max-width: calc(100% + 32px);
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0 6px;
+  /* The row clips what it scrolls, so it leaves room for the switcher's shadow. */
+  padding: 10px 16px 26px;
+  margin: -10px -16px -26px;
 }
 .admin-tabs::-webkit-scrollbar {
   display: none;

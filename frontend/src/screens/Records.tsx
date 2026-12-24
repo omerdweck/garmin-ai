@@ -86,7 +86,7 @@ function PersonalRecords({ data }: { data: Records }) {
           {data.personal_records.map((r) => (
             <li key={r.key} className="glass-tile">
               <span className="ct"><Icon name={sportOf(r.sport).icon} size={18} />{r.label}</span>
-              <span className="big"><bdi className="num" dir={/[א-ת]/.test(r.value) ? "rtl" : "ltr"}>{r.value}</bdi></span>
+              <span className="big">{/[א-ת]/.test(r.value) ? <bdi dir="rtl">{r.value}</bdi> : <bdi className="num">{r.value}</bdi>}</span>
               <span className="sub">{date(r.date)}</span>
             </li>
           ))}
@@ -135,7 +135,7 @@ function SportSplit({ hours }: { hours: Record<string, number> }) {
             <Icon name={s.icon} size={22} />
             <span>{s.label}</span>
             <span className="v"><span className="num">{Math.round((100 * hours[s.key]) / total)}%</span> <small className="sub"><span className="num">{n(Math.round(hours[s.key]))}</span> ש׳</small></span>
-            <i><b style={{ "--w": `${(100 * hours[s.key]) / hours[shown[0].key]}%` } as CSSProperties} /></i>
+            <i><b style={{ "--w": `${(100 * hours[s.key]) / hours[shown[0].key]}%`, "--c": s.color } as CSSProperties} /></i>
           </div>
         ))}
       </div>

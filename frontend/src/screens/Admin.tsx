@@ -72,6 +72,14 @@ const shortDate = (iso: string) => {
   return `${Number(d)}.${Number(m)}`;
 };
 
+/** An axis from zero to a round number that holds `top`, in about five steps. */
+function roundScale(top: number): { min: number; max: number; interval: number } {
+  const rough = Math.max(top, 0.01) / 5;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  const interval = [1, 2, 5, 10].map((k) => k * ten).find((k) => k >= rough)!;
+  return { min: 0, max: Math.ceil(top / interval - 1e-9) * interval, interval };
+}
+
 // --- loading a report ---------------------------------------------------------------
 
 type State<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
@@ -209,15 +217,15 @@ function Overview({ attempt, retry, open }: { attempt: number; retry(): void; op
         ...base(p),
         legend: { top: 0, textStyle: { color: p.muted } },
         grid: { left: 36, right: 40, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
         yAxis: [
-          { type: "value", minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
-          { type: "value", splitLine: { show: false }, axisLabel: { formatter: (v: number) => compact(v) } },
+          { type: "value", axisLabel: { color: p.muted }, minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
+          { type: "value", splitLine: { show: false }, axisLabel: { color: p.muted, formatter: (v: number) => compact(v) } },
         ],
         series: [
           { name: "פעילים", type: "bar", data: d.map((x) => x.active), itemStyle: { color: p.accent, borderRadius: 4 } },
-          { name: "הודעות", type: "bar", data: d.map((x) => x.messages), itemStyle: { color: p.sport.cycling, borderRadius: 4 } },
-          { name: "טוקנים", type: "line", yAxisIndex: 1, smooth: true, symbol: "none", data: d.map((x) => x.tokens), lineStyle: { color: p.sport.swimming, width: 2 } },
+          { name: "הודעות", type: "bar", data: d.map((x) => x.messages), itemStyle: { color: p.sport.running, borderRadius: 4 } },
+          { name: "טוקנים", type: "line", yAxisIndex: 1, smooth: true, symbol: "none", smoothMonotone: "x", data: d.map((x) => x.tokens), lineStyle: { color: p.sport.swimming, width: 2 }, itemStyle: { color: p.sport.swimming } },
         ],
       };
     },
@@ -270,7 +278,7 @@ function Overview({ attempt, retry, open }: { attempt: number; retry(): void; op
         sub={r.requests ? "ממתינות לאישור שלך" : "אין בקשות ממתינות"}
         onClick={() => open("users")}
       />
-      <Card className="admin-wide" title="14 הימים האחרונים" caption="עמודות: משתמשים פעילים והודעות למאמן בכל יום. קו: טוקנים (ציר ימני).">
+      <Card className="admin-wide" title="14 הימים האחרונים" explain="adminDays">
         <Chart build={trend} height={240} />
       </Card>
       <Card className="admin-wide" title="הצטרפו לאחרונה" caption="חמשת המשתמשים האחרונים שהצטרפו, ומאיפה.">
@@ -519,15 +527,15 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
         ...base(p),
         legend: { top: 0, textStyle: { color: p.muted } },
         grid: { left: 36, right: 40, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
         yAxis: [
-          { type: "value", minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
-          { type: "value", splitLine: { show: false }, axisLabel: { formatter: (v: number) => compact(v) } },
+          { type: "value", axisLabel: { color: p.muted }, minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
+          { type: "value", splitLine: { show: false }, axisLabel: { color: p.muted, formatter: (v: number) => compact(v) } },
         ],
         series: [
           { name: "בקשות", type: "bar", data: d.map((x) => x.requests), itemStyle: { color: p.accent, borderRadius: 4 } },
-          { name: "הודעות", type: "bar", data: d.map((x) => x.messages), itemStyle: { color: p.sport.cycling, borderRadius: 4 } },
-          { name: "טוקנים", type: "line", yAxisIndex: 1, smooth: true, symbol: "none", data: d.map((x) => x.tokens), lineStyle: { color: p.sport.swimming, width: 2 } },
+          { name: "הודעות", type: "bar", data: d.map((x) => x.messages), itemStyle: { color: p.sport.running, borderRadius: 4 } },
+          { name: "טוקנים", type: "line", yAxisIndex: 1, smooth: true, symbol: "none", smoothMonotone: "x", data: d.map((x) => x.tokens), lineStyle: { color: p.sport.swimming, width: 2 }, itemStyle: { color: p.sport.swimming } },
         ],
       };
     },
@@ -581,7 +589,7 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
         <Stat icon="pulse" tone="var(--accent)" label={`בקשות ב־${days} ימים`} value={num(totals.requests)} />
         <Stat icon="chat" tone="var(--sport-cycling)" label="הודעות למאמן" value={num(totals.messages)} />
         <Stat icon="zap" tone="var(--sport-swimming)" label="טוקנים" value={compact(totals.tokens)} sub={usd(totals.cost)} />
-        <Card className="admin-wide" title="פעילות לפי יום" caption="עמודות: בקשות והודעות. קו: טוקנים (ציר ימני).">
+        <Card className="admin-wide" title="פעילות לפי יום" explain="adminMember">
           <Chart build={chart} height={220} />
         </Card>
         <div className="admin-wide admin-pair">
@@ -695,7 +703,7 @@ type AiReport = {
 };
 
 function kindColors(p: Palette): string[] {
-  return [p.accent, p.sport.cycling, p.sport.swimming, p.sport.strength, p.sport.walking, p.sport.other];
+  return [p.accent, p.sport.running, p.sport.swimming, p.sport.strength, p.sport.walking, p.sport.other];
 }
 
 function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): void }) {
@@ -710,10 +718,10 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
         ...base(p),
         legend: { top: 0, textStyle: { color: p.muted } },
         grid: { left: 44, right: 44, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: r.daily.map((d) => shortDate(d.date)), axisLine: { lineStyle: { color: p.line } } },
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: r.daily.map((d) => shortDate(d.date)), axisLine: { lineStyle: { color: p.line } } },
         yAxis: [
-          { type: "value", splitLine: { lineStyle: { color: p.line } }, axisLabel: { formatter: (v: number) => compact(v) } },
-          { type: "value", splitLine: { show: false }, axisLabel: { formatter: (v: number) => `$${v}` } },
+          { type: "value", splitLine: { lineStyle: { color: p.line } }, axisLabel: { color: p.muted, formatter: (v: number) => compact(v) } },
+          { type: "value", splitLine: { show: false }, axisLabel: { color: p.muted, formatter: (v: number) => `$${v}` } },
         ],
         series: [
           ...r.kinds.map((k, i) => ({
@@ -729,6 +737,8 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
             yAxisIndex: 1,
             symbol: "none",
             smooth: true,
+            smoothMonotone: "x" as const,
+            itemStyle: { color: p.text },
             data: r.daily.map((d) => d.cost),
             lineStyle: { color: p.text, width: 1.5, type: "dashed" as const },
           },
@@ -742,27 +752,29 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
     (p: Palette): ChartOption => {
       if (state.status !== "ready") return {};
       const m = state.data.month;
+      const scale = roundScale(Math.max(m.budget, ...m.days.map((d) => d.cost)));
       return {
         ...base(p),
         grid: { left: 44, right: 16, top: 20, bottom: 24 },
-        xAxis: { type: "category", data: m.days.map((d) => shortDate(d.date)), axisLine: { lineStyle: { color: p.line } } },
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: m.days.map((d) => shortDate(d.date)), axisLine: { lineStyle: { color: p.line } } },
         yAxis: {
           type: "value",
-          max: (v: { max: number }) => Math.max(v.max, m.budget) * 1.05,
+          ...scale,
           splitLine: { lineStyle: { color: p.line } },
-          axisLabel: { formatter: (v: number) => `$${v}` },
+          axisLabel: { color: p.muted, formatter: (v: number) => `$${v}` },
         },
         series: [
           {
             name: "מצטבר",
             type: "line",
             areaStyle: { opacity: 0.15, color: p.accent },
+            itemStyle: { color: p.accent },
             lineStyle: { color: p.accent, width: 2 },
             symbol: "none",
             data: m.days.map((d) => d.cost),
             markLine: {
               symbol: "none",
-              label: { formatter: "תקציב", color: p.warn },
+              label: { formatter: "תקציב", color: p.warn, position: "insideStartTop" },
               lineStyle: { color: p.warn, type: "dashed" },
               data: [{ yAxis: m.budget }],
             },
@@ -795,12 +807,12 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
         tone="var(--sport-walking)"
         label="פגיעה בקאש"
         value={t.cache_hit === null ? "—" : `${Math.round(t.cache_hit * 100)}%`}
-        sub="חלק מהקלט שנקרא מהקאש, בעשירית מחיר"
+        sub="חלק מהקלט שנקרא מהקאש"
       />
-      <Card className="admin-wide" title="טוקנים ועלות ליום" caption="עמודות: טוקנים לפי סוג השימוש. קו מקווקו: עלות היום בדולרים (ציר ימני).">
+      <Card className="admin-wide" title="טוקנים ועלות ליום" explain="adminTokens">
         <Chart build={daily} height={260} />
       </Card>
-      <Card title="החודש מול התקציב" caption={`העלות המצטברת מתחילת החודש. התקציב הכולל ${usd(r.month.budget)}, ולכל משתמש ${usd(r.month.per_member_limit)}.`}>
+      <Card title="החודש מול התקציב" explain="adminBudget" caption={`התקציב הכולל ${usd(r.month.budget)}, ולכל משתמש ${usd(r.month.per_member_limit)}.`}>
         <Chart build={month} height={220} />
       </Card>
       <Card title="לפי סוג שימוש" caption="על מה הולכים הטוקנים.">
@@ -878,19 +890,21 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
             return `יום ${WEEKDAYS[dow]}, ${String(hour).padStart(2, "0")}:00<br/>${n} בקשות`;
           },
         },
-        grid: { left: 56, right: 12, top: 8, bottom: 52 },
-        xAxis: { type: "category", data: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")), splitArea: { show: false }, axisLine: { lineStyle: { color: p.line } } },
-        yAxis: { type: "category", data: WEEKDAYS, inverse: true, axisLine: { show: false } },
+        grid: { left: 56, right: 12, top: 8, bottom: 62 },
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")), splitArea: { show: false }, axisLine: { lineStyle: { color: p.line } } },
+        yAxis: { type: "category", axisLabel: { color: p.muted }, data: WEEKDAYS, inverse: true, axisLine: { show: false } },
         visualMap: {
           min: 0,
           max,
           orient: "horizontal",
           left: "center",
           bottom: 0,
+          itemWidth: 12,
           itemHeight: 120,
+          text: ["עמוס", "רגוע"],
           calculable: false,
           textStyle: { color: p.muted },
-          inRange: { color: [p.skeleton, p.accent] },
+          inRange: { color: [p.heatLo, p.accent] },
         },
         series: [{ type: "heatmap", data, itemStyle: { borderColor: p.card, borderWidth: 2, borderRadius: 3 } }],
       };
@@ -903,15 +917,15 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
       if (state.status !== "ready") return {};
       const d = state.data.daily;
       const line = (name: string, key: "dau" | "wau" | "mau", color: string) => ({
-        name, type: "line" as const, smooth: true, symbol: "none", data: d.map((x) => x[key]), lineStyle: { color, width: 2 }, itemStyle: { color },
+        name, type: "line" as const, symbol: "none", data: d.map((x) => x[key]), lineStyle: { color, width: 2 }, itemStyle: { color },
       });
       return {
         ...base(p),
         legend: { top: 0, textStyle: { color: p.muted } },
         grid: { left: 36, right: 16, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
-        yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
-        series: [line("יומי", "dau", p.accent), line("שבועי", "wau", p.sport.cycling), line("חודשי", "mau", p.sport.swimming)],
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
+        yAxis: { type: "value", axisLabel: { color: p.muted }, minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
+        series: [line("יומי", "dau", p.accent), line("שבועי", "wau", p.sport.running), line("חודשי", "mau", p.sport.swimming)],
       };
     },
     [state],
@@ -928,9 +942,9 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
         ...base(p),
         legend: { top: 0, textStyle: { color: p.muted } },
         grid: { left: 40, right: 16, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
-        yAxis: { type: "value", splitLine: { lineStyle: { color: p.line } }, axisLabel: { formatter: (v: number) => compact(v) } },
-        series: [bar("bot", p.sport.swimming), bar("miniapp", p.sport.cycling), bar("web", p.accent)],
+        xAxis: { type: "category", axisLabel: { color: p.muted }, data: d.map((x) => shortDate(x.date)), axisLine: { lineStyle: { color: p.line } } },
+        yAxis: { type: "value", splitLine: { lineStyle: { color: p.line } }, axisLabel: { color: p.muted, formatter: (v: number) => compact(v) } },
+        series: [bar("bot", p.sport.swimming), bar("miniapp", p.sport.running), bar("web", p.accent)],
       };
     },
     [state],
@@ -964,13 +978,13 @@ function Activity({ days, attempt, retry }: { days: Days; attempt: number; retry
           sub="משימות שמחכות ל־worker עכשיו"
         />
       ))}
-      <Card className="admin-wide" title="שעות העומס" caption={`כמה בקשות הגיעו בכל שעה בשבוע, ב־${days} הימים האחרונים (שעון ישראל). כהה יותר = עמוס יותר.`}>
+      <Card className="admin-wide" title="שעות העומס" explain="adminHeat" caption={`${days} הימים האחרונים, שעון ישראל.`}>
         <Chart build={heat} height={300} />
       </Card>
-      <Card title="משתמשים פעילים" caption="כמה משתמשים שונים היו פעילים: באותו יום, ב־7 הימים וב־30 הימים שהסתיימו בו.">
+      <Card title="משתמשים פעילים" explain="adminActive">
         <Chart build={users} height={230} />
       </Card>
-      <Card title="מאיפה הבקשות מגיעות" caption="בקשות ליום: הבוט בטלגרם, המיני־אפ בתוך טלגרם, והאתר.">
+      <Card title="מאיפה הבקשות מגיעות" explain="adminChannels">
         <Chart build={channels} height={230} />
       </Card>
     </div>
@@ -995,11 +1009,47 @@ type ServerNow = {
 };
 type ServerReport = {
   now: ServerNow | null;
-  points: { t: string; load_pct: number; mem: number; disk: number; services_down: number; site_ok: boolean; errors: number; backup_age_h: number | null }[];
+  points: ServerPoint[];
 };
+type ServerPoint = { t: string; load_pct: number; mem: number; disk: number; services_down: number; site_ok: boolean; errors: number; backup_age_h: number | null };
 
 const clock = (iso: string, withDate: boolean) =>
   new Date(iso).toLocaleString("he-IL", withDate ? { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+
+/** The readings on a time axis. A gap in them is broken, not drawn over: the server may have been down. */
+function withGaps(points: ServerPoint[], value: (x: ServerPoint) => number, days: Days): [number, number | null][] {
+  const longest = (days === 7 ? 25 : 150) * 60_000;
+  const out: [number, number | null][] = [];
+  points.forEach((x, i) => {
+    const t = Date.parse(x.t);
+    const before = i ? Date.parse(points[i - 1].t) : t;
+    if (t - before > longest) out.push([before + 60_000, null]);
+    out.push([t, value(x)]);
+  });
+  return out;
+}
+
+/** What the two server charts share: the same time axis over the whole range, so they line up. */
+function timeFrame(p: Palette, days: Days, unit: string) {
+  const now = Date.now();
+  return {
+    legend: { top: 0, textStyle: { color: p.muted } },
+    grid: { left: 42, right: 16, top: 34, bottom: 24 },
+    xAxis: {
+      type: "time" as const, min: now - days * 86_400_000, max: now,
+      axisLine: { lineStyle: { color: p.line } }, axisTick: { show: false }, splitLine: { show: false },
+      axisLabel: { color: p.muted, hideOverlap: true, alignMinLabel: "left" as const, formatter: (v: number) => { const d = new Date(v); return `${d.getDate()}.${d.getMonth() + 1}`; } },
+    },
+    tooltip: {
+      ...(base(p).tooltip as object),
+      formatter: (params: unknown) => {
+        const rows = (params as { seriesName: string; marker: string; value: [number, number | null] }[]).filter((x) => x.value[1] !== null && (unit || x.value[1]));
+        if (!rows.length) return "";
+        return [clock(new Date(rows[0].value[0]).toISOString(), true), ...rows.map((x) => `${x.marker} ${x.seriesName}: <b>${x.value[1]}${unit}</b>`)].join("<br/>");
+      },
+    },
+  };
+}
 
 function Server({ days, attempt, retry }: { days: Days; attempt: number; retry(): void }) {
   const state = useReport<ServerReport>("server", days, attempt);
@@ -1007,42 +1057,43 @@ function Server({ days, attempt, retry }: { days: Days; attempt: number; retry()
     (p: Palette): ChartOption => {
       if (state.status !== "ready") return {};
       const pts = state.data.points;
-      const line = (name: string, data: number[], color: string) => ({
-        name, type: "line" as const, data, symbol: "none", smooth: true, lineStyle: { color, width: 2 }, itemStyle: { color },
+      const line = (name: string, value: (x: ServerPoint) => number, color: string) => ({
+        name, type: "line" as const, data: withGaps(pts, value, days), symbol: "none", lineStyle: { color, width: 2 }, itemStyle: { color },
       });
       return {
         ...base(p),
-        legend: { top: 0, textStyle: { color: p.muted } },
-        grid: { left: 36, right: 16, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: pts.map((x) => clock(x.t, true)), axisLine: { lineStyle: { color: p.line } } },
-        yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: "{value}%" }, splitLine: { lineStyle: { color: p.line } } },
+        ...timeFrame(p, days, "%"),
+        yAxis: { type: "value", min: 0, max: 100, axisLabel: { color: p.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: p.line } } },
         series: [
-          line("מעבד", pts.map((x) => x.load_pct), p.sport.running),
-          line("זיכרון", pts.map((x) => x.mem), p.sport.strength),
-          line("דיסק", pts.map((x) => x.disk), p.sport.swimming),
+          line("מעבד", (x) => Math.min(100, x.load_pct), p.sport.running),
+          line("זיכרון", (x) => x.mem, p.sport.strength),
+          line("דיסק", (x) => x.disk, p.sport.swimming),
         ],
       };
     },
-    [state],
+    [state, days],
   );
   const trouble = useCallback(
     (p: Palette): ChartOption => {
       if (state.status !== "ready") return {};
       const pts = state.data.points;
+      const bar = (name: string, value: (x: ServerPoint) => number, color: string) => ({
+        name, type: "bar" as const, stack: "t", barWidth: 4, itemStyle: { color },
+        // Zeros too: bars are stacked by their place in the list, not by their time.
+        data: pts.map((x) => [Date.parse(x.t), value(x)]),
+      });
       return {
         ...base(p),
-        legend: { top: 0, textStyle: { color: p.muted } },
-        grid: { left: 36, right: 16, top: 34, bottom: 24 },
-        xAxis: { type: "category", data: pts.map((x) => clock(x.t, true)), axisLine: { lineStyle: { color: p.line } } },
-        yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
+        ...timeFrame(p, days, ""),
+        yAxis: { type: "value", axisLabel: { color: p.muted }, min: 0, minInterval: 1, splitLine: { lineStyle: { color: p.line } } },
         series: [
-          { name: "שגיאות בלוגים", type: "bar", stack: "t", data: pts.map((x) => x.errors), itemStyle: { color: p.sport.other } },
-          { name: "שירותים למטה", type: "bar", stack: "t", data: pts.map((x) => x.services_down), itemStyle: { color: p.sport.cycling } },
-          { name: "האתר לא ענה", type: "bar", stack: "t", data: pts.map((x) => (x.site_ok ? 0 : 1)), itemStyle: { color: p.sport.strength } },
+          bar("שגיאות בלוגים", (x) => x.errors, p.sport.other),
+          bar("שירותים למטה", (x) => x.services_down, p.sport.cycling),
+          bar("האתר לא ענה", (x) => (x.site_ok ? 0 : 1), p.sport.strength),
         ],
       };
     },
-    [state],
+    [state, days],
   );
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <Failed message={state.message} retry={retry} />;
@@ -1075,12 +1126,12 @@ function Server({ days, attempt, retry }: { days: Days; attempt: number; retry()
         tone={n.stale ? "var(--bad)" : "var(--muted)"}
         label="מדידה אחרונה"
         value={clock(n.at, false)}
-        sub={`${n.stale ? "ישנה: בדיקת השרת לא דיווחה" : `גרסה ${n.commit ?? "—"}`} · ${n.error_lines} שגיאות ב־10 דק'`}
+        sub={`${n.stale ? "ישנה: בדיקת השרת לא דיווחה" : `גרסה ${n.commit ?? "—"}\u200f`} · ${n.error_lines} שגיאות ב־10 דק'`}
       />
-      <Card className="admin-wide" title="מעבד, זיכרון ודיסק" caption={days === 7 ? "מדידה כל 10 דקות." : "ממוצע לכל שעה."}>
+      <Card className="admin-wide" title="מעבד, זיכרון ודיסק" explain="adminServer" caption={days === 7 ? "מדידה כל 10 דקות." : "ממוצע לכל שעה."}>
         <Chart build={usage} height={260} />
       </Card>
-      <Card className="admin-wide" title="תקלות לאורך הזמן" caption="שגיאות בלוגים, שירותים שלא רצו, ופעמים שהאתר לא ענה.">
+      <Card className="admin-wide" title="תקלות לאורך הזמן" explain="adminTrouble">
         <Chart build={trouble} height={200} />
       </Card>
     </div>
@@ -1227,7 +1278,7 @@ function Feedback({ days, attempt, retry }: { days: Days; attempt: number; retry
   const total = r.counts.new + r.counts.read + r.counts.done;
   return (
     <div className="admin-grid">
-      <Card className="admin-wide" title={`משוב והצעות (${total})`} caption={`מה שמשתמשים שלחו מהבוט ומהאתר ב־${days} הימים האחרונים. תשובה מגיעה אליהם בבוט, בהתראות באתר ובטלפון.`}>
+      <Card className="admin-wide" title={`משוב והצעות (${total})`} caption={`כל מה שעוד פתוח, ומה שטופל מתוך מה שנשלח ב־${days} הימים האחרונים. תשובה מגיעה אליהם בבוט, בהתראות באתר ובטלפון.`}>
         <GlassSegmented<StatusFilter>
           options={[
             { key: "all", label: "הכל" },
@@ -1268,7 +1319,7 @@ function FeedbackRow({ item, retry, say }: { item: FeedbackItem; retry(): void; 
     if (result.ok) retry();
   };
   return (
-    <li className={item.status}>
+    <li className={`is-${item.status}`}>
       <div className="admin-incident-head">
         <span className={`admin-badge ${item.category === "bug" ? "bad" : ""}`}>{item.label}</span>
         <strong>{item.name}</strong>

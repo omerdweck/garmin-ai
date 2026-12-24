@@ -50,6 +50,19 @@
   color: var(--text);
 }
 
+/* On a phone the four figures are two rows of two, and the button takes the width. */
+@media (max-width: 699px) {
+  .race-row dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1 1 100%;
+  }
+
+  .race-row > .btn {
+    flex: 1 1 100%;
+  }
+}
+
 .goals .numbers .glass-tile {
   padding: 9px 12px;
 }

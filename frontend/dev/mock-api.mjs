@@ -7,6 +7,7 @@
  * connected yet), ?login=0 (logged out) and ?admin=1 (the owner's dashboard).
  */
 import { createServer } from "node:http";
+import { adminReport } from "./mock-admin.mjs";
 
 let sex = "m";
 let state = "full";
@@ -319,6 +320,7 @@ function get(p, q) {
       if (planned) return workoutDetail(Number(planned[1]));
       const act = p.match(/^\/api\/activities\/(\d+)$/);
       if (act) return getActivity(Number(act[1]));
+      if (admin && p.startsWith("/api/admin/")) return adminReport(p, q);
       if (p.startsWith("/api/chat/job/")) return { state: "done", result: { ok: true, message: "נשמר" } };
       return null;
     }

@@ -136,6 +136,7 @@ p {
 .telegram-button,
 .logout-button,
 .chat-older,
+.admin-button,
 .admin-refresh {
   display: inline-flex;
   align-items: center;
@@ -187,13 +188,13 @@ p {
 }
 
 /* Feedback on the press itself, and quick to let go. */
-:is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .auth-passkey-btn, .push-primary, .push-secondary, .pill-button, .notif-pill, .icon-button, .arrow, .more, .glass-seg button, .tabbar button, .telegram-button, .logout-button, .feedback-kinds button):active:not(:disabled) {
+:is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .auth-passkey-btn, .push-primary, .push-secondary, .pill-button, .notif-pill, .icon-button, .arrow, .more, .glass-seg button, .tabbar button, .telegram-button, .logout-button, .feedback-kinds button, .admin-button, .admin-refresh):active:not(:disabled) {
   transform: scale(0.96);
   transition-duration: 0.08s;
 }
 
 @media (hover: hover) {
-  :is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .pill-button, .icon-button, .arrow, .more, .telegram-button, .logout-button):hover:not(:disabled) {
+  :is(.btn, .pl-btn, .card-action, .settings-secondary, .auth-primary, .pill-button, .icon-button, .arrow, .more, .telegram-button, .logout-button, .admin-button, .admin-refresh):hover:not(:disabled) {
     filter: brightness(1.1);
   }
 }
@@ -208,6 +209,16 @@ input,
 select,
 textarea {
   accent-color: var(--orange);
+}
+
+/* The browser draws its own arrow against the very edge of a rounded field. */
+:root :is(.app, .auth-page, .proposal, dialog) select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23898680' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left var(--arrow-at, 12px) center;
+  padding-left: var(--arrow-room, 32px);
 }
 
 /* The switcher: a frosted pill with a solid knob that slides. --i is the

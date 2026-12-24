@@ -425,6 +425,8 @@
 
   .ed-fields select.pl-input {
     padding-inline: 8px 18px;
+    --arrow-at: 5px;
+    --arrow-room: 18px;
   }
 }
 
