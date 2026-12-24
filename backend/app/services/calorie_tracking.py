@@ -37,6 +37,7 @@ from datetime import date as date_type
 from datetime import timedelta
 from typing import Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
 from app.core import clock
@@ -151,18 +152,40 @@ def set_reminder_hours(session: Session, user_id: int, hours: list[int]) -> None
     session.commit()
 
 
+def _by_client_id(session: Session, user_id: int, client_id: str) -> Optional[CalorieEntry]:
+    return session.exec(
+        select(CalorieEntry).where(CalorieEntry.user_id == user_id, CalorieEntry.client_id == client_id)
+    ).first()
+
+
 def add_entry(
     session: Session,
     user_id: int,
     calories: int,
     on_date: Optional[date_type] = None,
+    client_id: Optional[str] = None,
 ) -> CalorieEntry:
+    """`client_id`: the sender's own id for this entry. Sent again, it returns the first one."""
+    if client_id is not None:
+        existing = _by_client_id(session, user_id, client_id)
+        if existing is not None:
+            return existing
     entry = CalorieEntry(
         user_id=user_id,
         entry_date=on_date or clock.today(),
         calories=calories,
+        client_id=client_id,
     )
     session.add(entry)
+    try:
+        session.flush()
+    except IntegrityError:
+        # The same entry, sent twice at the same moment: the other one won.
+        session.rollback()
+        existing = _by_client_id(session, user_id, client_id) if client_id else None
+        if existing is None:
+            raise
+        return existing
 
     # Logging something ends any abandonment episode, so the next silent
     # stretch gets its own single prompt rather than being suppressed by an

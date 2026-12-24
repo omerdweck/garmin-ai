@@ -46,7 +46,7 @@ from app.services.calorie_tracking import (
 )
 from app.services.garmin_sync import sync_user_garmin_data
 from app.services.ai_budget import budget_exhausted
-from app.services import anomalies
+from app.services import anomalies, watch
 from app.services import anomaly_message  # noqa: F401 - registers the alert composer
 from app.services.coach_events import deliver as deliver_coach_event
 from app.services.garmin_throttle import is_throttled as garmin_is_throttled
@@ -252,7 +252,12 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
             logger.exception("Anomaly check failed for user %s", user_id)
             alert_event = None
         if alert_event is not None:
-            deliver_coach_event_task.delay(alert_event.id)
+            if watch.expects_morning(session, user_id):
+                # This sync may well be the one the watch asked for: give it
+                # time to show the alert first, so the phone needn't repeat it.
+                deliver_coach_event_task.apply_async(args=[alert_event.id], countdown=watch.ALERT_HEAD_START_SECONDS)
+            else:
+                deliver_coach_event_task.delay(alert_event.id)
 
         if not notify_on_success:
             # Scheduled run: normally silent. The one thing worth an
@@ -1009,6 +1014,46 @@ def web_coach_turn_task(user_id: int, text: str) -> dict:
         return {"ok": False, "message": web_chat.error_message(exc)}
     chat_mirror.echo_answer(user_id, reply, tools_used, started)
     return {"ok": True, "reply": reply, "tools": sorted(tools_used)}
+
+
+@celery_app.task(soft_time_limit=WEB_TURN_SOFT_LIMIT, time_limit=WEB_TURN_HARD_LIMIT)
+def watch_coach_turn_task(user_id: int, text: str) -> dict:
+    """A question from the watch: the same conversation, a short plain answer."""
+    from app.models.chat_message import CHANNEL_WATCH
+    from app.services import chat_mirror, coach_turn, watch_brief, web_chat
+
+    chat_mirror.echo_question(user_id, text, where="⌚ שאלת מהשעון")
+    started = clock.now_utc()
+    try:
+        reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WATCH)
+    except Exception as exc:
+        if not isinstance(exc, (coach_turn.CoachBusy, web_chat.QuotaExceeded)):
+            logger.exception("Watch coach turn failed for user %s", user_id)
+        return {"ok": False, "text": watch_brief.plain(web_chat.error_message(exc))}
+    chat_mirror.echo_answer(user_id, reply, tools_used, started)
+    return {"ok": True, "text": watch_brief.plain(reply)}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def watch_action_task(user_id: int, action: str, params: dict) -> dict:
+    """What the watch changes: a meal, undoing it, an easier workout."""
+    from app.services import watch_actions
+
+    with Session(engine) as session:
+        try:
+            return watch_actions.act(session, user_id, action, params)
+        except Exception:
+            logger.exception("Watch action %s failed for user %s", action, user_id)
+            return {"ok": False, "text": "משהו השתבש. נסה שוב בעוד רגע."}
+
+
+@celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
+def watch_voice_task(user_id: int, key: str, content_type: str, mode: str) -> dict:
+    """A recording from the watch into text and, for food, an estimate. Nothing is saved until the member confirms."""
+    from app.services import watch_voice
+
+    with Session(engine) as session:
+        return watch_voice.understand(session, user_id, key, content_type, mode)
 
 
 @celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)

@@ -88,9 +88,15 @@ ALLOWED = [
     """SELECT daily_calorie_target, calorie_reminder_hour_1, calorie_reminder_hour_2, calorie_reminder_hour_3
        FROM "user" WHERE id = 1""",
     "SELECT calories FROM calorie_burn_override",
+    # Watches linked by the member.
+    """INSERT INTO watch_device (user_id, token_hash, name, created_at, last_used_at)
+       VALUES (1, 'h', 'fenix 7', now(), now())""",
+    "UPDATE watch_device SET revoked_at = now() WHERE user_id = 1",
 ]
 
 FORBIDDEN = [
+    "DELETE FROM watch_device",
+    "INSERT INTO calorie_entry (user_id, entry_date, calories, created_at) VALUES (1, now(), 1, now())",
     """UPDATE "user" SET gender_garmin = 'male'""",
     "INSERT INTO goal_race (user_id, name, race_date, distance_m, updated_at) VALUES (1, 'x', now(), 5000, now())",
     # A User is created only by the owner's approval, in the bot.

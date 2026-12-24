@@ -12,6 +12,7 @@ from app.models.achievement import Achievement
 from app.models.activity_hour import ActivityHour
 from app.models.feedback import Feedback
 from app.models.metric_alert import MetricAlert, MetricBaseline
+from app.models.watch_device import WatchDevice
 from app.models.workout import StoredWorkout
 from app.models.athlete_profile import AthleteProfile, CoachNote
 from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry
@@ -75,6 +76,7 @@ def _fill_every_table(session, make_activity, user):
     )
     session.add(signup)
     session.add(WebSession(user_id=user.id, refresh_hash=f"r{user.id}", expires_at=naive_now()))
+    session.add(WatchDevice(user_id=user.id, token_hash=f"w{user.id}", name="fenix 7"))
     session.add(PushSubscription(user_id=user.id, endpoint=f"https://fcm.googleapis.com/fcm/send/{user.id}",
                                  p256dh="k" * 40, auth="a" * 16))
     session.add(GarminTokenHandoff(user_id=user.id, sealed_token="sealed"))

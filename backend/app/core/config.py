@@ -267,6 +267,20 @@ class Settings(BaseSettings):
     def workout_upload_sport_set(self) -> set[str]:
         return {s.strip() for s in self.workout_upload_sports.split(",") if s.strip()}
 
+    # --- Voice from the watch ---------------------------------------------
+    # Claude does not take audio, so a recording is first turned into text by
+    # a transcription service that speaks OpenAI's /audio/transcriptions
+    # format (hosted, or a Whisper server of our own). Empty = no microphone
+    # button on the watch. The recording leaves for that service and is not
+    # stored here.
+    transcription_url: str = ""
+    transcription_api_key: str = ""
+    transcription_model: str = "whisper-1"
+
+    @property
+    def is_transcription_configured(self) -> bool:
+        return bool(self.transcription_url)
+
     # --- Concurrency ------------------------------------------------------
     # How many coach conversations may run at the same time. Each one holds
     # a thread and a database connection for as long as Claude takes to

@@ -42,7 +42,7 @@ from app.core.claude_prompts import (
 from app.core.config import settings
 from app.models.activity import SOURCE_MANUAL, Activity
 from app.services.activity_numbers import mm_ss, pace_seconds, timer_seconds, watch_time
-from app.models.chat_message import CHANNEL_TELEGRAM, ChatMessage
+from app.models.chat_message import CHANNEL_TELEGRAM, CHANNEL_WATCH, ChatMessage
 from app.models.daily_metric import DailyMetric
 from app.models.meal_plan import MEAL_SLOTS, MealOption, MealPlan
 from app.models.personal_record import PersonalRecord
@@ -171,7 +171,7 @@ def _record_usage(session: Session, user_id: int, kind: str, model: str, usage) 
 # to explicit rules. They go to the light model; everything that needs
 # judgement (the conversation with its tools, the weekly reading) stays on
 # the main one.
-LIGHT_KINDS = {"daily_summary", "post_workout", "anomaly"}
+LIGHT_KINDS = {"daily_summary", "post_workout", "anomaly", "food_estimate"}
 
 # Room for the model's own thinking as well as the message: on the 5.5
 # models thinking is on by default and counts toward max_tokens, so the old
@@ -180,6 +180,14 @@ LIGHT_KINDS = {"daily_summary", "post_workout", "anomaly"}
 LIGHT_MAX_TOKENS = 2000
 # The weekly paragraph, on the main model at medium effort - same reasoning.
 WEEKLY_MAX_TOKENS = 2000
+
+
+# Added to a question asked on the watch. The screen shows about six short
+# lines and its fonts have no emoji.
+WATCH_STYLE = (
+    "[השאלה נשאלה מהשעון. ענה בעד שלושה משפטים קצרים, עד 280 תווים בסך הכל, "
+    "בטקסט רגיל בלי Markdown, רשימות או אימוג'י. התחל מהמסקנה.]"
+)
 
 
 def model_for(kind: str) -> str:
@@ -1275,6 +1283,10 @@ def chat_with_coach(
     # would change daily and silently destroy every cache hit.
     now = clock.today()
     dated_message = f"[היום: {clock.day_name(now)}, {now.isoformat()}]\n{user_message}"
+    if channel == CHANNEL_WATCH:
+        # In the user turn for the same reason as the date: the cached prefix
+        # stays identical for every channel.
+        dated_message += "\n" + WATCH_STYLE
     messages: list[dict] = history + [{"role": "user", "content": dated_message}]
 
     system = [

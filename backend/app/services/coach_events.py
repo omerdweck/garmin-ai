@@ -40,7 +40,7 @@ from app.models.coach_event import (
 )
 from app.models.user import User
 from app.services.account_lifecycle import AccountState, state_of
-from app.services import notifications, push
+from app.services import notifications, push, watch
 from app.services.ai_budget import budget_exhausted
 
 logger = logging.getLogger(__name__)
@@ -196,10 +196,14 @@ def deliver(session: Session, event_id: int) -> str:
     if not text:
         return _skip(session, event, "nothing_to_say")
 
+    # The wrist already said it this morning: the message still goes into the
+    # coach's memory and the notifications screen, but the phone stays quiet.
+    on_wrist = event.kind == KIND_ANOMALY and watch.alerted_today(session, user.id)
+
     # Sent before marking: a send that fails leaves the event pending so the
     # task's retry can try again. The lock above keeps that retry from
     # overlapping a send that is still in progress.
-    if user.telegram_chat_id is not None:
+    if user.telegram_chat_id is not None and not on_wrist:
         send_telegram_message(user.telegram_chat_id, text, reply_markup=keyboard_for(event))
 
     # Into the history as the coach's own words, so "why?" right after it
@@ -217,5 +221,6 @@ def deliver(session: Session, event_id: int) -> str:
     session.commit()
     # After the commit, so the phone never buzzes for a message that was
     # rolled back; the event is SENT now, so no retry reaches this twice.
-    push.send_to_user(session, user.id, text, notifications.shown_link(event.kind, link), tag=source_key)
+    if not on_wrist:
+        push.send_to_user(session, user.id, text, notifications.shown_link(event.kind, link), tag=source_key)
     return "sent"

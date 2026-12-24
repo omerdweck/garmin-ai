@@ -13,6 +13,8 @@ garminconnect==0.3.11
 cryptography==50.0.0
 # Web Push (phone notifications from the website): encryption and VAPID signing.
 pywebpush==2.5.0
+# The transcription request (services/watch_voice.py).
+httpx==0.28.1
 celery==5.6.3
 # Celery's transport layer. Pinned: kombu 5.7 needs redis-py 6.4+, and redis is pinned to 5.0.8 above.
 kombu==5.6.2

@@ -18,8 +18,8 @@ from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 # Where a request came from. "bot": a Telegram update; "miniapp": the page
-# opened inside Telegram; "web": the website in a browser.
-CHANNELS = ("bot", "miniapp", "web")
+# opened inside Telegram; "web": the website in a browser; "watch": the watch app.
+CHANNELS = ("bot", "miniapp", "web", "watch")
 
 
 class ActivityHour(SQLModel, table=True):

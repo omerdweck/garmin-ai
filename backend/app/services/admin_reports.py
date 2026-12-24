@@ -413,7 +413,7 @@ def activity(session: Session, now: datetime, days: int, redis=None) -> dict:
         s=_local_midnight_utc(look_from),
     ):
         seen[day].add(uid)
-    channels: dict[date, dict] = defaultdict(lambda: {"bot": 0, "miniapp": 0, "web": 0})
+    channels: dict[date, dict] = defaultdict(lambda: {"bot": 0, "miniapp": 0, "web": 0, "watch": 0})
     for day, channel, n in _rows(
         session,
         f"SELECT {_local('hour')}::date, channel, sum(requests) FROM activity_hour WHERE hour >= :s GROUP BY 1, 2",

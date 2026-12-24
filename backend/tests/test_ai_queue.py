@@ -16,6 +16,8 @@ AI_TASKS = {
     "app.tasks.send_daily_summary_task",
     "app.tasks.send_weekly_summary_task",
     "app.tasks.deliver_coach_event_task",
+    "app.tasks.watch_coach_turn_task",
+    "app.tasks.watch_voice_task",
     "app.tasks.web_coach_turn_task",
 }
 

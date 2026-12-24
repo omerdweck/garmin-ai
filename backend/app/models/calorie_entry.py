@@ -20,6 +20,10 @@ from sqlmodel import Field, SQLModel
 
 class CalorieEntry(SQLModel, table=True):
     __tablename__ = "calorie_entry"
+    # The watch may send the same meal twice when the connection drops before
+    # the answer arrives; its id makes the second one a no-op. NULLs (every
+    # other channel) are distinct from each other in Postgres.
+    __table_args__ = (UniqueConstraint("user_id", "client_id", name="uq_calorie_entry_client"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", index=True)
@@ -30,6 +34,7 @@ class CalorieEntry(SQLModel, table=True):
     entry_date: date_type = Field(index=True)
 
     calories: int
+    client_id: Optional[str] = Field(default=None, max_length=40)
 
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

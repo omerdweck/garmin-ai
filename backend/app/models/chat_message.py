@@ -22,6 +22,7 @@ from sqlmodel import Field, SQLModel
 # the user where a message came from - never to filter what the coach sees.
 CHANNEL_TELEGRAM = "telegram"
 CHANNEL_WEB = "web"
+CHANNEL_WATCH = "watch"
 # The coach's unprompted messages (post-workout notes, alerts): nobody asked
 # in any channel, and they are delivered to every channel the user has.
 CHANNEL_SYSTEM = "system"

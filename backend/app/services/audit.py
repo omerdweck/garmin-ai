@@ -44,6 +44,8 @@ GARMIN_REJECTED = "garmin_rejected"  # Garmin refused the stored token; account 
 ACCOUNT_DELETED = "account_deleted"
 PASSKEY_ADDED = "passkey_added"
 PASSKEY_REMOVED = "passkey_removed"
+WATCH_PAIRED = "watch_paired"
+WATCH_REMOVED = "watch_removed"
 # The owner's actions from the dashboard (user_id is the member acted on; detail.by the admin).
 ADMIN_FEEDBACK_REPLY = "admin_feedback_reply"
 ADMIN_LIMIT = "admin_limit"
@@ -68,6 +70,8 @@ LABELS = {
     ACCOUNT_DELETED: "🗑 חשבון נמחק",
     PASSKEY_ADDED: "🔑 נוסף מפתח גישה",
     PASSKEY_REMOVED: "🔑 מפתח גישה נמחק",
+    WATCH_PAIRED: "⌚ שעון חובר",
+    WATCH_REMOVED: "⌚ שעון נותק",
     ADMIN_FEEDBACK_REPLY: "🛠 המנהל ענה למשוב",
     ADMIN_LIMIT: "🛠 המנהל שינה מכסה",
     ADMIN_DELETE: "🛠 המנהל מחק משתמש",

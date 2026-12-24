@@ -38,7 +38,7 @@ def _chat_of(user_id: int) -> int | None:
         return user.telegram_chat_id if user is not None else None
 
 
-def echo_question(user_id: int, text: str) -> None:
+def echo_question(user_id: int, text: str, where: str = "🌐 שאלת באתר") -> None:
     """Sent as the turn starts, so the bot shows the question while the coach thinks."""
     chat_id = _chat_of(user_id)
     if chat_id is None:
@@ -46,7 +46,7 @@ def echo_question(user_id: int, text: str) -> None:
     quoted = text if len(text) <= QUOTE_LIMIT else text[:QUOTE_LIMIT] + "…"
     try:
         # Plain text: it's the member's own words, not our Markdown.
-        send_telegram_message(chat_id, f"🌐 שאלת באתר:\n{quoted}", markdown=False)
+        send_telegram_message(chat_id, f"{where}:\n{quoted}", markdown=False)
     except Exception:
         logger.warning("Could not echo a website question to Telegram for user %s", user_id, exc_info=True)
 
