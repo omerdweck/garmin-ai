@@ -173,6 +173,17 @@ def get_daily_summary(session: Garmin, date: str) -> dict:
     return session.get_stats(date)
 
 
+def measured_stress(value):
+    """
+    A stress level, or None when there is none. Garmin sends a negative number
+    (-1, -2) for a day it could not measure; kept as it is, that number would
+    pull down every average and reach the coach as a real reading.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return value
+
+
 def get_sleep_data(session: Garmin, date: str) -> dict:
     """date is 'YYYY-MM-DD'. The stage breakdown lives under the 'dailySleepDTO' key."""
     return session.get_sleep_data(date)

@@ -33,6 +33,7 @@ from app.core.garmin_client import (
     get_sleep_data,
     get_training_load,
     get_watch_last_upload,
+    measured_stress,
 )
 from app.services.garmin_session import open_garmin
 from app.services import audit, gender
@@ -134,8 +135,8 @@ def _apply_daily_metric(session: Session, user_id: int, target_date: date_type, 
         metric.active_calories = summary.get("activeKilocalories")
     metric.distance_meters = summary.get("totalDistanceMeters")
     metric.floors_climbed = summary.get("floorsAscended")
-    metric.avg_stress_level = summary.get("averageStressLevel")
-    metric.max_stress_level = summary.get("maxStressLevel")
+    metric.avg_stress_level = measured_stress(summary.get("averageStressLevel"))
+    metric.max_stress_level = measured_stress(summary.get("maxStressLevel"))
     metric.body_battery_high = summary.get("bodyBatteryHighestValue")
     metric.body_battery_low = summary.get("bodyBatteryLowestValue")
     metric.moderate_intensity_minutes = summary.get("moderateIntensityMinutes")
@@ -158,7 +159,7 @@ def _apply_daily_metric(session: Session, user_id: int, target_date: date_type, 
     metric.rem_sleep_minutes = _seconds_to_minutes(sleep_dto.get("remSleepSeconds"))
     metric.awake_minutes = _seconds_to_minutes(sleep_dto.get("awakeSleepSeconds"))
     metric.avg_sleep_respiration = sleep_dto.get("averageRespirationValue")
-    metric.avg_sleep_stress = sleep_dto.get("avgSleepStress")
+    metric.avg_sleep_stress = measured_stress(sleep_dto.get("avgSleepStress"))
     apply_sleep_details(metric, sleep)
 
     metric.avg_hrv = hrv_summary.get("lastNightAvg")

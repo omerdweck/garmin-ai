@@ -45,6 +45,8 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
   echo "UPDATE \"user\" u SET gender_choice = coalesce(k.gender_choice, u.gender_choice) FROM keep_choice k WHERE k.id = u.id;"
   # Never a working Garmin token here.
   echo "UPDATE garmin_account SET encrypted_token = 'preview';"
+  # Production may still hold Garmin's -1 for "not measured" (d3f5b7c9e1a4).
+  for c in avg_stress_level max_stress_level avg_sleep_stress; do echo "UPDATE daily_metric SET $c = NULL WHERE $c < 0;"; done
   echo "COMMIT;"
 } > "$WORK/data.sql"
 dst < "$WORK/data.sql" 2>&1 >/dev/null | { grep -v "^NOTICE:" || true; }

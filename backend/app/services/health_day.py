@@ -33,6 +33,7 @@ from app.core.garmin_client import (
     get_day_steps,
     get_day_stress,
     get_day_totals,
+    measured_stress,
 )
 from app.services.garmin_session import open_garmin
 from app.models.garmin_account import GarminAccount
@@ -125,7 +126,7 @@ def _summary(summary: dict) -> dict:
         "resting_hr": _num(s.get("restingHeartRate")),
         "min_hr": _num(s.get("minHeartRate")),
         "max_hr": _num(s.get("maxHeartRate")),
-        "avg_stress": _num(s.get("averageStressLevel")),
+        "avg_stress": measured_stress(s.get("averageStressLevel")),
         "battery_high": _num(s.get("bodyBatteryHighestValue")),
         "battery_low": _num(s.get("bodyBatteryLowestValue")),
     }
