@@ -237,7 +237,7 @@ function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number })
                   const t = load / most;
                   return (
                     <span
-                      key={isoOf(d)} role="cell" className={`num${t > 0.7 ? " hot" : ""}${d > today ? " later" : ""}`}
+                      key={isoOf(d)} role="cell" className={`num${t > 0.62 ? " hot" : ""}${d > today ? " later" : ""}`}
                       style={{ "--t": `${load ? Math.round(14 + t * 86) : 0}%` } as CSSProperties}
                       title={`${d.getDate()}.${d.getMonth() + 1}: ${load ? `עומס ${Math.round(load)}` : "ללא אימון"}`}
                     >

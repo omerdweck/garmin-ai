@@ -394,6 +394,7 @@
 }
 
 .home .ch .open {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -404,6 +405,13 @@
   font-weight: 600;
   text-align: start;
   cursor: pointer;
+}
+
+/* The title is 36px high, its press area 44px. */
+.home .ch .open::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .home .ch .open > .icon-svg:first-child {
@@ -505,7 +513,15 @@
   display: none;
 }
 
+/* Tiles in a row leave no room for the words on one line. */
+@media (max-width: 999px) {
+  .home .metric-tile .state {
+    white-space: normal;
+  }
+}
+
 @media (max-width: 480px) {
+
   .home .metric-tile { padding-block: 7px; }
   .ready-body { padding: 12px 16px; gap: 6px; }
 }

@@ -125,14 +125,16 @@
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.35);
 }
 
-.route-map .leaflet-control-attribution {
-  font-size: 9px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #bbb;
+/* The map's credit is a license term, so it has to be readable. The extra
+   class outweighs Leaflet's own white strip. */
+.route-map .leaflet-control-attribution.leaflet-control {
+  font-size: 10px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ddd;
 }
 
-.route-map .leaflet-control-attribution a {
-  color: #ddd;
+.route-map .leaflet-control-attribution.leaflet-control a {
+  color: #fff;
 }
 
 .map-expand {
@@ -308,6 +310,7 @@
 }
 
 .zone-name small {
+  margin-inline-start: 5px;
   color: var(--muted);
   font-size: 11px;
 }

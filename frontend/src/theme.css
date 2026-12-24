@@ -55,14 +55,14 @@
   --bg: #f5f4f0;
   --card: #ffffff;
   --text: #141414;
-  --muted: #7a7873;
+  --muted: #6b6964;
   --line: #ecebe6;
   --skeleton: #eeede8;
   --accent: #f07b3f;
   /* The accent as small text: darker than the accent itself, to stay readable. */
   --accent-text: #c2410c;
   --good: #1f9d55;
-  --bad: #d93f3f;
+  --bad: #c93232;
   --warn: #c2410c;
   /* A square inside a card, a button, a field to type in. */
   --tile: #f5f4f0;

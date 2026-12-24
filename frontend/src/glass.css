@@ -1526,9 +1526,14 @@ button.cell {
   background: color-mix(in srgb, var(--orange) var(--t), var(--tile));
 }
 
+/* On the middle oranges only pure black or pure white is readable. */
 .heat [role="cell"].hot {
-  color: var(--on-accent);
+  color: #000;
   font-weight: 700;
+}
+
+[data-theme="dark"] .heat [role="cell"]:not(.hot) {
+  color: #fff;
 }
 
 .heat [role="cell"].later {
@@ -1827,7 +1832,7 @@ button.cell {
 .explain > button::after {
   content: "";
   position: absolute;
-  inset: -10px;
+  inset: -11px;
 }
 
 @media (hover: hover) {

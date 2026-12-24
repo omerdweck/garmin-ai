@@ -154,6 +154,7 @@ html.notif-locked body {
   gap: 12px;
   align-items: start;
   width: 100%;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
