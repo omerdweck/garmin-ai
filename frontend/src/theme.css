@@ -71,6 +71,12 @@
   --shadow: 0 1px 2px rgba(20, 20, 20, 0.04), 0 8px 24px rgba(20, 20, 20, 0.05);
   --card-border: rgba(20, 20, 20, 0.03);
   --glass-bg: rgba(255, 255, 255, 0.58);
+  --pane: rgba(255, 255, 255, 0.5);
+  --pane-shine: rgba(255, 255, 255, 0.6);
+  --pane-streak: rgba(255, 255, 255, 0.28);
+  --pane-rim: rgba(255, 255, 255, 0.45);
+  --pane-glint: rgba(255, 255, 255, 0.95);
+  --pane-lift: 1.08;
   --glass-rim: rgba(255, 255, 255, 0.75);
   --glass-highlight: rgba(255, 255, 255, 0.9);
   --hover: rgba(20, 20, 20, 0.045);
@@ -110,6 +116,12 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   --card-border: #26292d;
   --glass-bg: rgba(38, 40, 44, 0.58);
+  --pane: rgba(28, 30, 34, 0.52);
+  --pane-shine: rgba(255, 255, 255, 0.16);
+  --pane-streak: rgba(255, 255, 255, 0.07);
+  --pane-rim: rgba(255, 255, 255, 0.1);
+  --pane-glint: rgba(255, 255, 255, 0.5);
+  --pane-lift: 0.8;
   --glass-rim: rgba(255, 255, 255, 0.1);
   --glass-highlight: rgba(255, 255, 255, 0.12);
   --hover: rgba(255, 255, 255, 0.055);

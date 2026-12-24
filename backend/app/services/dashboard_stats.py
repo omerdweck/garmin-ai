@@ -545,6 +545,11 @@ HEALTH_METRICS = [
 WEEKLY_TOTAL_METRICS = {"intensity_minutes"}
 
 
+def _vo2max(rows) -> list:
+    """[date, value] for the days Garmin gave an estimate; most days have none."""
+    return [[m.date.isoformat(), m.vo2_max] for m in rows if m.vo2_max]
+
+
 def health(session: Session, user_id: int, kind: str, offset: int, today_: date) -> dict:
     start, end = period_for(kind, offset, today_)
     end = min(end, today_)
@@ -610,6 +615,8 @@ def health(session: Session, user_id: int, kind: str, offset: int, today_: date)
         "days_recorded": recorded,
         "since": first.isoformat() if first else None,
         "metrics": metrics,
+        # Always the last year: it moves over months, so a week of it says nothing.
+        "vo2max": _vo2max(_metrics(session, user_id, today_ - timedelta(days=364), today_)),
         "sleep": sleep,
         "sleep_last_week_hours": round(sum(sleep_week) / len(sleep_week) / 60, 1) if sleep_week else None,
         "sleep_alerts": [
@@ -645,8 +652,6 @@ def goals(session: Session, user_id: int, today_: date) -> dict:
                 ),
             })
 
-    vo2 = [[m.date.isoformat(), m.vo2_max] for m in rows if m.vo2_max]
-
     week, _ = _week(session, user_id, today_)
 
     plans = session.exec(
@@ -658,7 +663,8 @@ def goals(session: Session, user_id: int, today_: date) -> dict:
     return {
         "goal_race": goal_race.view(goal_race.get(session, user_id), today_, {r["key"]: r["now"] for r in races}),
         "races": races,
-        "vo2max": vo2,
+        # Shown under health now. Kept for pages opened before that change, which need it.
+        "vo2max": _vo2max(rows),
         "week": week,
         "plans": [{"discipline": d, "updated": u.date().isoformat()} for d, u in plans],
     }

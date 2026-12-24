@@ -1,4 +1,4 @@
-/* The goals on one screen: the race in a row, the week beside VO2max, the four forecasts, the plans. */
+/* The goals on one screen: the race in a row, the week, the four forecasts, the plans. */
 
 .goals > .card,
 .forecasts > .card {
@@ -96,7 +96,7 @@
 @media (min-width: 1000px) {
   .goals {
     gap: 14px;
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     height: var(--page-height);
     min-height: 590px;
   }
@@ -115,11 +115,7 @@
     min-height: 0;
   }
 
-  .goals:has(.goals-vo2) > .goals-week { grid-column: span 7; }
-  .goals > .goals-vo2 { grid-column: span 5; }
-
   .goals-week,
-  .goals-vo2,
   .forecasts > .card {
     display: flex;
     flex-direction: column;

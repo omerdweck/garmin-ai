@@ -1,10 +1,11 @@
-import { useCallback, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useState, type CSSProperties } from "react";
 import { Chart, type Palette } from "../charts/Chart";
 import { metricLine, NOT_MEASURED, sleepStages, SLEEP_STAGES, type Band, type Point, type SleepNight, type Span } from "../charts/healthCharts";
 import type { IconName } from "../components/icons";
 import { HealthDay } from "../components/HealthDay";
 import { HistoryBanner } from "../components/HistoryBanner";
 import { RangeSelector, type DayOption } from "../components/RangeSelector";
+import { Vo2Card } from "../components/Vo2Card";
 import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../components/ui";
 import type { ScaleKey } from "../charts/scales";
@@ -19,7 +20,7 @@ import "./onepage.css";
 type Metric = { days: Point[]; last_week: number | null; last_week_is_total: boolean; band: Band; alerts: Span[] };
 type Health = {
   start: string; end: string; days_recorded: number; since: string | null;
-  metrics: Record<string, Metric>; sleep: SleepNight[]; sleep_last_week_hours: number | null; sleep_alerts: Span[];
+  metrics: Record<string, Metric>; sleep: SleepNight[]; sleep_last_week_hours: number | null; sleep_alerts: Span[]; vo2max?: Point[];
 };
 
 // The same order as the day view: recovery first, then the day's effort.
@@ -161,9 +162,19 @@ function Days({ active, offset, onPick }: { active: boolean; offset: number; onP
   );
 }
 
-/** Under the sleep row: the first three metrics share a row, and the rest share the next. */
-const spanOf = (i: number, count: number) => 12 / (i < 3 ? Math.min(3, count) : count - 3);
+/** Under the sleep row: the first row has three cards, or four when there are eight, and the rest share the next. */
+const firstRow = (count: number) => (count > 7 ? 4 : Math.min(3, count));
+const spanOf = (i: number, count: number) => 12 / (i < firstRow(count) ? firstRow(count) : count - firstRow(count));
 
+/**
+ * Where VO2max goes among the metrics: under the resting heart rate. In one
+ * column that is right after it; in the wide layout, the same place a row down.
+ */
+function vo2Place(shown: Meta[], wide: boolean): number {
+  const resting = shown.findIndex((m) => m.key === "resting_heart_rate");
+  if (resting < 0) return shown.length;
+  return wide ? Math.min(shown.length, resting + firstRow(shown.length + 1)) : resting + 1;
+}
 
 export function Health() {
   const range = useRange();
@@ -173,6 +184,11 @@ export function Health() {
   const { data, error, stale } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`, true);
   const year = range.kind === "year";
   const shown = data ? METRICS.filter((m) => data.metrics[m.key]?.days.length) : [];
+  const vo2 = data?.vo2max ?? [];
+  const count = shown.length + (vo2.length > 0 ? 1 : 0);
+  const place = vo2.length > 0 ? vo2Place(shown, wide) : -1;
+  const spanAt = (i: number) => spanOf(i, count);
+  const vo2Card = place >= 0 && <Vo2Card days={vo2} className={`m6 d${wide ? spanAt(place) : 6}`} />;
   const scores: Point[] = data ? data.sleep.flatMap((n) => (n.score === null ? [] : [[n.date, n.score] as Point])) : [];
 
   return (
@@ -190,7 +206,7 @@ export function Health() {
           <Days active={day.active} offset={dayOffset} onPick={pickDay} />
         </section>
         {day.active ? (
-          <div className={board}>{openLatest && dayOffset > 0 && <p className="sub">היום עוד לא סונכרן, ולכן מוצג היום האחרון שיש לו נתונים: {dayLabel(dayOffset)}.</p>}<HealthDay offset={dayOffset} onLatest={openLatest} /></div>
+          <div className={board}>{openLatest && dayOffset > 0 && <p className="sub">היום עוד לא סונכרן, ולכן מוצג היום האחרון שיש לו נתונים: {dayLabel(dayOffset)}.</p>}<HealthDay offset={dayOffset} vo2max={vo2} onLatest={openLatest} /></div>
         ) : (
           <div className={board} aria-busy={stale} style={stale ? ({ opacity: 0.55 } as CSSProperties) : undefined}>
             {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} explain={m.explain} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}
@@ -203,8 +219,12 @@ export function Health() {
               />
             )}
             {shown.map((m, i) => (
-              <MetricCard key={m.key} span={wide ? spanOf(i, shown.length) : undefined} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
+              <Fragment key={m.key}>
+                {i === place && vo2Card}
+                <MetricCard span={wide ? spanAt(place >= 0 && i >= place ? i + 1 : i) : undefined} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
+              </Fragment>
             ))}
+            {place === shown.length && vo2Card}
             {data && shown.length === 0 && (
               <EmptyState
                 card icon="heart" title="אין מדדים בתקופה הזו"

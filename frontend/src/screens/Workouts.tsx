@@ -18,6 +18,7 @@ import { MuscleMap, type MuscleSummary } from "../components/MuscleMap";
 import { MonthMuscles } from "../components/MuscleSheet";
 import { RangeSelector } from "../components/RangeSelector";
 import { ScheduleCard } from "../components/ScheduleCard";
+import { WeekCard } from "../components/WeekCard";
 import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY, type Delta } from "../components/ui";
 import { distance, fmt, watchTime, when } from "../format";
@@ -32,8 +33,8 @@ import { SPORTS, sportOf } from "../sports";
 import "./onepage.css";
 
 /*
- * Top to bottom: the week's plan, the last workout (with its muscles, when it
- * was strength), the load, the period's totals, the list, and the year.
+ * On a phone, top to bottom: the week, the load, the list, and the year. On a
+ * computer the period's totals and hours join them, and everything is one screen.
  */
 
 type Totals = { workouts: number; distance_km: number; hours: number; elevation_m: number };
@@ -81,7 +82,7 @@ function LastWorkout() {
 function Num({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <div className="glass-tile">
-      <div className="big"><bdi className="num" dir="auto">{value}</bdi>{unit && <> <small>{unit}</small></>}</div>
+      <div className="big"><bdi className="num" dir={/^-?\d+$/.test(value) ? "ltr" : "auto"}>{value}</bdi>{unit && <> <small>{unit}</small></>}</div>
       <div className="sub">{label}</div>
     </div>
   );
@@ -113,7 +114,7 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
     <Card
       id={only ? undefined : "workouts-form"} title="כושר, עייפות ו־Form" icon="pulse" explain={only === "form" ? "form" : "fitness"}
       caption={week ? "6 השבועות האחרונים" : undefined}
-      read={day && (only === "form"
+      read={day && only && (only === "form"
         ? <><b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b><span className="sub">Form {at === null ? "היום" : date}</span></>
         : <><b><bdi dir="ltr" className="num">{Math.round(day.fitness)}</bdi></b><span className="sub">כושר {at === null ? "היום" : date}, עייפות <bdi className="num">{Math.round(day.fatigue)}</bdi></span></>)}
     >
@@ -121,9 +122,16 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
         <EmptyState icon="pulse" text="עוד אין אימונים עם עומס. אימון עם דופק מהשעון יתחיל למלא את הגרף." />
       ) : (
         <div className="fill" style={stale ? { opacity: 0.55 } : undefined}>
+          {!only && day && (
+            <div className="numbers three load-now">
+              <Num label={`כושר ${at === null ? "היום" : date}`} value={String(Math.round(day.fitness))} />
+              <Num label="עייפות" value={String(Math.round(day.fatigue))} />
+              <Num label="Form" value={String(Math.round(day.form))} />
+            </div>
+          )}
           {only !== "form" && <Chart build={buildFitness} height={only ? "fill" : 210} group="load" onPointer={setAt} label="כושר ועייפות לאורך התקופה" />}
           {only !== "form" && <Switches items={LOAD_SERIES} hidden={hidden} onToggle={toggle} />}
-          {!only && <div className="ch has-explain form-head"><h4 className="ct">Form</h4>{day && <b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b>}<Explain of="form" /></div>}
+          {!only && <div className="ch has-explain form-head"><h4 className="ct">Form</h4><Explain of="form" /></div>}
           {only !== "fitness" && <Chart build={buildForm} height={only ? "fill" : 140} group="load" onPointer={setAt} label="Form לאורך התקופה" />}
         </div>
       )}
@@ -313,60 +321,57 @@ function Charts({ summary, load, calendar, kind, stale }: {
 
 // --- the screen ------------------------------------------------------------------------------
 
+const FAILED = <EmptyState card icon="alert" title="חלק מהנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />;
+
 export function Workouts() {
+  const wide = useWide();
+  return (
+    <>
+      <PageHeader title="אימונים" subtitle="התוכנית, העומס וכל מה שכבר בוצע." />
+      <HistoryBanner />
+      {wide ? <Desk /> : <Phone />}
+    </>
+  );
+}
+
+function Desk() {
   const range = useRange();
   const board = useBoard("workouts");
   const query = `kind=${range.kind}&offset=${range.offset}`;
   const summary = useApi<Summary>(`/api/workouts?${query}`);
   const load = useApi<Load>(`/api/load?${query}`, true);
   const calendar = useApi<Calendar>("/api/calendar");
-  const failed = (summary.error || load.error) && (
-    <EmptyState card icon="alert" title="חלק מהנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />
-  );
-
-  if (useWide()) {
-    return (
-      <>
-        <PageHeader title="אימונים" subtitle="התוכנית, העומס וכל מה שכבר בוצע." />
-        <HistoryBanner />
-        <div className={`${board} onepage train`}>
-          <ScheduleCard />
-          <RangeSelector />
-          <div className="train-main">
-            {failed || (
-              <>
-                <Totals data={summary.data} kind={range.kind} />
-                <Charts summary={summary.data} load={load.data} calendar={calendar.data} kind={range.kind} stale={load.stale} />
-              </>
-            )}
-          </div>
-          <ActivityList id="workouts-list" footer={<ManualEntry />} />
-        </div>
-      </>
-    );
-  }
-
   return (
-    <>
-      <PageHeader title="אימונים" subtitle="התוכנית, העומס וכל מה שכבר בוצע." />
-      <HistoryBanner />
-      <div className={board}>
-        <ScheduleCard />
-        <LastWorkout />
-        <RangeSelector />
-        {failed}
-        {!load.error && <LoadCard days={load.data?.days} week={range.kind === "week"} stale={load.stale} />}
-        {!summary.error && (
+    <div className={`${board} onepage train`}>
+      <ScheduleCard />
+      <RangeSelector />
+      <div className="train-main">
+        {summary.error || load.error ? FAILED : (
           <>
             <Totals data={summary.data} kind={range.kind} />
-            <SportBars hours={summary.data?.hours_by_sport} />
-            <HoursCard data={summary.data} kind={range.kind} />
+            <Charts summary={summary.data} load={load.data} calendar={calendar.data} kind={range.kind} stale={load.stale} />
           </>
         )}
-        <ActivityList id="workouts-list" footer={<ManualEntry />} />
-        {!calendar.error && <HeatCard data={calendar.data} />}
-        {!calendar.error && <YearCard data={calendar.data} />}
       </div>
-    </>
+      <ActivityList id="workouts-list" footer={<ManualEntry />} />
+    </div>
+  );
+}
+
+/** A phone gets the essentials only. The rest of the charts are on the website, on a computer. */
+function Phone() {
+  const range = useRange();
+  const board = useBoard("workouts");
+  const load = useApi<Load>(`/api/load?kind=${range.kind}&offset=${range.offset}`, true);
+  const calendar = useApi<Calendar>("/api/calendar");
+  return (
+    <div className={board}>
+      <WeekCard />
+      <RangeSelector />
+      {load.error ? FAILED : <LoadCard days={load.data?.days} week={range.kind === "week"} stale={load.stale} />}
+      <ActivityList id="workouts-list" footer={<ManualEntry />} />
+      {!calendar.error && <HeatCard data={calendar.data} />}
+      {!calendar.error && <YearCard data={calendar.data} />}
+    </div>
   );
 }

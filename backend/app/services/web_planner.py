@@ -35,6 +35,7 @@ from app.services.plan_view import day_label, discipline_label
 from app.services.schedule import DONE, MISSED, activity_family, week_schedule
 from app.services.workout_files import FORMATS, FileError, available_formats
 from app.services.workout_schema import ALLOWED_ENDS, ALLOWED_TARGETS, estimated_seconds, parse_workout
+from app.services.workout_stats import dashboard_sport
 from app.services.workout_view import SPORT_LABELS, describe
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,21 @@ def pick_days(today: Optional[date] = None) -> list[dict]:
     ]
 
 
+def _done(a: Activity) -> dict:
+    """A finished workout: enough to list it, and for a tap to open it."""
+    return {
+        "id": a.id,
+        "label": type_label(a.activity_type),
+        "name": a.activity_name or "",
+        "sport": dashboard_sport(a.activity_type),
+        "start": a.start_time.isoformat(),
+        "seconds": round(a.duration_seconds or 0),
+        "minutes": round((a.duration_seconds or 0) / 60) or None,
+        "km": round(a.distance_meters / 1000, 1) if a.distance_meters and a.distance_meters > 100 else None,
+        "manual": a.source == SOURCE_MANUAL,
+    }
+
+
 def schedule(session: Session, user_id: int, offset: int) -> dict:
     offset = max(OLDEST_WEEK, min(NEWEST_WEEK, offset))
     today = clock.today()
@@ -79,6 +95,7 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
         unmatched = list(day.done)
         planned = []
         for workout, state in day.planned:
+            match = None
             if state == DONE:
                 match = next((a for a in unmatched if activity_family(a.activity_type) == workout.sport), None)
                 if match is not None:
@@ -87,8 +104,11 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
             planned.append({
                 "id": workout.id,
                 "name": workout.name,
+                "sport": workout.sport,
                 "emoji": emoji,
                 "state": state,
+                # The activity that fulfilled it: what a tap on a done workout opens.
+                "activity": _done(match) if match is not None else None,
                 "on_watch": workout.status == STATUS_SENT,
                 "can_send": (
                     state not in (DONE, MISSED)
@@ -104,16 +124,7 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
             "short": day.day.strftime("%d.%m"),
             "is_today": day.day == today,
             "is_past": day.day < today,
-            "done": [
-                {
-                    "id": a.id,
-                    "label": type_label(a.activity_type),
-                    "minutes": round((a.duration_seconds or 0) / 60) or None,
-                    "km": round(a.distance_meters / 1000, 1) if a.distance_meters and a.distance_meters > 100 else None,
-                    "manual": a.source == SOURCE_MANUAL,
-                }
-                for a in unmatched
-            ],
+            "done": [_done(a) for a in unmatched],
             "planned": planned,
             "template": [
                 {"label": discipline_label(disc).split(" ", 1)[0], "title": s.title, "rest": s.is_rest}

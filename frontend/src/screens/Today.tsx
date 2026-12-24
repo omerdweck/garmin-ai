@@ -418,7 +418,7 @@ function More({ data }: { data: TodayData }) {
       value: <bdi dir="ltr" className="num">{Math.round(m.fitness)} / {Math.round(m.fatigue)}</bdi>, sub: data.load_balance?.word ?? "",
     });
   }
-  if (m?.vo2_max != null) cells.push({ icon: "lungs", label: "VO2max", go: () => nav.openTab("goals", "goals-vo2"), value: <span className="num">{Math.round(m.vo2_max * 10) / 10}</span>, sub: "לפי Garmin" });
+  if (m?.vo2_max != null) cells.push({ icon: "lungs", label: "VO2max", go: () => nav.openTab("health", "health-vo2"), value: <span className="num">{Math.round(m.vo2_max * 10) / 10}</span>, sub: "לפי Garmin" });
   if (m?.race) {
     const days = m.race.days_left;
     cells.push({ icon: "trophy", label: "התחרות הבאה", go: () => nav.openTab("goals"), value: days === 0 ? "היום" : days === 1 ? "מחר" : <><span className="num">{days}</span> <small>ימים</small></>, sub: m.race.name });

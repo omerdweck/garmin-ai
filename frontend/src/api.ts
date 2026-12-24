@@ -381,9 +381,23 @@ export const settingsApi = {
 // --- the training week, calories and manual workouts -------------------------------
 
 export type PickDay = { date: string; label: string };
+export type DoneItem = {
+  id: number;
+  label: string;
+  name: string;
+  sport: string;
+  start: string;
+  seconds: number;
+  minutes: number | null;
+  km: number | null;
+  manual: boolean;
+};
 export type PlannedItem = {
   id: number;
   name: string;
+  sport: string;
+  /** The workout that fulfilled it, once it was done. */
+  activity: DoneItem | null;
   emoji: string;
   state: "planned" | "done" | "missed";
   on_watch: boolean;
@@ -396,7 +410,7 @@ export type ScheduleDay = {
   short: string;
   is_today: boolean;
   is_past: boolean;
-  done: { id: number; label: string; minutes: number | null; km: number | null; manual: boolean }[];
+  done: DoneItem[];
   planned: PlannedItem[];
   template: { label: string; title: string; rest: boolean }[];
 };

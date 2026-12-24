@@ -100,6 +100,7 @@ const getHealth = (q) => {
       score: 58 + Math.round(rnd(i + 7) * 36), bed: "23:24", wake: "06:48",
     })),
     sleep_last_week_hours: none ? null : 6.9, sleep_alerts: [],
+    vo2max: none ? [] : series(40, (i) => i).map(([, i]) => [ago((39 - i) * 9), +(48 + i * 0.09 + rnd(i) * 0.6).toFixed(1)]),
   };
 };
 const getDay = (q) => {
@@ -196,6 +197,7 @@ const getLoad = (q) => {
     return { date: ago(n - 1 - i), load, fitness: +fit.toFixed(1), fatigue: +fat.toFixed(1), form: +(fit - fat).toFixed(1) };
   }) };
 };
+const doneAt = (d, i, p) => ({ id: i + 1, label: p[0], name: p[0], sport: p[1], start: `${iso(d)}T07:20:00`, seconds: p[2] * 60, minutes: p[2], km: p[1] === "running" ? 8 : null, manual: i === 1 });
 const getSchedule = (q) => {
   const offset = Number(q.get("offset") ?? 0);
   const names = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -206,8 +208,8 @@ const getSchedule = (q) => {
       const past = iso(d) < ago(0);
       return {
         date: iso(d), name: names[i], short: `${d.getDate()}.${d.getMonth() + 1}`, is_today: iso(d) === ago(0), is_past: past,
-        done: p && past && state !== "empty" ? [{ id: i + 1, label: p[0], minutes: p[2], km: p[1] === "running" ? 8 : null, manual: i === 1 }] : [],
-        planned: p && !past && state !== "empty" ? [{ id: 50 + i, name: p[0], emoji: EMOJI[p[1]], state: "planned", on_watch: i === today, can_send: i !== today, files: ["fit"] }] : [],
+        done: p && past && state !== "empty" ? [doneAt(d, i, p), ...(i === 0 ? [doneAt(d, 2, ["שחיית סיבולת", "swimming", 40])] : [])] : [],
+        planned: p && !past && state !== "empty" ? [{ id: 50 + i, name: p[0], sport: p[1], activity: null, emoji: EMOJI[p[1]], state: "planned", on_watch: i === today, can_send: i !== today, files: ["fit"] }] : [],
         template: [],
       };
     }),
@@ -228,7 +230,6 @@ const getGoals = () => {
   return {
     goal_race: raceView(), week: none ? week().map((d) => ({ ...d, planned: [], done: [] })) : week(),
     races: none ? [] : race4.map(([key, label, s, drop]) => ({ key, label, days: trend(s, drop), now: s - drop, before: s - drop / 2 })),
-    vo2max: none ? [] : series(40, (i) => i).map(([, i]) => [ago((39 - i) * 9), +(48 + i * 0.09 + rnd(i) * 0.6).toFixed(1)]),
     plans: none ? [] : [{ discipline: "running", updated: ago(9) }, { discipline: "strength", updated: ago(21) }],
   };
 };

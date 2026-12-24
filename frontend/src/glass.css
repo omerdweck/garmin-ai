@@ -1339,7 +1339,8 @@ button.cell {
   .range-nav.stuck,
   .chat-input,
   .web-back,
-  .map-expand {
+  .map-expand,
+  .sheet.explain-sheet {
     background: var(--card) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -1369,7 +1370,8 @@ button.cell {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tabbar,
   .glass-seg,
-  .chat-input {
+  .chat-input,
+  .sheet.explain-sheet {
     background: var(--card);
   }
 }
@@ -1404,6 +1406,70 @@ button.cell {
 }
 
 /* ---- week, schedule ------------------------------------------------------ */
+
+.week-card .cell {
+  position: relative;
+  width: 100%;
+  min-height: 78px;
+  color: var(--muted);
+}
+
+.week-card .cell b {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.week-card :is(.done, .planned) .icon-svg {
+  color: var(--tone);
+}
+
+.week-card .done {
+  color: var(--text);
+  background: color-mix(in srgb, var(--tone) 16%, var(--tile));
+}
+
+/* More than one workout that day. */
+.week-card .cell small {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.week-card .week-pick .btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+}
+
+.week-card .week-pick .btn > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-total {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--muted);
+}
+
+.week-total b {
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.load-now {
+  margin-bottom: 12px;
+}
 
 .week-pick {
   display: grid;
@@ -1859,7 +1925,7 @@ button.cell {
 .explain-sheet dt {
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--text);
 }
 
 .explain-sheet dd {
@@ -1885,15 +1951,42 @@ button.cell {
   }
 }
 
+/* In the middle of a phone's screen, with the page still showing around it and through it. */
 @media (max-width: 699px) {
   .sheet.explain-sheet {
-    inset: auto 0 0;
-    width: 100%;
-    max-height: 80dvh;
-    margin: 0;
-    padding: 18px 20px calc(20px + var(--safe-bottom));
-    border-radius: var(--radius) var(--radius) 0 0;
+    inset: 0;
+    width: min(380px, 100vw - 32px);
+    height: fit-content;
+    max-height: min(76dvh, 100dvh - 48px - var(--safe-top) - var(--safe-bottom));
+    margin: auto;
+    padding: 20px;
+    transform-origin: center;
   }
+
+  .sheet.explain-sheet::backdrop {
+    background: rgba(10, 10, 12, 0.1);
+  }
+}
+
+/*
+ * Liquid glass: a clear pane that takes the colors behind it, a mirror streak
+ * across its face, and a rim that catches the light at two corners. The tint
+ * is only as strong as the text needs.
+ */
+.sheet.explain-sheet {
+  border-radius: 28px;
+  scrollbar-width: none;
+  background:
+    linear-gradient(128deg, var(--pane-shine) 0%, transparent 26%, transparent 58%, var(--pane-streak) 72%, transparent 86%),
+    var(--pane);
+  -webkit-backdrop-filter: blur(14px) saturate(200%) brightness(var(--pane-lift));
+  backdrop-filter: blur(14px) saturate(200%) brightness(var(--pane-lift));
+  box-shadow:
+    inset 0 0 0 1px var(--pane-rim),
+    inset 1.5px 1.5px 1px -0.5px var(--pane-glint),
+    inset -1.5px -1.5px 1px -0.5px var(--pane-glint),
+    inset 0 0 22px var(--pane-rim),
+    0 24px 60px -16px rgba(0, 0, 0, 0.4);
 }
 
 /* A length grows from the left, like every chart on the page. */

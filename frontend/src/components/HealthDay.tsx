@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
-import { dayLine, SLEEP_STAGES } from "../charts/healthCharts";
+import { dayLine, SLEEP_STAGES, type Point } from "../charts/healthCharts";
 import type { ExplainKey } from "../explanations";
 import { g } from "../gender";
 import { useCountUp } from "../hooks/useCountUp";
@@ -9,6 +9,7 @@ import { useWide } from "../hooks/useWide";
 import { getLatestDay, useHealthDay, type Day, type Night, type TimePoint, type Totals } from "../hooks/useHealthDay";
 import { Card, ChartPlaceholder, EmptyState } from "./ui";
 import { Icon, type IconName } from "./icons";
+import { Vo2Card } from "./Vo2Card";
 import { Hypnogram } from "./marks";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
@@ -103,9 +104,9 @@ function Vitals({ day }: { day: Day }) {
 // Charts of one day move their markers together.
 const GROUP = "health-day";
 
-function CurveCard({ id, title, icon, caption, explain, note, chart, points, unit, rest, restLabel, wide, height = 170 }: {
+function CurveCard({ id, title, icon, caption, explain, note, chart, points, unit, rest, restLabel, wide, height = 170, span = 6 }: {
   id: string; title: string; icon: IconName; caption?: string; explain: ExplainKey; note?: ReactNode; chart: (p: Palette) => ChartOption;
-  points: TimePoint[]; unit: string; rest: number | null; restLabel: string; wide?: boolean; height?: number;
+  points: TimePoint[]; unit: string; rest: number | null; restLabel: string; wide?: boolean; height?: number; span?: 4 | 6;
 }) {
   const [at, setAt] = useState<number | null>(null);
   const fill = useWide();
@@ -114,7 +115,7 @@ function CurveCard({ id, title, icon, caption, explain, note, chart, points, uni
   const hit = near && at !== null && Math.abs(near[0] - at) <= 20 * 60_000 ? near : null;
   return (
     <Card
-      id={`day-${id}`} title={title} icon={icon} caption={caption} explain={explain} className={wide ? "m12 d6" : "m6 d6"}
+      id={`day-${id}`} title={title} icon={icon} caption={caption} explain={explain} className={`${wide ? "m12" : "m6"} d${span}`}
       read={points.length > 0 && (
         <><b><bdi dir="ltr"><span className="num">{at === null ? n(rest) : hit ? n(hit[1]) : "—"}</span> <small>{unit}</small></bdi></b><span className="sub">{at === null ? restLabel : hhmm(hit?.[0] ?? at)}</span></>
       )}
@@ -130,8 +131,9 @@ function CurveCard({ id, title, icon, caption, explain, note, chart, points, uni
 /**
  * `onLatest`: given while the tab opened on today by itself. When today has
  * nothing yet (before the morning's sync), it is told which day does.
+ * `vo2max`: the last year of it, under the heart rate.
  */
-export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (offset: number) => void }) {
+export function HealthDay({ offset, vo2max, onLatest }: { offset: number; vo2max: Point[]; onLatest?: (offset: number) => void }) {
   const { day, error, loading, retry } = useHealthDay(offset);
   const wide = useWide();
   const nothing = !loading && (error !== undefined || !!day?.empty);
@@ -176,6 +178,9 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
   }
 
   const s = day.summary;
+  // One screen on a computer: with VO2max, the last row holds three, and it is the one under the heart rate.
+  const vo2 = vo2max.length > 0 && <Vo2Card days={vo2max} className="m12 d4" />;
+  const last = vo2 ? 4 : 6;
   const seen = offset === 0 && day.last_reading_at !== null ? hhmm(day.last_reading_at) : null;
   return (
     <div className="board" style={loading ? { opacity: 0.55 } : undefined} aria-busy={loading}>
@@ -186,16 +191,18 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
         explain="heartDay"
         note={s.resting_hr !== null && <span><i className="swatch" style={{ background: "var(--sport-swimming)", opacity: 0.6 }} />דופק המנוחה של היום: <span className="num">{s.resting_hr}</span></span>}
       />
+      {!wide && vo2}
       <CurveCard
         id="battery" title="Body Battery" icon="battery" points={day.battery} chart={batteryChart} unit="/100" rest={s.battery_now} restLabel="עכשיו"
         explain="batteryDay" caption={s.battery_charged !== null && s.battery_drained !== null ? `נטען ${s.battery_charged}, נפרק ${s.battery_drained}` : undefined}
       />
+      {wide && vo2}
       <CurveCard
-        id="stress" title="Stress" icon="gauge" points={day.stress} chart={stressChart} unit="/100" rest={s.avg_stress} restLabel="ממוצע היום"
+        id="stress" title="Stress" icon="gauge" span={last} points={day.stress} chart={stressChart} unit="/100" rest={s.avg_stress} restLabel="ממוצע היום"
         explain="stress"
       />
       <CurveCard
-        id="steps" title="צעדים" icon="steps" wide height={150} points={day.steps} chart={stepsChart} unit="" rest={s.steps} restLabel="היום"
+        id="steps" title="צעדים" icon="steps" wide span={last} height={150} points={day.steps} chart={stepsChart} unit="" rest={s.steps} restLabel="היום"
         explain="stepsDay"
       />
       {!wide && <TotalsCard s={s} />}

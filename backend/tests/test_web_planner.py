@@ -58,8 +58,29 @@ def test_the_week_shows_what_was_done_and_planned(client, admin_db, outbox):
     assert len(week["days"]) == 7 and week["offset"] == 0
     day = next(d for d in week["days"] if d["is_today"])
     assert [p["id"] for p in day["planned"]] == [planned.id]
+    assert day["planned"][0]["activity"] is None
+    assert day["done"][0]["sport"] == "cycling" and day["done"][0]["seconds"] == 3600
     assert day["done"][0]["km"] == 25.0 and day["done"][0]["manual"] is True
     assert len(week["pick_days"]) == web_planner.PICKABLE_DAYS
+
+
+def test_a_planned_workout_that_was_done_names_its_activity(client, admin_db, outbox):
+    """The phone opens the workout itself from the week, so a finished plan has to lead to it."""
+    me = _logged_in(client, admin_db, outbox)
+    today = clock.today()
+    planned = _kept(admin_db, me, today)
+    run = Activity(user_id=me, garmin_activity_id=77, activity_type="running", activity_name="ריצת בוקר",
+                   start_time=datetime.combine(today, datetime.min.time()) + timedelta(hours=7),
+                   duration_seconds=1800, distance_meters=5000)
+    admin_db.add(run)
+    admin_db.commit()
+
+    day = next(d for d in client.get("/api/schedule").json()["days"] if d["is_today"])
+    assert day["done"] == []  # shown once, as the planned one
+    [item] = day["planned"]
+    assert (item["id"], item["state"], item["sport"]) == (planned.id, "done", "running")
+    assert (item["activity"]["id"], item["activity"]["name"], item["activity"]["seconds"]) == (run.id, "ריצת בוקר", 1800)
+    assert item["activity"]["sport"] == "running" and item["activity"]["manual"] is False
 
 
 def test_the_week_range_is_limited(client, admin_db, outbox):

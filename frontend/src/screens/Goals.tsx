@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Chart, type Palette } from "../charts/Chart";
-import { clock, nearestDay, raceTrend, vo2Trend, type Point } from "../charts/healthCharts";
+import { clock, nearestDay, raceTrend, type Point } from "../charts/healthCharts";
 import { GoalRace, type Race as GoalRaceData } from "../components/GoalRace";
 import { Icon } from "../components/icons";
 import { Card, EmptyState, PageHeader, RETRY } from "../components/ui";
@@ -13,12 +13,12 @@ import { tg } from "../telegram";
 import { sportOf } from "../sports";
 import "./goals.css";
 
-/* The goal race, how this week is going, Garmin's predictions, VO2max and the plans. */
+/* The goal race, how this week is going, Garmin's predictions and the plans. */
 
 type Race = { key: string; label: string; days: Point[]; now: number; before: number };
 type Goals = {
   goal_race: GoalRaceData | null;
-  races: Race[]; vo2max: Point[]; week: WeekDay[]; plans: { discipline: string; updated: string }[];
+  races: Race[]; week: WeekDay[]; plans: { discipline: string; updated: string }[];
 };
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "short", year: "numeric" });
@@ -56,21 +56,6 @@ function RaceCard({ race }: { race: Race }) {
   );
 }
 
-function Vo2Card({ days }: { days: Point[] }) {
-  const wide = useWide();
-  const build = useCallback((p: Palette) => vo2Trend(p, days, p.orange), [days]);
-  const [at, setAt] = useState<number | null>(null);
-  const point = at === null ? days[days.length - 1] : nearestDay(days, at);
-  return (
-    <Card
-      title="VO2max" icon="lungs" id="goals-vo2" className="goals-vo2" explain="vo2max"
-      read={<><b className="num">{point[1]}</b><span className="sub">{at === null ? "עכשיו" : shortDate(point[0])}</span></>}
-    >
-      <Chart build={build} height={wide ? "fill" : 150} onPointer={(_, ms) => setAt(ms)} label="VO2max לאורך השנה" />
-    </Card>
-  );
-}
-
 function Plans({ plans }: { plans: Goals["plans"] }) {
   const nav = useNav();
   return (
@@ -104,7 +89,6 @@ export function Goals() {
           <>
             <GoalRace race={data.goal_race} />
             <WeekCard week={data.week} />
-            {data.vo2max.length > 0 && <Vo2Card days={data.vo2max} />}
             {data.races.length > 0 && <div className="forecasts">{data.races.map((race) => <RaceCard key={race.key} race={race} />)}</div>}
             <Plans plans={data.plans} />
           </>

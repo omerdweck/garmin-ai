@@ -163,6 +163,17 @@ def test_records_recompute_milestones_from_workouts(client, session, make_user, 
     assert body["year"]["workouts"] == 6 and body["year"]["top_sport"] == "running"
 
 
+def test_health_carries_a_year_of_vo2max_whatever_the_period(client, session, make_user):
+    user = make_user()
+    day(session, user, TODAY - timedelta(days=400), vo2_max=44.0)
+    day(session, user, TODAY - timedelta(days=200), vo2_max=48.0)
+    day(session, user, TODAY - timedelta(days=1), resting_heart_rate=50)
+    day(session, user, TODAY, vo2_max=51.5)
+    session.commit()
+    body = client.get("/api/health-metrics?kind=week", headers=headers(user)).json()
+    assert body["vo2max"] == [[(TODAY - timedelta(days=200)).isoformat(), 48.0], [TODAY.isoformat(), 51.5]]
+
+
 def test_each_endpoint_answers_for_its_own_user_only(client, session, make_user, make_activity):
     me, other = make_user(), make_user()
     day(session, other, TODAY, body_battery_high=90, race_predict_5k_seconds=1300)

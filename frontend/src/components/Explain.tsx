@@ -21,8 +21,8 @@ function beside(mark: DOMRect): CSSProperties {
 
 /**
  * The small question mark at the top left of a chart. It opens a bubble
- * beside it on a computer and a sheet at the bottom on a phone. A dialog
- * either way: it closes on Escape and on a press outside.
+ * beside it on a computer, and in the middle of the screen on a phone. Clear
+ * glass over the page, and a dialog either way: it closes on Escape and on a press outside.
  */
 export function Explain({ of }: { of: ExplainKey }) {
   const [place, setPlace] = useState<CSSProperties | null>(null);
