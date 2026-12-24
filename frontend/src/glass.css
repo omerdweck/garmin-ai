@@ -1737,15 +1737,14 @@ button.cell {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap);
-    align-items: start;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .coach-detail {
-    position: sticky;
-    top: 24px;
+    align-self: start;
     display: grid;
     gap: 12px;
-    max-height: calc(100vh - 48px);
+    max-height: 100%;
     overflow: auto;
   }
 
@@ -1757,20 +1756,6 @@ button.cell {
     grid-template-columns: minmax(0, 1fr) 340px;
   }
 
-  /* Alone, the conversation keeps a line length that can be read. */
-  .coach-layout:not(.with-detail) .bubble {
-    max-width: min(82%, 720px);
-  }
-
-  .health > .dates {
-    position: sticky;
-    top: 24px;
-    align-self: start;
-  }
-
-  .dates .day {
-    min-height: 46px;
-  }
 }
 
 /* ---- activity page ------------------------------------------------------------ */
@@ -1812,28 +1797,6 @@ button.cell {
 
 .records .big {
   font-weight: 700;
-}
-
-@media (min-width: 1000px) {
-  .coach-layout .chat {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    min-height: calc(100vh - 130px);
-  }
-
-  .coach-layout .chat-list {
-    padding-bottom: 20px;
-  }
-
-  .coach-layout .chat-input {
-    position: sticky;
-    inset-inline: auto;
-    bottom: 24px;
-    width: 100%;
-    max-width: none;
-    margin: auto 0 0;
-  }
 }
 
 .pl-items li {

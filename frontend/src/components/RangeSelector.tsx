@@ -58,7 +58,7 @@ export function RangeSelector({ day }: { day?: DayOption } = {}) {
   };
 
   return (
-    <>
+    <div className="range-row">
       <GlassSegmented
         className="range-seg"
         label="טווח"
@@ -80,6 +80,6 @@ export function RangeSelector({ day }: { day?: DayOption } = {}) {
           <Icon name="chevronLeft" size={20} />
         </button>
       </div>
-    </>
+    </div>
   );
 }

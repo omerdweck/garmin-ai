@@ -4,6 +4,7 @@ import type { ChartOption } from "../charts/echarts";
 import { dayLine, SLEEP_STAGES } from "../charts/healthCharts";
 import { g } from "../gender";
 import { useCountUp } from "../hooks/useCountUp";
+import { useWide } from "../hooks/useWide";
 import { getLatestDay, useHealthDay, type Day, type Night, type TimePoint, type Totals } from "../hooks/useHealthDay";
 import { Card, ChartPlaceholder, EmptyState } from "./ui";
 import { Icon, type IconName } from "./icons";
@@ -29,10 +30,10 @@ function Stat({ label, value, unit, sub }: { label: string; value: string; unit?
   );
 }
 
-function TotalsCard({ s }: { s: Totals }) {
+function TotalsCard({ s, caption }: { s: Totals; caption?: string }) {
   const goal = s.steps !== null && s.step_goal ? `${Math.round((s.steps / s.step_goal) * 100)}% מהיעד (${n(s.step_goal)})` : undefined;
   return (
-    <Card id="day-totals" title="סיכום היום" icon="calendarCheck">
+    <Card id="day-totals" title="סיכום היום" icon="calendarCheck" caption={caption}>
       <div className="pair day-totals">
         <Stat label="צעדים" value={n(s.steps)} sub={goal} />
         <Stat label="מרחק" value={s.distance_m === null ? "—" : (s.distance_m / 1000).toFixed(1)} unit="ק״מ" />
@@ -49,20 +50,21 @@ function TotalsCard({ s }: { s: Totals }) {
 
 function SleepCard({ night }: { night: Night | null }) {
   const [reading, setReading] = useState<ReactNode | null>(null);
+  const wide = useWide();
   if (!night) {
-    return <Card id="day-sleep" title="הלילה" icon="moon" className="d8"><EmptyState icon="moon" text="לא נרשמה שינה בלילה שלפני היום הזה." /></Card>;
+    return <Card id="day-sleep" title="הלילה" icon="moon" className="d7"><EmptyState icon="moon" text="לא נרשמה שינה בלילה שלפני היום הזה." /></Card>;
   }
   const slept = `${hours(night.minutes)} שעות`;
   return (
     <Card
-      id="day-sleep" title="הלילה" icon="moon" className="d8"
+      id="day-sleep" title="הלילה" icon="moon" className="d7"
       caption={night.bed && night.wake ? `${g("ישנת", "ישנת", "שינה של")} ${slept}, מ־${night.bed} עד ${night.wake}` : `${g("ישנת", "ישנת", "שינה של")} ${slept}`}
       read={night.score !== null && (
         <><b><bdi dir="ltr"><span className="num">{night.score}</span> <small>/100</small></bdi></b><span className="sub">{night.qualifier ? `ציון ${QUALIFIER[night.qualifier] ?? ""}` : "ציון השינה"}</span></>
       )}
     >
       {night.timeline?.length ? (
-        <Hypnogram segments={night.timeline} onHover={setReading} />
+        <Hypnogram segments={night.timeline} laneHeight={wide ? Math.max(20, Math.min(34, 20 + (window.innerHeight - 720) / 12)) : undefined} onHover={setReading} />
       ) : (
         <div className="stage-bar" role="img" aria-label="שלבי השינה">
           {SLEEP_STAGES.map((st) => (night[st.key] > 0 ? <i key={st.key} style={{ flexGrow: night[st.key], background: st.color }} /> : null))}
@@ -105,19 +107,20 @@ function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLa
   points: TimePoint[]; unit: string; rest: number | null; restLabel: string; wide?: boolean; height?: number;
 }) {
   const [at, setAt] = useState<number | null>(null);
+  const fill = useWide();
   const near = at === null ? null : points.reduce<TimePoint | null>((best, pt) => (!best || Math.abs(pt[0] - at) < Math.abs(best[0] - at) ? pt : best), null);
   // Further than 20 minutes from a reading, the watch wasn't measuring.
   const hit = near && at !== null && Math.abs(near[0] - at) <= 20 * 60_000 ? near : null;
   return (
     <Card
-      id={`day-${id}`} title={title} icon={icon} caption={caption} className={wide ? "m12 d12" : "m6 d6"}
+      id={`day-${id}`} title={title} icon={icon} caption={caption} className={wide ? "m12 d6" : "m6 d6"}
       read={points.length > 0 && (
         <><b><bdi dir="ltr"><span className="num">{at === null ? n(rest) : hit ? n(hit[1]) : "—"}</span> <small>{unit}</small></bdi></b><span className="sub">{at === null ? restLabel : hhmm(hit?.[0] ?? at)}</span></>
       )}
     >
       {points.length === 0
         ? <EmptyState icon={icon} text="אין מדידות ביום הזה." />
-        : <Chart build={chart} height={height} group={GROUP} onPointer={(_, value) => setAt(value)} label={`${title} לאורך היום`} />}
+        : <Chart build={chart} height={fill ? "fill" : height} group={GROUP} onPointer={(_, value) => setAt(value)} label={`${title} לאורך היום`} />}
     </Card>
   );
 }
@@ -128,6 +131,7 @@ function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLa
  */
 export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (offset: number) => void }) {
   const { day, error, loading, retry } = useHealthDay(offset);
+  const wide = useWide();
   const nothing = !loading && (error !== undefined || !!day?.empty);
   useEffect(() => {
     if (!nothing || !onLatest) return;
@@ -170,10 +174,11 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
   }
 
   const s = day.summary;
+  const seen = offset === 0 && day.last_reading_at !== null ? hhmm(day.last_reading_at) : null;
   return (
     <div className="board" style={loading ? { opacity: 0.55 } : undefined} aria-busy={loading}>
       <SleepCard key={day.start} night={day.sleep} />
-      <Vitals day={day} />
+      {wide ? <div className="day-numbers d5"><Vitals day={day} /><TotalsCard s={s} caption={seen ? `השעון העביר נתונים לאחרונה ב־${seen}` : undefined} /></div> : <Vitals day={day} />}
       <CurveCard
         id="hr" title="דופק" icon="heart" wide height={200} points={day.hr} chart={hrChart} unit="bpm" rest={s.avg_hr} restLabel="ממוצע היום"
         caption="ממוצע של כל 5 דקות. הקו הבהיר: דופק המנוחה של היום."
@@ -190,10 +195,10 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
         id="steps" title="צעדים" icon="steps" wide height={150} points={day.steps} chart={stepsChart} unit="" rest={s.steps} restLabel="היום"
         caption="כל עמודה היא רבע שעה."
       />
-      <TotalsCard s={s} />
-      {offset === 0 && day.last_reading_at !== null && (
+      {!wide && <TotalsCard s={s} />}
+      {!wide && seen && (
         <p className="sub">
-          השעון העביר נתונים לאחרונה ב־<span className="num">{hhmm(day.last_reading_at)}</span>. מה שנמדד מאז יופיע אחרי שהוא יסתנכרן שוב עם Garmin Connect בטלפון.
+          השעון העביר נתונים לאחרונה ב־<span className="num">{seen}</span>. מה שנמדד מאז יופיע אחרי שהוא יסתנכרן שוב עם Garmin Connect בטלפון.
         </p>
       )}
     </div>

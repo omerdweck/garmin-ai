@@ -18,6 +18,7 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { AvatarSettings } from "../components/AvatarSettings";
 import { Icon } from "../components/icons";
 import { plain } from "../format";
 import { g, setGender } from "../gender";
@@ -61,7 +62,8 @@ function hourLabel(h: number) {
   return `${String(h).padStart(2, "0")}:00`;
 }
 
-export function Settings({ onLoggedOut, onDeleted, onLogout, onTelegram }: {
+export function Settings({ name, email, onLoggedOut, onDeleted, onLogout, onTelegram }: {
+  name: string; email?: string | null;
   onLoggedOut(): void; onDeleted(): void; onLogout(): void; onTelegram(): void;
 }) {
   const [data, setData] = useState<SettingsData | null>(null);
@@ -120,6 +122,11 @@ export function Settings({ onLoggedOut, onDeleted, onLogout, onTelegram }: {
         <p className="page-subtitle">השינויים כאן חלים גם בבוט בטלגרם</p>
       </header>
       {notice && <p className="settings-notice" role="status">{notice}</p>}
+
+      <section className="card settings-card">
+        <h2 className="ct"><Icon name="user" size={20} />תמונת הפרופיל</h2>
+        <AvatarSettings name={name} email={email} />
+      </section>
 
       <section className="card settings-card">
         <h2 className="ct"><Icon name="bell" size={20} />סיכומים</h2>

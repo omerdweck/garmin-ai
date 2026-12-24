@@ -62,6 +62,7 @@ export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }
       ) : rows.length === 0 ? (
         <EmptyState icon="watch" text="עוד אין אימונים. אחרי שהשעון יסתנכרן עם Garmin, הם יופיעו כאן." />
       ) : (
+        <div className="activity-scroll">
         <ul className="list activity-list">
           {rows.map((a) => {
             const sport = sportOf(a.sport);
@@ -83,11 +84,12 @@ export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }
             );
           })}
         </ul>
-      )}
-      {more && (
-        <button className="more" disabled={loading} onClick={() => load(rows?.at(-1)?.id)}>
-          {loading ? "טוען…" : "עוד אימונים"}
-        </button>
+        {more && (
+          <button className="more" disabled={loading} onClick={() => load(rows.at(-1)?.id)}>
+            {loading ? "טוען…" : "עוד אימונים"}
+          </button>
+        )}
+        </div>
       )}
       {footer}
       {muscles && <WorkoutMuscles activity={muscles} onClose={() => setMuscles(null)} />}

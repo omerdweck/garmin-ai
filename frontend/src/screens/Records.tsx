@@ -8,6 +8,7 @@ import { useCountUp } from "../hooks/useCountUp";
 import { useNav } from "../nav";
 import { useRange } from "../range";
 import { SPORTS, sportOf } from "../sports";
+import "./onepage.css";
 
 /* My year, the personal records, the next milestone, the split by sport, and the medals in order. */
 
@@ -77,7 +78,7 @@ function MyYear({ year }: { year: Records["year"] }) {
 function PersonalRecords({ data }: { data: Records }) {
   const { farthest, longest } = data.year;
   return (
-    <Card title="שיאים אישיים" icon="medal" caption="השיאים ש־Garmin רשמה, בכל הזמנים." className="d8 m12">
+    <Card title="שיאים אישיים" icon="medal" caption="השיאים ש־Garmin רשמה, בכל הזמנים." className="d7 m12 best-list">
       {data.personal_records.length ? (
         <ul className="records">
           {data.personal_records.map((r) => (
@@ -125,7 +126,7 @@ function SportSplit({ hours }: { hours: Record<string, number> }) {
   const shown = SPORTS.filter((s) => hours[s.key] > 0).sort((a, b) => hours[b.key] - hours[a.key]);
   if (!total) return null;
   return (
-    <Card title="לפי ענף" icon="bars" className="d6 m12" caption="איך מתחלקות שעות האימון של השנה.">
+    <Card title="לפי ענף" icon="bars" className="d4 m12" caption="איך מתחלקות שעות האימון של השנה.">
       <div className="hbars">
         {shown.map((s) => (
           <div key={s.key} className="row">
@@ -143,7 +144,7 @@ function SportSplit({ hours }: { hours: Record<string, number> }) {
 function Medals({ reached }: { reached: Records["reached"] }) {
   if (!reached.length) return null;
   return (
-    <Card title="מדליות" icon="trophy" className="d6 m12" caption="כל מה שכבר הושג, מהחדש לישן.">
+    <Card title="מדליות" icon="trophy" className="d4 m12" caption="כל מה שכבר הושג, מהחדש לישן.">
       <ol className="medals">
         {reached.map((r) => (
           <li key={`${r.text}${r.date}`}>
@@ -162,7 +163,7 @@ export function Records() {
   return (
     <>
       <PageHeader title="שיאים" subtitle="הטובים ביותר שלך, בכל ענף." />
-      <div className={board}>
+      <div className={`${board} onepage bests`}>
         {error && !data && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
         {!data && !error && <><div className="skeleton" style={{ height: 320 }} /><div className="skeleton" style={{ height: 260 }} /></>}
         {data && (

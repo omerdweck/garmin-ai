@@ -10,7 +10,9 @@ import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../compon
 import { g, useGender } from "../gender";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
+import { useWide } from "../hooks/useWide";
 import { useRange } from "../range";
+import "./onepage.css";
 
 type Metric = { days: Point[]; last_week: number | null; last_week_is_total: boolean; band: Band; alerts: Span[] };
 type Health = {
@@ -41,8 +43,9 @@ function dayAt(start: string, index: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }: {
-  data: Metric; meta: Meta; start: string; end: string; year: boolean; id?: string;
+/** `span`: its columns out of 12 in the wide layout, where the charts fill their row. */
+function MetricCard({ data, meta, start, end, year, span, id = `metric-${meta.key}` }: {
+  data: Metric; meta: Meta; start: string; end: string; year: boolean; span?: number; id?: string;
 }) {
   const build = useCallback(
     (p: Palette) => metricLine(p, { start, end, days: data.days, band: data.band, alerts: data.alerts, color: p.orange, year, unit: meta.unit }),
@@ -53,7 +56,7 @@ function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }:
   const value = day ? data.days.find(([d]) => d === day)?.[1] ?? null : data.last_week;
   return (
     <Card
-      id={id} title={meta.name} icon={meta.icon} caption={meta.caption} className="m6 d6"
+      id={id} title={meta.name} icon={meta.icon} caption={meta.caption} className={`m6 d${span ?? 6}`}
       read={(
         <>
           {/* "/100" reads left to right; inside Hebrew it would flip to "100/". */}
@@ -62,7 +65,7 @@ function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }:
         </>
       )}
     >
-      <Chart build={build} height={180} onPointer={setAt} label={`${meta.name} לאורך התקופה`} />
+      <Chart build={build} height={span ? "fill" : 180} onPointer={setAt} label={`${meta.name} לאורך התקופה`} />
       <div className="chart-notes">
         {data.band && <span><i className="swatch" style={{ background: "var(--sport-cycling)", opacity: 0.35 }} />הנורמה שלך: <bdi dir="ltr" className="num">{data.band.low}–{data.band.high}</bdi></span>}
         {data.alerts.length > 0 && <span><i className="swatch" style={{ background: "var(--bad)" }} />התראה מהמאמן</span>}
@@ -73,19 +76,19 @@ function MetricCard({ data, meta, start, end, year, id = `metric-${meta.key}` }:
 
 const SCORE: Meta = { key: "sleep_score", icon: "moon", name: "ציון השינה", caption: "הציון של Garmin לכל לילה.", unit: "/100" };
 
-function SleepCard({ data, year }: { data: Health; year: boolean }) {
+function SleepCard({ data, year, fill }: { data: Health; year: boolean; fill: boolean }) {
   const [hidden, toggle] = useHidden();
   const build = useCallback((p: Palette) => sleepStages(p, data.sleep, year, data.sleep_alerts, hidden), [data, year, hidden]);
   const last = data.sleep.at(-1);
   return (
     <Card
-      id="metric-sleep" title="שינה" icon="moon" className="m12 d12"
+      id="metric-sleep" title="שינה" icon="moon" className={fill ? "d7" : "m12"}
       caption={year ? "ממוצע לילה בכל שבוע, לפי שלבים." : "שעות בכל לילה, לפי שלבים."}
       read={<><b><span className="num">{data.sleep_last_week_hours ?? "—"}</span> <small>שעות</small></b><span className="sub">ממוצע השבוע שעבר</span></>}
     >
       {data.sleep.length ? (
         <>
-          <Chart build={build} height={210} label="שעות שינה לפי שלבים" />
+          <Chart build={build} height={fill ? "fill" : 210} label="שעות שינה לפי שלבים" />
           <Switches items={SLEEP_STAGES} hidden={hidden} onToggle={toggle} />
         </>
       ) : (
@@ -157,6 +160,9 @@ function Days({ active, offset, onPick }: { active: boolean; offset: number; onP
   );
 }
 
+/** Under the sleep row: the first three metrics share a row, and the rest share the next. */
+const spanOf = (i: number, count: number) => 12 / (i < 3 ? Math.min(3, count) : count - 3);
+
 const SIDE_PHOTO = { male: "gym-m", female: "gym-f", none: "gym-n" };
 const SIDE_FOCUS = { male: "50% 0%", female: "50% 60%", none: "50% 50%" };
 
@@ -164,6 +170,7 @@ export function Health() {
   const range = useRange();
   const gender = useGender();
   const board = useBoard("health");
+  const wide = useWide();
   const [day, dayOffset, pickDay, openLatest] = useDayOption();
   const { data, error, stale } = useApi<Health>(`/api/health-metrics?kind=${range.kind}&offset=${range.offset}`, true);
   const year = range.kind === "year";
@@ -179,7 +186,7 @@ export function Health() {
           : "הסיכום היומי של השעון, יום אחרי יום."}
       />
       <HistoryBanner />
-      <div className="health">
+      <div className="health onepage">
         <section className="dates card">
           <RangeSelector day={day} />
           <Days active={day.active} offset={dayOffset} onPick={pickDay} />
@@ -191,15 +198,15 @@ export function Health() {
           <div className={board} aria-busy={stale} style={stale ? ({ opacity: 0.55 } as CSSProperties) : undefined}>
             {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} caption={m.caption} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}
             {error && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
-            {data && <SleepCard data={data} year={year} />}
+            {data && <SleepCard data={data} year={year} fill={wide} />}
             {data && scores.length > 0 && (
               <MetricCard
-                meta={SCORE} start={data.start} end={data.end} year={year}
+                span={wide ? 5 : undefined} meta={SCORE} start={data.start} end={data.end} year={year}
                 data={{ days: scores, last_week: Math.round(scores.slice(-7).reduce((a, [, v]) => a + v, 0) / Math.min(7, scores.length)), last_week_is_total: false, band: null, alerts: data.sleep_alerts }}
               />
             )}
-            {shown.map((m) => (
-              <MetricCard key={m.key} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
+            {shown.map((m, i) => (
+              <MetricCard key={m.key} span={wide ? spanOf(i, shown.length) : undefined} data={data!.metrics[m.key]} meta={m} start={data!.start} end={data!.end} year={year} />
             ))}
             {data && shown.length === 0 && (
               <EmptyState

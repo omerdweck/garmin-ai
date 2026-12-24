@@ -10,6 +10,7 @@ import {
   type LoadDay,
 } from "../charts/workoutCharts";
 import { ActivityList, type ActivityRow } from "../components/ActivityList";
+import { GlassSegmented } from "../components/GlassSegmented";
 import { HistoryBanner } from "../components/HistoryBanner";
 import { Icon, type IconName } from "../components/icons";
 import { ManualEntry } from "../components/ManualEntry";
@@ -23,9 +24,11 @@ import { distance, fmt, watchTime, when } from "../format";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
 import { useCountUp } from "../hooks/useCountUp";
+import { useWide } from "../hooks/useWide";
 import { useNav } from "../nav";
 import { useRange } from "../range";
 import { SPORTS, sportOf } from "../sports";
+import "./onepage.css";
 
 /*
  * Top to bottom: the week's plan, the last workout (with its muscles, when it
@@ -97,7 +100,8 @@ const LOAD_SERIES = [
   { key: "fatigue", label: "עייפות (Fatigue)", color: "#f3e3d3" },
 ];
 
-function LoadCard({ days, week, stale }: { days: LoadDay[] | undefined; week: boolean; stale: boolean }) {
+/** `only`: one of the two charts, filling its place (the wide layout). */
+function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; week: boolean; stale: boolean; only?: "fitness" | "form" }) {
   const [hidden, toggle] = useHidden();
   const [at, setAt] = useState<number | null>(null);
   const buildFitness = useCallback((p: Palette) => fitnessFatigue(p, days ?? [], hidden), [days, hidden]);
@@ -106,20 +110,20 @@ function LoadCard({ days, week, stale }: { days: LoadDay[] | undefined; week: bo
   const date = day && new Date(`${day.date}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
   return (
     <Card
-      id="workouts-form" title="כושר, עייפות ו־Form" icon="pulse"
-      caption={`כושר נבנה לאורך כ־6 שבועות. עייפות היא השבוע האחרון.${week ? " מוצגים 6 השבועות האחרונים." : ""}`}
+      id={only ? undefined : "workouts-form"} title="כושר, עייפות ו־Form" icon="pulse"
+      caption={`${only === "form" ? "כושר פחות עייפות. מתחת לאפס הגוף סופג עבודה, ומתחת למינוס 30 הסיכון לפציעה עולה." : "כושר נבנה לאורך כ־6 שבועות. עייפות היא השבוע האחרון."}${week ? " מוצגים 6 השבועות האחרונים." : ""}`}
       read={day && <><b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b><span className="sub">Form {at === null ? "היום" : date}</span></>}
     >
       {!days ? <ChartPlaceholder height={350} /> : !days.length ? (
         <EmptyState icon="pulse" text="עוד אין אימונים עם עומס. אימון עם דופק מהשעון יתחיל למלא את הגרף." />
       ) : (
-        <div style={stale ? { opacity: 0.55 } : undefined}>
-          <Chart build={buildFitness} height={210} group="load" onPointer={setAt} label="כושר ועייפות לאורך התקופה" />
-          <Switches items={LOAD_SERIES} hidden={hidden} onToggle={toggle} />
-          <p className="sub" style={{ margin: "14px 0 0" }}>
+        <div className="fill" style={stale ? { opacity: 0.55 } : undefined}>
+          {only !== "form" && <Chart build={buildFitness} height={only ? "fill" : 210} group="load" onPointer={setAt} label="כושר ועייפות לאורך התקופה" />}
+          {only !== "form" && <Switches items={LOAD_SERIES} hidden={hidden} onToggle={toggle} />}
+          {!only && <p className="sub" style={{ margin: "14px 0 0" }}>
             Form הוא כושר פחות עייפות. מתחת לאפס הגוף סופג עבודה, ומתחת ל־<bdi dir="ltr" className="num">-30</bdi> הסיכון לפציעה עולה.
-          </p>
-          <Chart build={buildForm} height={140} group="load" onPointer={setAt} label="Form לאורך התקופה" />
+          </p>}
+          {only !== "fitness" && <Chart build={buildForm} height={only ? "fill" : 140} group="load" onPointer={setAt} label="Form לאורך התקופה" />}
         </div>
       )}
     </Card>
@@ -139,7 +143,7 @@ function Totals({ data, kind }: { data: Summary | null; kind: string }) {
     { icon: "mountain", label: "טיפוס", unit: "מ׳", value: t && fmt(t.elevation_m) },
   ];
   return (
-    <Card title="סיכום התקופה" icon="calendarCheck" className="d6">
+    <Card title="סיכום התקופה" icon="calendarCheck" className="d6 period-totals">
       <div className="numbers" ref={count}>
         {rows.map((r) => (
           <div key={r.label} className="glass-tile">
@@ -186,7 +190,7 @@ function SportBars({ hours }: { hours: HoursBucket[] | undefined }) {
   );
 }
 
-function HoursCard({ data, kind }: { data: Summary | null; kind: string }) {
+function HoursCard({ data, kind, fill }: { data: Summary | null; kind: string; fill?: boolean }) {
   const [hidden, toggle] = useHidden();
   const hours = data?.hours_by_sport;
   const build = useCallback((p: Palette) => hoursBySport(p, hours ?? [], kind, hidden), [hours, kind, hidden]);
@@ -194,7 +198,7 @@ function HoursCard({ data, kind }: { data: Summary | null; kind: string }) {
   if (hours && !shown.length) return null; // the bars above already say the period is empty
   return (
     <Card id="workouts-hours" title={data?.bucket === "week" ? "שעות בכל שבוע" : "שעות בכל יום"} icon="bars">
-      {hours ? <Chart build={build} height={220} label="שעות אימון לפי ענף" /> : <ChartPlaceholder height={220} />}
+      {hours ? <Chart build={build} height={fill ? "fill" : 220} label="שעות אימון לפי ענף" /> : <ChartPlaceholder height={220} />}
       {shown.length > 1 && <Switches items={shown} hidden={hidden} onToggle={toggle} />}
     </Card>
   );
@@ -205,22 +209,22 @@ function HoursCard({ data, kind }: { data: Summary | null; kind: string }) {
 const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** The last twelve weeks, a row each, with the day's load written in its square. */
-function HeatCard({ data }: { data: Calendar | null }) {
+/** The last weeks, a row each, with the day's load written in its square. */
+function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number }) {
   const loads = new Map(data?.days.map((d) => [d.date, d.load]));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const weeks = Array.from({ length: 12 }, (_, w) => Array.from({ length: 7 }, (_, i) => {
+  const weeks = Array.from({ length: rows }, (_, w) => Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today);
-    d.setDate(today.getDate() - today.getDay() - (11 - w) * 7 + i);
+    d.setDate(today.getDate() - today.getDay() - (rows - 1 - w) * 7 + i);
     return d;
   }));
   const most = Math.max(60, ...weeks.flat().map((d) => loads.get(isoOf(d)) ?? 0));
   return (
-    <Card title="עומס לפי יום" icon="calendar" className="d6 m12" caption="12 השבועות האחרונים. המספר הוא עומס האימונים של היום.">
+    <Card title="עומס לפי יום" icon="calendar" className="d6 m12" caption={`${rows} השבועות האחרונים. המספר הוא עומס האימונים של היום.`}>
       {!data ? <ChartPlaceholder height={320} /> : (
         <>
-          <div className="heat" role="table" aria-label="עומס לפי יום, 12 שבועות">
+          <div className="heat" role="table" aria-label={`עומס לפי יום, ${rows} שבועות`}>
             <div role="row"><span role="columnheader" />{DAY_NAMES.map((d) => <span key={d} role="columnheader">{d}</span>)}</div>
             {weeks.map((week) => (
               <div key={isoOf(week[0])} role="row">
@@ -258,7 +262,7 @@ function YearCard({ data }: { data: Calendar | null }) {
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  const cell = Math.max(12, Math.floor((width - 24) / 54));
+  const cell = Math.max(10, Math.floor((width - 24) / 54));
   const full = Math.max(width, cell * 54 + 24);
   const build = useCallback((p: Palette) => yearCalendar(p, data!.start, data!.end, data!.days, full), [data, full]);
   // Start at the newest weeks: the chart runs left to right inside a right-to-left page.
@@ -274,6 +278,35 @@ function YearCard({ data }: { data: Calendar | null }) {
   );
 }
 
+// --- the wide layout's one chart card ----------------------------------------------------------
+
+const VIEWS = [
+  { key: "fitness", label: "כושר ועייפות" },
+  { key: "form", label: "Form" },
+  { key: "hours", label: "שעות" },
+  { key: "weeks", label: "עומס יומי" },
+  { key: "year", label: "השנה" },
+  { key: "last", label: "האימון האחרון" },
+] as const;
+type View = (typeof VIEWS)[number]["key"];
+
+/** On a computer everything fits one screen, so the charts take turns in one large card. */
+function Charts({ summary, load, calendar, kind, stale }: {
+  summary: Summary | null; load: Load | null; calendar: Calendar | null; kind: string; stale: boolean;
+}) {
+  const [view, setView] = useState<View>("fitness");
+  return (
+    <section className={`card chart-views view-${view}`} id="workouts-form">
+      <GlassSegmented<View> label="מה מוצג" options={VIEWS} value={view} onChange={setView} />
+      {(view === "fitness" || view === "form") && <LoadCard key={view} days={load?.days} week={kind === "week"} stale={stale} only={view} />}
+      {view === "hours" && <><SportBars hours={summary?.hours_by_sport} /><HoursCard data={summary} kind={kind} fill /></>}
+      {view === "weeks" && <HeatCard data={calendar} rows={window.innerHeight < 820 ? 6 : 8} />}
+      {view === "year" && <YearCard data={calendar} />}
+      {view === "last" && <LastWorkout />}
+    </section>
+  );
+}
+
 // --- the screen ------------------------------------------------------------------------------
 
 export function Workouts() {
@@ -283,6 +316,31 @@ export function Workouts() {
   const summary = useApi<Summary>(`/api/workouts?${query}`);
   const load = useApi<Load>(`/api/load?${query}`, true);
   const calendar = useApi<Calendar>("/api/calendar");
+  const failed = (summary.error || load.error) && (
+    <EmptyState card icon="alert" title="חלק מהנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />
+  );
+
+  if (useWide()) {
+    return (
+      <>
+        <PageHeader title="אימונים" subtitle="התוכנית, העומס וכל מה שכבר בוצע." />
+        <HistoryBanner />
+        <div className={`${board} onepage train`}>
+          <ScheduleCard />
+          <RangeSelector />
+          <div className="train-main">
+            {failed || (
+              <>
+                <Totals data={summary.data} kind={range.kind} />
+                <Charts summary={summary.data} load={load.data} calendar={calendar.data} kind={range.kind} stale={load.stale} />
+              </>
+            )}
+          </div>
+          <ActivityList id="workouts-list" footer={<ManualEntry />} />
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -292,9 +350,7 @@ export function Workouts() {
         <ScheduleCard />
         <LastWorkout />
         <RangeSelector />
-        {(summary.error || load.error) && (
-          <EmptyState card icon="alert" title="חלק מהנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />
-        )}
+        {failed}
         {!load.error && <LoadCard days={load.data?.days} week={range.kind === "week"} stale={load.stale} />}
         {!summary.error && (
           <>

@@ -9,6 +9,7 @@ import {
   type WorkoutCardItem,
 } from "../api";
 import "./chat.css";
+import "./onepage.css";
 import { Icon } from "../components/icons";
 import { PageHeader } from "../components/ui";
 import { plain } from "../format";
@@ -53,6 +54,8 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const wide = useWide();
+  // Beside the sidebar the conversation scrolls in its own column; on a phone, the page does.
+  const scroller = () => (wide && list.current ? list.current : document.documentElement);
   // The workout beside the conversation: one that was opened, or none because it was closed.
   const [side, setSide] = useState<{ key: string; open: boolean } | null>(null);
   const [sheet, setSheet] = useState<number | null>(null);
@@ -126,14 +129,15 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   // New lines scroll to the bottom; older ones loaded at the top keep the place.
   useLayoutEffect(() => {
     if (keepScroll.current !== null && list.current) {
-      window.scrollTo({ top: document.documentElement.scrollHeight - keepScroll.current });
+      const box = scroller();
+      box.scrollTop = box.scrollHeight - keepScroll.current;
       keepScroll.current = null;
       return;
     }
     // To the very bottom of the page (past the room left for the input), and
     // again once fonts and the cards' own layout have settled - the first
     // pass alone can stop short on a fresh load.
-    const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+    const toEnd = () => { scroller().scrollTop = scroller().scrollHeight; };
     toEnd();
     const frame = requestAnimationFrame(toEnd);
     void document.fonts?.ready.then(toEnd);
@@ -150,7 +154,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     if (!messages?.length) return;
     try {
       const page = await chat.history(messages[0].id);
-      keepScroll.current = document.documentElement.scrollHeight - window.scrollY;
+      keepScroll.current = scroller().scrollHeight - scroller().scrollTop;
       setMessages([...page.messages, ...messages]);
       setMore(page.more);
     } catch (err) {
@@ -206,7 +210,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   return (
     <>
     <PageHeader title="מאמן" subtitle="אותה שיחה כמו בטלגרם." />
-    <div className={`coach-layout${beside ? " with-detail" : ""}`}>
+    <div className={`onepage coach-layout${beside ? " with-detail" : ""}`}>
     <section className="chat" aria-label="שיחה עם המאמן">
       <div className="chat-list" ref={list} aria-live="polite">
         {more && (

@@ -374,6 +374,8 @@ export function App() {
     return (
       <Suspense fallback={<div className="skeleton" style={{ height: 420, margin: 16 }} />}>
         <Settings
+          name={session.name}
+          email={session.email}
           onLogout={logOut}
           onTelegram={continueInTelegram}
           onLoggedOut={logOut}

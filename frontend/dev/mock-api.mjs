@@ -84,7 +84,7 @@ const getHealth = (q) => {
   const n = span(q);
   const year = n === 365;
   const m = (base, amp, k, band = null, alerts = [], total = false) => {
-    const days = whole(n, base, amp, k).filter((_, i) => !year || i % 7 === 0);
+    const days = whole(n, base, amp, k);
     return { days, last_week: total ? base * 7 : base, last_week_is_total: total, band, alerts };
   };
   const none = state === "empty";

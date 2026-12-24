@@ -1,0 +1,729 @@
+/*
+ * On a computer every tab is one screen: its cards share the height that is
+ * left under the title, charts fill their card, and only a long list scrolls,
+ * inside its own card. On a phone the same cards stay one column.
+ */
+
+.range-row {
+  display: contents;
+}
+
+@media (min-width: 1000px) {
+  .shell .app.app:has(.onepage) {
+    padding-bottom: 20px;
+  }
+
+  .onepage {
+    height: calc(100dvh - 112px - var(--safe-top));
+    min-height: 590px;
+    gap: 14px;
+  }
+
+  /* While the first year is loading, its progress bar takes a strip. */
+  .shell .app:has(.banner) .onepage {
+    height: calc(100dvh - 188px - var(--safe-top));
+  }
+
+  /* Nothing to show yet, or it did not load: the card keeps its own size. */
+  .onepage > .empty-state,
+  .onepage > .board > .empty-state {
+    align-self: start;
+  }
+
+  .onepage .card {
+    min-width: 0;
+    min-height: 0;
+    padding: 14px 18px;
+  }
+
+  .onepage .ch {
+    margin-bottom: 6px;
+  }
+
+  .onepage .ch .sub {
+    font-size: 0.8rem;
+    margin-top: 2px;
+  }
+
+  .onepage .read b {
+    font-size: 1.5rem;
+  }
+
+  .onepage .card:has(> .chart),
+  .onepage .fill {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .onepage .fill {
+    flex: 1;
+  }
+
+  .onepage .chart-notes,
+  .onepage .switches {
+    flex: none;
+    margin-top: 4px;
+  }
+
+  .onepage :is(.activity-scroll, .best-list, .medals-card, .exs, .chat-list, .day-totals, .pl-items) {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 246, 236, 0.22) transparent;
+  }
+
+  /* ---- workouts ---- */
+
+  .onepage.train {
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .onepage.train > .train-main,
+  .onepage.train > #workouts-list {
+    grid-column: auto;
+    grid-row: 3;
+  }
+
+  .train > #workouts-schedule,
+  .train > .range-row {
+    grid-column: 1 / -1;
+  }
+
+  .train #workouts-schedule {
+    position: relative;
+  }
+
+  .train #workouts-schedule > .ch {
+    min-height: 36px;
+    align-items: center;
+  }
+
+  .train #workouts-schedule > .ch .sub {
+    display: none;
+  }
+
+  .train .pl-nav {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+
+  .train .pl-actions {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 18px;
+    margin: 0 !important;
+    padding: 0;
+  }
+
+  .train .pl-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .train .pl-day {
+    height: 96px;
+    padding: 8px 10px;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+
+  .train .pl-day h3 {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 5px;
+    margin-bottom: 3px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .train .pl-items {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .train .range-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .train .range-row > * {
+    margin: 0;
+  }
+
+  .train .range-sentinel {
+    display: none;
+  }
+
+  .train .range-nav {
+    position: static;
+    padding: 0;
+    gap: 12px;
+  }
+
+  .train .range-seg button {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .train-main {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .train-main .period-totals {
+    flex: none;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .train-main .period-totals::before,
+  .train-main .period-totals::after,
+  .train-main .period-totals > .ch {
+    display: none;
+  }
+
+  .train-main .period-totals .numbers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .train-main .period-totals .glass-tile {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 0 8px;
+    padding: 9px 13px;
+  }
+
+  .train-main .period-totals .ct {
+    gap: 5px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+  }
+
+  .train-main .period-totals .big {
+    font-size: 1.25rem;
+    white-space: nowrap;
+  }
+
+  .train-main .period-totals .glass-tile .sub {
+    grid-column: 1 / -1;
+    font-size: 0.75rem;
+  }
+
+  .chart-views {
+    flex: 1;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .chart-views > .glass-seg {
+    margin: 0;
+  }
+
+  .chart-views > .glass-seg button {
+    font-size: 0.86rem;
+    padding-inline: 4px;
+  }
+
+  /* The switch above already names the chart: what it shows is not a card in a card. */
+  .onepage .chart-views > .card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    background: none !important;
+    border: 0;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .chart-views > .card::before,
+  .chart-views > .card::after {
+    display: none;
+  }
+
+  .onepage .chart-views > .card > .ch .sub {
+    margin: 0;
+  }
+
+  .chart-views .read {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+
+  .onepage .chart-views .read b {
+    font-size: 1.25rem;
+  }
+
+  .chart-views .switches button {
+    min-height: 28px;
+    font-size: 0.82rem;
+  }
+
+  .view-fitness > .card .ct,
+  .view-form > .card .ct,
+  .view-weeks > .card .ct,
+  .view-year > .card .ct {
+    display: none;
+  }
+
+  .view-hours {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    column-gap: 22px;
+  }
+
+  .view-hours > .glass-seg,
+  .view-hours > .card:last-child:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .view-hours .hbars {
+    margin: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .view-hours > .card .ch .sub {
+    display: none;
+  }
+
+  .onepage .view-hours .hbars .row {
+    grid-template-columns: 22px 62px 1fr auto;
+    min-height: 32px;
+    padding: 2px 4px;
+    font-size: 0.86rem;
+  }
+
+  .onepage .view-hours .hbars .row > :is(.icon-svg, i) {
+    grid-area: auto;
+  }
+
+  .onepage .view-hours .hbars .row > i {
+    grid-area: 1 / 3;
+  }
+
+  .onepage .view-hours .hbars .row > .v {
+    grid-area: 1 / 4;
+  }
+
+  .view-weeks .heat {
+    flex: 1;
+    min-height: 0;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  .view-weeks .heat > div {
+    min-height: 0;
+  }
+
+  .view-weeks .heat > div > [role="cell"] {
+    height: auto;
+    min-height: 0;
+    align-self: stretch;
+    line-height: 1;
+    font-size: 0.8rem;
+  }
+
+  .view-weeks .scale {
+    margin-top: 6px;
+  }
+
+  .view-year .year-scroll {
+    margin-block: auto;
+  }
+
+  /* What it was on one side, the muscles it worked beside it. */
+  .onepage .view-last > .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px 22px;
+  }
+
+  .view-last > .card > .ch {
+    flex-direction: column;
+    margin: 0;
+  }
+
+  .onepage .view-last > .card > .numbers {
+    grid-area: 2 / 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 8px;
+  }
+
+  .view-last .numbers .glass-tile {
+    padding: 6px 12px;
+  }
+
+  .view-last .numbers .big {
+    font-size: 1.1rem;
+  }
+
+  .view-last > .card > div:not(.numbers, .ch) {
+    grid-area: 1 / 2 / -1;
+    min-height: 0;
+    margin: 0 !important;
+  }
+
+  .view-last .muscle-map {
+    height: 100%;
+    grid-template-columns: 1fr 1.2fr;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .view-last .figs,
+  .view-last .figs figure {
+    min-height: 0;
+    height: 100%;
+  }
+
+  .view-last .figs svg {
+    height: 100%;
+    max-height: none;
+  }
+
+  .view-last .muscle-map > div:last-child {
+    font-size: 0.86rem;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .view-last .figs figcaption,
+  .view-last .scale,
+  .view-last .scale ~ .sub {
+    display: none;
+  }
+
+  .train #workouts-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .train #workouts-list > .ch .sub {
+    display: none;
+  }
+
+  .activity-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .train #workouts-list .activity-list button {
+    padding-block: 7px;
+  }
+
+  .train .manual-entry {
+    margin-top: 8px;
+  }
+
+  .train .manual-entry .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* ---- health ---- */
+
+  .health.onepage {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 212px;
+  }
+
+  .health.onepage > .dates {
+    padding: 14px 12px 0;
+  }
+
+  .health .side-photo {
+    min-height: 0;
+  }
+
+  .health.onepage > .board {
+    align-content: stretch;
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    min-height: 0;
+  }
+
+  /* The day view brings its own board. */
+  .health.onepage > .board:has(> .board),
+  .health.onepage > .board:has(> .empty-state) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .health.onepage > .board > p {
+    margin: 0;
+  }
+
+  .health.onepage > .board > .board {
+    flex: 1;
+    min-height: 0;
+    gap: 14px;
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .health #day-sleep {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .health #metric-sleep > p {
+    display: none;
+  }
+
+  /* Three or four in a row: the chart gets the room, so the explanation goes. */
+  .health.onepage > .board > :is(.d3, .d4) .ch > div:first-child .sub {
+    display: none;
+  }
+
+  .health.onepage > .board > .d3 {
+    padding-inline: 13px;
+  }
+
+  .health.onepage > .board > .d3 .ch {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .health.onepage > .board > .d3 .read {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .health.onepage > .board > :is(.d3, .d4) .chart-notes {
+    flex-wrap: nowrap;
+    gap: 4px 10px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .health.onepage > .board > .d3 .ct {
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+
+  .health.onepage > .board > .d3 .read {
+    max-width: 100%;
+  }
+
+  .health.onepage > .board > .d3 .read .sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .day-numbers {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .day-numbers .vitals {
+    flex: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .onepage .day-numbers .vital {
+    grid-template-columns: 1fr;
+    padding: 7px 6px;
+    gap: 0;
+  }
+
+  .onepage .day-numbers .vital > * {
+    grid-area: auto;
+    justify-self: center;
+    text-align: center;
+  }
+
+  .day-numbers .vital > .icon-svg {
+    display: none;
+  }
+
+  /* Title and "last heard from the watch" on one line. */
+  .day-numbers #day-totals > .ch > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
+
+  .day-numbers #day-totals .ct {
+    font-size: 0.95rem;
+  }
+
+  .day-numbers #day-totals > .ch .sub {
+    margin: 0;
+    font-size: 0.74rem;
+  }
+
+  .day-numbers .vital b {
+    font-size: 1.15rem;
+    white-space: nowrap;
+  }
+
+  .day-numbers .vital .sub {
+    font-size: 0.74rem;
+  }
+
+  .day-numbers #day-totals {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+  }
+
+  .day-numbers .pair.day-totals {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow: auto;
+    grid-template-columns: repeat(4, auto);
+    gap: 6px;
+  }
+
+  .day-numbers .day-totals > div {
+    min-width: 0;
+    padding: 4px 6px;
+  }
+
+  .day-numbers .day-totals .kicker,
+  .day-numbers .day-totals .stat-sub {
+    overflow: hidden;
+    font-size: 0.67rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .day-numbers .day-totals .big {
+    font-size: 1.05rem;
+  }
+
+  @media (max-height: 820px) {
+    .day-numbers .day-totals .stat-sub {
+      display: none;
+    }
+  }
+
+  /* ---- records ---- */
+
+  .bests {
+    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .bests > .year-hero {
+    grid-column: span 5;
+    min-height: 0;
+    padding: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .bests > .year-hero .hero-body {
+    align-content: end;
+    gap: 8px;
+    padding: 16px 18px;
+  }
+
+  .bests > .year-hero .photo {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    -webkit-mask: linear-gradient(180deg, #000 20%, rgba(0, 0, 0, 0.25) 75%);
+    mask: linear-gradient(180deg, #000 20%, rgba(0, 0, 0, 0.25) 75%);
+  }
+
+  .bests > .year-hero .verdict {
+    font-size: 1.6rem;
+  }
+
+  .bests > .year-hero .glass-tile {
+    padding: 7px 12px;
+  }
+
+  .bests > .year-hero .big {
+    font-size: 1.3rem;
+  }
+
+  .bests > .card:not(.year-hero) {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 246, 236, 0.22) transparent;
+  }
+
+  .bests .records li {
+    padding: 9px 12px;
+    gap: 1px;
+  }
+
+  .bests .records .big {
+    font-size: 1.25rem;
+  }
+
+  .bests .medals {
+    gap: 8px;
+  }
+
+  .bests .hbars .row {
+    min-height: 40px;
+  }
+
+  /* ---- coach ---- */
+
+  .coach-layout .chat {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    min-height: 0;
+  }
+
+  /* The list is as wide as the page, so the wheel works anywhere; its lines keep to the middle. */
+  .coach-layout .chat-list {
+    --middle: max(8px, calc((100% - 820px) / 2));
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px var(--middle) 14px;
+    -webkit-mask: linear-gradient(180deg, transparent, #000 16px);
+    mask: linear-gradient(180deg, transparent, #000 16px);
+  }
+
+  .coach-layout .chat-list > * {
+    flex: none;
+  }
+
+  .coach-layout .chat-input {
+    position: static;
+    width: min(100%, 836px);
+    max-width: none;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+}
+
+/* Two rows of buttons on a proposal need air between them. */
+.proposal-actions + .proposal-actions {
+  margin-top: 8px;
+}

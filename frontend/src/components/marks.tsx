@@ -260,12 +260,11 @@ const LANES: { key: Stage; label: string }[] = [
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
 
 /** The night as it happened: a lane per stage, time from left to right. */
-export function Hypnogram({ segments, onHover }: { segments: Segment[]; onHover(text: ReactNode | null): void }) {
+export function Hypnogram({ segments, laneHeight: LANE = 34, onHover }: { segments: Segment[]; laneHeight?: number; onHover(text: ReactNode | null): void }) {
   const [ref, width] = useWidth();
   const [at, setAt] = useState<number | null>(null);
   const start = segments[0][0];
   const end = segments[segments.length - 1][1];
-  const LANE = 34;
   const H = LANE * 4 + 24;
   const right = Math.max(0, width - 56);
   const x = (ms: number) => ((ms - start) / (end - start)) * right;
@@ -301,7 +300,7 @@ export function Hypnogram({ segments, onHover }: { segments: Segment[]; onHover(
             <line key={s[0]} x1={x(s[0])} x2={x(s[0])} y1={lane(segments[i][2]) * LANE + LANE / 2} y2={lane(s[2]) * LANE + LANE / 2} stroke="rgba(255,190,150,.3)" />
           ))}
           {segments.map((s) => (
-            <rect key={s[0]} x={x(s[0])} y={lane(s[2]) * LANE + 7} width={Math.max(2, x(s[1]) - x(s[0]))} height={LANE - 14} rx="5" fill={`var(--stage-${s[2]})`} />
+            <rect key={s[0]} x={x(s[0])} y={lane(s[2]) * LANE + LANE * 0.2} width={Math.max(2, x(s[1]) - x(s[0]))} height={LANE * 0.6} rx="5" fill={`var(--stage-${s[2]})`} />
           ))}
           {hours.filter((_, i) => i % every === 0).map((t) => (
             <text key={t} x={x(t)} y={H - 5} textAnchor="middle" direction="ltr">{hhmm(t)}</text>
