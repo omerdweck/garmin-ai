@@ -8,20 +8,31 @@
   display: contents;
 }
 
-@media (min-width: 1000px) {
-  .shell .app.app:has(.onepage) {
-    padding-bottom: 20px;
-  }
+/* The row itself takes no box, so its parts are the board's own cells: full width. */
+.board > .range-row > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
 
+.board > .range-row > :is(.range-seg, .range-nav) {
+  margin-bottom: 0;
+}
+
+/* Marks the spot for useStuck; it must not add a second gap. */
+.board > .range-row > .range-sentinel {
+  margin-bottom: calc(-1 * var(--gap));
+}
+
+@media (min-width: 1000px) {
   .onepage {
-    height: calc(100dvh - 112px - var(--safe-top));
+    height: var(--page-height);
     min-height: 590px;
     gap: 14px;
   }
 
   /* While the first year is loading, its progress bar takes a strip. */
   .shell .app:has(.banner) .onepage {
-    height: calc(100dvh - 188px - var(--safe-top));
+    height: calc(var(--page-height) - 76px);
   }
 
   /* Nothing to show yet, or it did not load: the card keeps its own size. */
@@ -153,7 +164,8 @@
     gap: 18px;
   }
 
-  .train .range-row > * {
+  .board.train > .range-row > * {
+    grid-column: auto;
     margin: 0;
   }
 
@@ -625,7 +637,7 @@
   /* ---- records ---- */
 
   .bests {
-    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.04fr) minmax(0, 1fr);
   }
 
   .bests > .year-hero {
@@ -681,7 +693,7 @@
   }
 
   .bests .hbars .row {
-    min-height: 40px;
+    min-height: 38px;
   }
 
   /* ---- coach ---- */

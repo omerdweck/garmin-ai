@@ -1,8 +1,9 @@
 /**
- * The small drawings: gauges, rings, sparklines and last night's timeline.
+ * The small drawings: the score ring, sparklines and last night's timeline.
  * Plain SVG and not ECharts, so the home tab draws without the charts library.
  */
 
+import { axisFor, type ScaleKey } from "../charts/scales";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -20,30 +21,6 @@ function useDrawn(): boolean {
     };
   }, []);
   return drawn;
-}
-
-/** A half-circle gauge with its percentage. Past the goal it stays full and the number goes on. */
-export function Arc({ value, goal, label }: { value: number; goal: number; label: string }) {
-  const id = useId();
-  const drawn = useDrawn();
-  const pct = goal > 0 ? Math.round((value / goal) * 100) : 0;
-  const length = Math.PI * 48;
-  const filled = drawn ? clamp(pct, 0, 100) / 100 : 0;
-  return (
-    <svg className="arc" viewBox="0 0 120 70" role="img" aria-label={`${label}: ${pct}% מהיעד`}>
-      <defs>
-        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="112" y2="0">
-          <stop offset="0" stopColor="var(--orange)" /><stop offset="1" stopColor="var(--accent)" />
-        </linearGradient>
-      </defs>
-      <path d="M12 60a48 48 0 0 1 96 0" fill="none" stroke="var(--track)" strokeWidth="11" strokeLinecap="round" />
-      <path
-        className="fill-in" d="M12 60a48 48 0 0 1 96 0" fill="none" stroke={`url(#${id})`} strokeWidth="11" strokeLinecap="round"
-        strokeDasharray={length} style={{ strokeDashoffset: length * (1 - filled), opacity: filled > 0 ? 1 : 0 }}
-      />
-      <text x="60" y="58" textAnchor="middle" direction="ltr">{pct}%</text>
-    </svg>
-  );
 }
 
 /** A 0-100 score as a ring; the number is written beside it. */
@@ -101,7 +78,7 @@ function useWidth() {
 }
 
 /** Fourteen days in 52 pixels. Days without a reading are crossed by a dashed line. */
-export function Spark({ values, label, onHover }: { values: (number | null)[]; label: string; onHover(index: number | null): void }) {
+export function Spark({ values, metric, label, onHover }: { values: (number | null)[]; metric: ScaleKey; label: string; onHover(index: number | null): void }) {
   const id = useId();
   const [ref, width] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
@@ -111,8 +88,9 @@ export function Spark({ values, label, onHover }: { values: (number | null)[]; l
   });
   const real = values.filter((v): v is number => v !== null);
   const H = 52;
-  const lo = Math.min(...real);
-  const span = Math.max(...real) - lo || 1;
+  // The same axis as the metric's own chart, so a small change stays small here too.
+  const { min: lo, max } = axisFor(metric, real);
+  const span = max - lo;
   const x = (i: number) => ((i + 0.5) / values.length) * width;
   const y = (v: number) => H - 8 - ((v - lo) / span) * (H - 20);
 
@@ -192,10 +170,7 @@ export function DayCurve({ points, start, end, label, onHover }: {
     setAt(ms);
     onHover(ms);
   });
-  const values = points.map((p) => p[1]);
-  const step = Math.max(...values) - Math.min(...values) > 90 ? 40 : 20;
-  const lo = Math.floor((Math.min(...values) - 4) / step) * step;
-  const hi = Math.max(lo + step, Math.ceil((Math.max(...values) + 2) / step) * step);
+  const { min: lo, max: hi, interval: step } = axisFor("heart", points.map((p) => p[1]), 3);
   const x = (ms: number) => LEFT + ((ms - start) / (end - start)) * (box.w - LEFT - 6);
   const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (floor - 8);
   const runs: [number, number][][] = [];
@@ -219,7 +194,7 @@ export function DayCurve({ points, start, end, label, onHover }: {
       </defs>
       {box.w > 0 && box.h > 40 && (
         <>
-          {Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step).map((v) => (
+          {Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step).map((v) => (
             <g key={v}>
               <line x1={LEFT} x2={box.w} y1={y(v)} y2={y(v)} stroke="var(--line)" />
               <text x={LEFT - 7} y={y(v) + 4} textAnchor="end" direction="ltr">{v}</text>

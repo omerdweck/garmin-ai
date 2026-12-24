@@ -15,24 +15,6 @@ export const TABS: { key: Tab; label: string; icon: IconName }[] = [
 /** The website adds the coach; inside Telegram the coach is the bot's own chat. */
 export const WEB_TABS: typeof TABS = [...TABS, { key: "chat", label: "מאמן", icon: "chat" }];
 
-/** The same tabs on a wide screen (desktop.css shows one or the other). Hidden on a phone and in the Mini App. */
-export function Sidebar({ active, onChange, tabs }: { active: Tab; onChange(tab: Tab): void; tabs: typeof TABS }) {
-  return (
-    <aside className="side">
-      <div className="brand" aria-label="Garmin Assistant"><b>Garmin</b><span>Assistant</span></div>
-      <nav className="side-nav" aria-label="לשוניות">
-        <span className="side-knob" style={{ "--i": Math.max(0, tabs.findIndex((t) => t.key === active)) } as CSSProperties} aria-hidden="true" />
-        {tabs.map((tab) => (
-          <button key={tab.key} aria-current={active === tab.key ? "page" : undefined} onClick={() => onChange(tab.key)}>
-            <Icon name={tab.icon} size={22} stroke={1.8} />
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-    </aside>
-  );
-}
-
 export function TabBar({ active, onChange, tabs = TABS }: { active: Tab; onChange(tab: Tab): void; tabs?: typeof TABS }) {
   return (
     <nav

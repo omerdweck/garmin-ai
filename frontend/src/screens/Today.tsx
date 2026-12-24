@@ -1,18 +1,22 @@
 import { useState, type ReactNode } from "react";
 import type { CalorieDay } from "../api";
 import { CaloriesCard } from "../components/CaloriesCard";
+import { Explain } from "../components/Explain";
+import { GlassSegmented } from "../components/GlassSegmented";
 import { Icon, type IconName } from "../components/icons";
 import { LoadGauge, type LoadBalanceData } from "../components/LoadBalance";
-import { Arc, DayCurve, RingMark, Spark } from "../components/marks";
+import { DayCurve, RingMark, Spark } from "../components/marks";
+import { Rings } from "../components/Rings";
 import { Reel } from "../components/Reel";
 import { Sheet } from "../components/Sheet";
 import { EmptyState, PageHeader, RETRY } from "../components/ui";
+import type { ScaleKey } from "../charts/scales";
+import type { ExplainKey } from "../explanations";
 import { distance, fmt, watchTime } from "../format";
 import { g } from "../gender";
 import { WeekStrip, type WeekDay } from "../components/WeekStrip";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
-import { useCountUp } from "../hooks/useCountUp";
 import { useLatestDay } from "../hooks/useHealthDay";
 import { useNav } from "../nav";
 import { sportOf } from "../sports";
@@ -78,11 +82,11 @@ const STATE_WORD: Record<string, { good: string; normal: string; low: string }> 
   sleep: { good: "טובה", normal: "סבירה", low: "חלשה" },
   rhr: { good: "נמוך מהרגיל", normal: "בטווח הרגיל", low: "גבוה מהרגיל" },
 };
-const SIGNAL: Record<string, { icon: IconName; unit: string }> = {
-  body_battery: { icon: "battery", unit: "/100" },
-  hrv: { icon: "pulse", unit: "ms" },
-  sleep: { icon: "moon", unit: "/100" },
-  rhr: { icon: "heart", unit: "bpm" },
+const SIGNAL: Record<string, { icon: IconName; unit: string; scale: ScaleKey; explain: ExplainKey }> = {
+  body_battery: { icon: "battery", unit: "/100", scale: "body_battery_high", explain: "batteryHigh" },
+  hrv: { icon: "pulse", unit: "ms", scale: "avg_hrv", explain: "hrv" },
+  sleep: { icon: "moon", unit: "/100", scale: "sleep_score", explain: "sleepScore" },
+  rhr: { icon: "heart", unit: "bpm", scale: "resting_heart_rate", explain: "resting" },
 };
 // Each signal opens its own card on the health tab.
 const SIGNAL_FOCUS: Record<string, string> = {
@@ -194,28 +198,62 @@ function AlertLine({ alert }: { alert: NonNullable<TodayData["alert"]> }) {
   );
 }
 
-// --- 2. the goals --------------------------------------------------------------
+// --- 2. the activity rings ------------------------------------------------------
 
-function Goals({ rings }: { rings: ActivityRings }) {
+type Mode = "day" | "week";
+
+/** The one line under the rings: the nearest goal still open, in words. */
+function nudge(rings: ActivityRings, mode: Mode): string {
+  const steps = mode === "day" ? rings.day : rings.week;
+  const { intensity_minutes, intensity_goal, workouts, workouts_goal } = rings.week;
+  const left = [
+    { p: steps.steps / steps.step_goal, text: `עוד ${fmt(steps.step_goal - steps.steps)} צעדים ליעד${mode === "week" ? " השבועי" : ""}` },
+    { p: intensity_minutes / intensity_goal, text: `עוד ${fmt(intensity_goal - intensity_minutes)} דקות עצימות השבוע` },
+    { p: workouts / workouts_goal, text: workouts_goal - workouts === 1 ? "עוד אימון אחד ליעד השבועי" : `עוד ${workouts_goal - workouts} אימונים ליעד השבועי` },
+  ].filter((r) => r.p < 1);
+  if (left.length === 0) return "כל הטבעות סגורות. כל הכבוד!";
+  return left.reduce((a, b) => (b.p > a.p ? b : a)).text;
+}
+
+function RingsCard({ rings }: { rings: ActivityRings }) {
   const nav = useNav();
-  const count = useCountUp<HTMLElement>();
-  const rows: { icon: IconName; name: string; when: string; value: number; goal: number }[] = [
-    { icon: "steps", name: "צעדים", when: "היום", value: rings.day.steps, goal: rings.day.step_goal },
-    { icon: "zap", name: "דקות עצימות", when: "השבוע", value: rings.week.intensity_minutes, goal: rings.week.intensity_goal },
-    { icon: "calendarCheck", name: "אימונים", when: "השבוע", value: rings.week.workouts, goal: rings.week.workouts_goal },
+  const [mode, setMode] = useState<Mode>("day");
+  const steps = mode === "day" ? rings.day : rings.week;
+  // From the outer ring in.
+  const rows = [
+    { key: "steps", label: mode === "day" ? "צעדים היום" : "צעדים השבוע", value: steps.steps, goal: steps.step_goal },
+    { key: "intensity", label: "דקות עצימות השבוע", value: rings.week.intensity_minutes, goal: rings.week.intensity_goal },
+    { key: "workouts", label: "אימונים השבוע", value: rings.week.workouts, goal: rings.week.workouts_goal },
   ];
   return (
-    <section className="card day-goals" ref={count}>
-      <h2 className="ct"><Icon name="target" size={19} />היעדים שלי</h2>
-      {rows.map((r) => (
-        <button key={r.name} type="button" className="goal-row" onClick={() => nav.openTab("goals", "goals-week")}>
-          <Arc value={r.value} goal={r.goal} label={r.name} />
-          <span>
-            <span className="goal-name">{r.name}<small> {r.when}</small></span>
-            <span className="goal-value"><b className="num">{fmt(r.value)}</b> <small>מתוך <span className="num">{fmt(r.goal)}</span></small></span>
-          </span>
+    <section className="card home-rings">
+      <div className="ch has-explain">
+        <button type="button" className="open" onClick={() => nav.openTab("goals", "goals-week")}>
+          <Icon name="target" size={19} />הטבעות שלי<Icon name="chevronLeft" size={16} />
         </button>
-      ))}
+        <GlassSegmented<Mode>
+          size="sm" label="צעדים של היום או של השבוע" value={mode} onChange={setMode}
+          options={[{ key: "day", label: "היום" }, { key: "week", label: "השבוע" }]}
+        />
+        <Explain of="goals" />
+      </div>
+      <div className="rings-body">
+        <Rings rings={rows.map((r) => ({ key: r.key, label: r.label, progress: r.goal > 0 ? r.value / r.goal : 0 }))} />
+        <ul className="rings-legend">
+          {rows.map((r) => (
+            <li key={r.key} className={`ring-${r.key}`}>
+              <span>{r.label}</span>
+              <span><b className="num">{fmt(r.value)}</b> מתוך <span className="num">{fmt(r.goal)}</span></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="rings-foot">
+        <span>{nudge(rings, mode)}</span>
+        {rings.streak_weeks > 0 && (
+          <span className="icon-inline streak"><Icon name="flame" size={16} stroke={2} />{rings.streak_weeks === 1 ? "שבוע ראשון ברצף" : <span><b className="num">{rings.streak_weeks}</b> שבועות ברצף</span>}</span>
+        )}
+      </p>
     </section>
   );
 }
@@ -234,7 +272,8 @@ function HeartDay() {
   const when = !day || day.offset === 0 ? "היום" : new Date(day.start).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
   return (
     <section className="card heart-day">
-      <div className="ch">
+      <div className="ch has-explain">
+        <Explain of="heartDay" />
         <button type="button" className="open" onClick={() => nav.openTab("health", "day-hr")}>
           <Icon name="heart" size={19} />דופק, {when}<Icon name="chevronLeft" size={16} />
         </button>
@@ -346,7 +385,7 @@ function TodayWorkout({ data }: { data: TodayData }) {
 function Signal({ ring }: { ring: Ring }) {
   const nav = useNav();
   const [at, setAt] = useState<number | null>(null);
-  const meta = SIGNAL[ring.key] ?? { icon: "pulse" as IconName, unit: "" };
+  const meta = SIGNAL[ring.key];
   const trend = ring.trend ?? [];
   const point = at === null ? null : trend[at];
   const age = ring.value === null ? "" : ageLabel(ring.as_of);
@@ -354,12 +393,13 @@ function Signal({ ring }: { ring: Ring }) {
   const value = point ? point[1] : ring.value;
   return (
     <section className="card metric-tile">
+      <Explain of={meta.explain} />
       <button type="button" className="open" onClick={() => nav.openTab("health", SIGNAL_FOCUS[ring.key])}>
         <Icon name={meta.icon} size={20} />{ring.label}
       </button>
       <div className="big"><bdi dir="ltr"><span className="num">{value ?? "—"}</span> <small>{meta.unit}</small></bdi></div>
       <span className={`state${!point && ring.state === "low" ? " low" : ""}`}>{point ? `${shortDay(point[0])}${point[1] === null ? ", לא נמדד" : ""}` : [word, age].filter(Boolean).join(", ")}</span>
-      {trend.some(([, v]) => v !== null) && <Spark values={trend.map(([, v]) => v)} label={`${ring.label}, 14 הימים האחרונים`} onHover={setAt} />}
+      {trend.some(([, v]) => v !== null) && <Spark metric={meta.scale} values={trend.map(([, v]) => v)} label={`${ring.label}, 14 הימים האחרונים`} onHover={setAt} />}
     </section>
   );
 }
@@ -419,7 +459,7 @@ export function Today({ name }: { name: string }) {
         {error && !data && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
         {!data && !error && (
           <>
-            <div className="skeleton ready" /><div className="skeleton heart-day" /><div className="skeleton day-goals" />
+            <div className="skeleton ready" /><div className="skeleton heart-day" /><div className="skeleton home-rings" />
             <div className="skeleton tiles" /><div className="skeleton plan" /><div className="skeleton more-numbers" />
           </>
         )}
@@ -427,8 +467,8 @@ export function Today({ name }: { name: string }) {
           <>
             <Hero data={data} />
             <HeartDay />
-            <Goals rings={data.activity_rings} />
-            <div className="tiles">{data.rings.map((r) => <Signal key={r.key} ring={r} />)}</div>
+            <RingsCard rings={data.activity_rings} />
+            <div className="tiles">{data.rings.filter((r) => SIGNAL[r.key]).map((r) => <Signal key={r.key} ring={r} />)}</div>
             <TodayWorkout data={data} />
             <More data={data} />
           </>

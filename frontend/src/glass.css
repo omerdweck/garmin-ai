@@ -646,11 +646,6 @@ textarea {
   color: var(--muted);
 }
 
-.arc text {
-  font: 700 19px "Heebo", sans-serif;
-  fill: var(--text);
-}
-
 .plan {
   overflow: hidden;
   isolation: isolate;

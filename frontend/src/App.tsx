@@ -3,7 +3,7 @@ import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, we
 import { forgetAvatar } from "./avatar";
 import { AppBar } from "./components/AppBar";
 import { Icon } from "./components/icons";
-import { Sidebar, TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
+import { TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
 import { g, setGender, useGender } from "./gender";
 import { RangeProvider } from "./range";
 import { reducedMotion } from "./hooks/useCountUp";
@@ -405,11 +405,6 @@ export function App() {
     <NavContext.Provider value={nav}>
     <RangeProvider>
       <div className="shell" inert={notificationsOpen}>
-      <Sidebar
-        active={tab}
-        onChange={setTab}
-        tabs={tg ? TABS : WEB_TABS}
-      />
       <main className="app">
         <AppBar name={session.name} email={session.email} onAlerts={openNotifications} onLogout={tg ? undefined : logOut} onTelegram={tg ? undefined : continueInTelegram} onSettings={tg ? undefined : () => setSettingsOpen(true)} onAdmin={!tg && session.isAdmin ? () => setAdminOpen(true) : undefined} />
         {tab === "today" && <Today name={session.name} />}

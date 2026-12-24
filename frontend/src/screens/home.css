@@ -57,7 +57,7 @@
 }
 
 .home > .ready { order: 1; }
-.home > .day-goals { order: 2; }
+.home > .home-rings { order: 2; }
 .home > .tiles { order: 3; }
 .home > .plan { order: 4; }
 .home > .heart-day { order: 5; }
@@ -166,61 +166,130 @@
   inset-inline-end: 8px;
 }
 
-/* The goals: a small gauge and a line of text each. */
-.day-goals {
+/* The rings: three hues apart from each other, tuned for each background. */
+.home {
+  --ring-steps: #f07b3f;
+  --ring-intensity: #1fa35b;
+  --ring-workouts: #2f6fe4;
+  --ring-track: 15%;
+}
+
+:root[data-theme="dark"] .home {
+  --ring-steps: #ff8d52;
+  --ring-intensity: #3fd47f;
+  --ring-workouts: #5aa2ff;
+  --ring-track: 24%;
+}
+
+.ring-steps { --ring-color: var(--ring-steps); }
+.ring-intensity { --ring-color: var(--ring-intensity); }
+.ring-workouts { --ring-color: var(--ring-workouts); }
+
+.home > .home-rings {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-rings .ch {
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.home-rings .explain > button {
+  top: 6px;
+}
+
+.rings-body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
 }
 
-.day-goals > .ct {
-  display: none;
-}
-
-.goal-row {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: center;
-  cursor: pointer;
-}
-
-.goal-row .arc {
-  width: 74px;
-}
-
-.goal-row > span,
-.goal-row > span > span {
+.rings {
   display: block;
-  min-width: 0;
+  width: 138px;
+  height: 138px;
+  overflow: visible;
 }
 
-.goal-name {
+.ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ring-color) var(--ring-track), var(--card));
+}
+
+.ring-arc {
+  fill: none;
+  stroke: var(--ring-color);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.1s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0s linear;
+}
+
+/* The second lap: a shade darker, drawn once the first is done, with a
+   shadow under its head - the only way to see where it ends on a ring of the
+   same color. */
+.ring-lap {
+  stroke: color-mix(in srgb, var(--ring-color) 84%, #000);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 1s, opacity 0s linear 1s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-arc,
+  .ring-lap {
+    transition: none;
+  }
+}
+
+.rings-legend {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rings-legend li {
+  display: grid;
+  padding-inline-start: 11px;
+  border-inline-start: 4px solid var(--ring-color);
+  line-height: 1.25;
+}
+
+.rings-legend span {
   font-size: 0.84rem;
   color: var(--muted);
 }
 
-.goal-value {
-  line-height: 1.25;
-  white-space: nowrap;
+.rings-legend b {
+  font-size: 1.12rem;
+  color: var(--text);
 }
 
-
-.goal-value b {
-  font-size: 1.1rem;
+.rings-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 10px 0 0;
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
-.goal-row small {
-  font-size: 0.78rem;
+.rings-foot .streak {
+  gap: 5px;
   color: var(--muted);
 }
 
-.goal-name small {
-  display: none;
+.rings-foot .streak b {
+  color: var(--text);
+}
+
+.rings-foot .icon-svg {
+  color: var(--orange);
 }
 
 /* The four signals. */
@@ -248,6 +317,13 @@
 
 .home .metric-tile .open::after {
   inset: 0 0 0 0;
+}
+
+/* The whole tile leads to the metric; the question mark sits above that. */
+.home .metric-tile .explain > button {
+  top: 10px;
+  left: 10px;
+  z-index: 2;
 }
 
 .home .metric-tile .big {
@@ -317,7 +393,7 @@
   margin-bottom: 4px;
 }
 
-.heart-day .open {
+.home .ch .open {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -330,11 +406,11 @@
   cursor: pointer;
 }
 
-.heart-day .open > .icon-svg:first-child {
+.home .ch .open > .icon-svg:first-child {
   color: var(--orange);
 }
 
-.heart-day .open > .icon-svg:last-child {
+.home .ch .open > .icon-svg:last-child {
   color: var(--muted);
 }
 
@@ -430,55 +506,59 @@
 }
 
 @media (max-width: 480px) {
-  .goal-value b { font-size: 1rem; }
-  .goal-row .goal-value small { font-size: 0.72rem; }
-  .goal-row .arc { width: 64px; }
-  .home > .day-goals { padding: 10px 12px; }
   .home .metric-tile { padding-block: 7px; }
   .ready-body { padding: 12px 16px; gap: 6px; }
-}
-
-@media (min-width: 700px) {
-  .goal-name small {
-    display: inline;
-  }
-
-  .goal-row {
-    grid-template-columns: auto 1fr;
-    justify-items: start;
-    align-items: center;
-    gap: 12px;
-    text-align: start;
-  }
 }
 
 /* A computer: one screen. The rows share what the window leaves; under
    590px of room the page scrolls rather than cutting anything. */
 @media (min-width: 1000px) {
-  .shell .app:has(.home) {
-    padding-bottom: 20px;
-  }
-
   .home {
     gap: 14px;
     grid-template-areas:
-      "ready ready ready ready heart heart heart heart heart goals goals goals"
+      "ready ready ready ready heart heart heart heart rings rings rings rings"
       "ready ready ready ready tiles tiles tiles tiles tiles tiles tiles tiles"
       "plan plan plan plan plan more more more more more more more";
-    grid-template-rows: minmax(0, 1.3fr) minmax(0, 0.92fr) minmax(0, 1.1fr);
-    height: calc(100dvh - 112px - var(--safe-top));
+    grid-template-rows: minmax(0, 1.36fr) minmax(0, 0.76fr) minmax(0, 1.16fr);
+    height: var(--page-height);
     min-height: 600px;
   }
 
   .home > .ready { grid-area: ready; }
   .home > .heart-day { grid-area: heart; min-height: 0; }
-  .home > .day-goals { grid-area: goals; }
+  .home > .home-rings { grid-area: rings; }
   .home > .tiles { grid-area: tiles; gap: 14px; }
   .home > .plan { grid-area: plan; justify-content: space-between; }
   .home > .more-numbers { grid-area: more; }
 
   .home > .empty-state {
     align-self: start;
+  }
+
+  .home > .home-rings {
+    padding-block: 10px 12px;
+  }
+
+  .home-rings .ch {
+    margin-bottom: 4px;
+  }
+
+  /* A mouse needs less room than a thumb. */
+  .home-rings .glass-seg button {
+    min-height: 32px;
+  }
+
+  .home-rings .rings {
+    width: 128px;
+    height: 128px;
+  }
+
+  .home-rings .rings-legend {
+    gap: 6px;
+  }
+
+  .home-rings .rings-foot {
+    margin-top: 6px;
   }
 
   .ready .photo::after {
@@ -495,28 +575,15 @@
     font-size: 2.1rem;
   }
 
-  .day-goals {
-    grid-template-columns: 1fr;
-    align-content: space-between;
-  }
-
-  .day-goals > .ct {
-    display: flex;
-  }
-
-  .goal-row .arc {
-    width: 78px;
-  }
-
   .home .metric-tile {
     grid-template-columns: 1fr;
     align-content: space-between;
-    padding: 12px 16px;
+    padding: 10px 16px;
   }
 
   .home .metric-tile .spark {
     grid-area: auto;
-    height: 40px;
+    height: 32px;
   }
 
   .home .metric-tile .state {

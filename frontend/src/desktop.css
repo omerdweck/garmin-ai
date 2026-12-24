@@ -2,14 +2,11 @@
  * Wide screens: a computer, or a tablet held sideways.
  *
  * Everything in the app is drawn for a phone first - one column, tabs at the
- * bottom. Here the tabs become a sidebar on the right and each tab's cards
- * take their place on a 12-column board. Only the layout changes; no screen
- * has a second version, so the phone and the Mini App are untouched.
+ * bottom. Here each tab's cards take their place on a 12-column board, and
+ * the title, the account and the bell share one line, so the floating tab bar
+ * keeps its place at the bottom and a tab still fits one screen. Only the
+ * layout changes; no screen has a second version.
  */
-
-.side {
-  display: none;
-}
 
 /* Tablets, held upright: the phone's order, with some cards side by side. */
 @media (min-width: 700px) {
@@ -45,125 +42,50 @@
 
 @media (min-width: 1000px) {
   :root {
-    --gap: 16px;
-  }
-
-  .shell {
-    display: grid;
-    grid-template-columns: 214px minmax(0, 1fr);
-    max-width: 1480px;
-    margin: 0 auto;
+    --gap: 14px;
+    --tabbar-height: 68px;
+    /* What the tab bar takes at the bottom, with air on both sides of it. */
+    --tabbar-room: calc(var(--tabbar-height) + var(--safe-bottom) + 24px);
+    /* A tab's cards: the window without the title's line and the tab bar. */
+    --page-height: calc(100dvh - 76px - var(--safe-top) - var(--tabbar-room));
   }
 
   .shell .app,
   .shell .app:has(.chat) {
     position: relative;
-    max-width: none;
-    width: 100%;
-    margin: 0;
-    padding: calc(22px + var(--safe-top)) 26px 40px;
+    max-width: 1360px;
+    padding: calc(14px + var(--safe-top)) 26px var(--tabbar-room);
   }
 
+  /* Two classes: glass.css sets the phone's sizes after this file. */
   .shell ~ .tabbar {
-    display: none;
+    --pad: 4px;
+    --knob: 60px;
+    max-width: 600px;
   }
 
-  .side {
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 30px 14px 22px;
-    border-inline-end: 1px solid var(--line);
-    overflow-y: auto;
-  }
-
-  .side .brand {
-    display: block;
-    padding: 0 12px 26px;
-    font-size: 20px;
-    line-height: 1.15;
-    text-align: right;
-  }
-
-  .side .brand span {
-    display: block;
-    margin: 0;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.2em;
-    color: var(--muted);
-  }
-
-  .side-nav {
-    position: relative;
-    display: grid;
-    gap: 6px;
-  }
-
-  .side button {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 13px;
-    width: 100%;
-    min-height: 50px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 16px;
-    background: none;
-    font-weight: 500;
-    color: var(--text);
-    cursor: pointer;
-    transition: color 0.2s, background 0.2s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .side button:hover {
-    background: var(--hover);
-  }
-
-  .side button:active {
-    transform: scale(0.97);
-    transition-duration: 0.08s;
-  }
-
-  .side button[aria-current="page"] {
-    color: var(--on-fill);
-    font-weight: 700;
-    background: none;
-  }
-
-  /* One row is 50px plus the 6px gap; --i is the active tab. */
-  .side-knob {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 50px;
-    border-radius: 16px;
-    transform: translateY(calc(var(--i, 0) * 56px));
-    transition: transform var(--spring);
-    background: var(--fill);
-  }
-
-  /* The sidebar has the brand and the account buttons; what stays of the top
-     bar sits on the title's line, at the far side. */
+  /* The account buttons and the wordmark sit on the title's line, at the far side. */
   .shell .app-bar {
     position: absolute;
-    top: calc(22px + var(--safe-top));
+    top: calc(14px + var(--safe-top));
     inset-inline-end: 26px;
+    height: 48px;
     margin: 0;
+    gap: 20px;
     z-index: 5;
-  }
-
-  .shell .app-bar .brand {
-    display: none;
   }
 
   .shell .page-header {
     min-height: 48px;
-    padding-inline-end: 120px;
+    margin-bottom: 14px;
+    padding-inline-end: 340px;
+  }
+
+  .shell .page-header > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
   }
 
   .board > .d3 {

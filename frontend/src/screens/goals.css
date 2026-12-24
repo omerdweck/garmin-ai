@@ -81,14 +81,10 @@
 }
 
 @media (min-width: 1000px) {
-  .shell .app:has(.goals) {
-    padding-bottom: 20px;
-  }
-
   .goals {
     gap: 14px;
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
-    height: calc(100dvh - 112px - var(--safe-top));
+    height: var(--page-height);
     min-height: 590px;
   }
 
