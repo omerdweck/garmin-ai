@@ -7,14 +7,17 @@ import "./push";
 import "./theme.css";
 import "./desktop.css";
 import "./glass.css";
-import { startGlass } from "./glass";
 
 /**
- * The app is always dark, whatever Telegram or the phone is set to: glass
- * needs a dark page behind it. Telegram's header and background are painted
- * in our page color, so the window has no seam where its frame meets the page.
+ * Light or dark, from Telegram's own setting - so the Mini App opens in
+ * the same mode as the chat behind it, and follows when the user switches.
+ * On the website it follows the device. Telegram's header and background are
+ * painted in our page color, so the window has no seam where its frame meets
+ * the page.
  */
-function paintFrame() {
+function applyTheme() {
+  const dark = tg ? tg.colorScheme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
   // The phone's status bar and the app switcher take this color when the
   // website is installed on the home screen.
@@ -29,9 +32,10 @@ function paintFrame() {
   }
 }
 
-paintFrame();
+applyTheme();
 if (!tg) {
   document.documentElement.classList.add("web"); // styles only the website needs (desktop.css)
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   // The website only: notifications and the offline page (public/sw.js).
   // Inside Telegram the bot is the notification channel.
   if ("serviceWorker" in navigator) {
@@ -39,15 +43,13 @@ if (!tg) {
   }
 }
 if (tg) {
-  tg.onEvent("themeChanged", paintFrame);
+  tg.onEvent("themeChanged", applyTheme);
   tg.ready();
   tg.expand();
 }
 
-startGlass();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <div className="aurora" aria-hidden="true" />
     <App />
   </StrictMode>,
 );

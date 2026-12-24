@@ -77,7 +77,6 @@
     gap: 6px;
     padding: 30px 14px 22px;
     border-inline-end: 1px solid var(--line);
-    background: linear-gradient(200deg, rgba(255, 246, 236, 0.04), transparent 60%);
     overflow-y: auto;
   }
 
@@ -123,7 +122,7 @@
   }
 
   .side button:hover {
-    background: rgba(255, 246, 236, 0.05);
+    background: var(--hover);
   }
 
   .side button:active {
@@ -132,7 +131,7 @@
   }
 
   .side button[aria-current="page"] {
-    color: var(--orange-hi);
+    color: var(--on-fill);
     font-weight: 700;
     background: none;
   }
@@ -145,8 +144,7 @@
     border-radius: 16px;
     transform: translateY(calc(var(--i, 0) * 56px));
     transition: transform var(--spring);
-    background: var(--knob-soft);
-    box-shadow: var(--knob-soft-shadow);
+    background: var(--fill);
   }
 
   /* The sidebar has the brand and the account buttons; what stays of the top
@@ -225,10 +223,10 @@
   place-items: center;
   border: 0;
   border-radius: 999px;
-  background: var(--control);
+  background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--tile-shadow), 0 10px 22px -10px rgba(0, 0, 0, 0.8);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 6px 18px rgba(0, 0, 0, 0.12);
   color: var(--text);
   cursor: pointer;
 }

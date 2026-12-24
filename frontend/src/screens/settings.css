@@ -93,7 +93,8 @@
 }
 
 .auth-primary.danger {
-  background: linear-gradient(180deg, #ff8f88, var(--bad));
+  background: var(--bad);
+  color: var(--card);
 }
 
 .settings-danger {

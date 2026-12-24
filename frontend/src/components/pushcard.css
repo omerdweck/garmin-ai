@@ -65,7 +65,7 @@
 
 .push-primary {
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 .push-secondary {

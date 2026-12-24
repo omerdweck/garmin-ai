@@ -72,7 +72,7 @@ export function cropSquare(img: HTMLImageElement, x: number, y: number, side: nu
   canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
-  ctx.fillStyle = "#17181a"; // under a transparent PNG
+  ctx.fillStyle = "#1c1e21"; // under a transparent PNG
   ctx.fillRect(0, 0, SIZE, SIZE);
   ctx.drawImage(img, x, y, side, side, 0, 0, SIZE, SIZE);
   return canvas.toDataURL("image/jpeg", 0.86).split(",")[1];

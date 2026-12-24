@@ -44,7 +44,7 @@
 .pl-btn.primary {
   border-color: transparent;
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 .pl-btn.danger {
@@ -63,7 +63,7 @@
 
 .pl-btn.selected {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
 
@@ -339,11 +339,11 @@
 .day-picks select.selected {
   border: 0;
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 .day-picks option {
-  background: #1b1614;
+  background: var(--card);
   color: var(--text);
 }
 
@@ -354,7 +354,7 @@
 }
 
 .btn.danger {
-  color: #ffb3ad;
+  color: var(--bad);
 }
 
 .delete-ask {
@@ -442,7 +442,7 @@
 }
 
 .ed-value option {
-  background: #1b1614;
+  background: var(--card);
 }
 
 .ed-tools {
@@ -467,7 +467,7 @@
 }
 
 .ed-tools .remove {
-  color: #ffb3ad;
+  color: var(--bad);
 }
 
 .ed-add {

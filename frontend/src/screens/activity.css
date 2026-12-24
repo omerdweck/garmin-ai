@@ -1,7 +1,7 @@
 /*
  * The single-workout page: a title row, a summary
  * card with four big numbers and the map, a pill tab bar, and cards
- * per metric. Tokens are in theme.css; the glass itself is in glass.css.
+ * per metric. Tokens are in theme.css; the card itself is in glass.css.
  */
 
 .act-page {
@@ -90,7 +90,7 @@
   text-align: right;
   font-size: 30px;
   font-weight: 700;
-  color: var(--orange-hi);
+  color: var(--text);
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
@@ -208,7 +208,7 @@
 .act-big {
   font-size: 24px;
   font-weight: 700;
-  color: var(--orange-hi);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -411,7 +411,7 @@
   border-radius: 999px;
   border: 0;
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
   font-weight: 500;
   cursor: pointer;
 }
@@ -452,7 +452,7 @@
 }
 
 .act-metric-head b {
-  color: var(--orange-hi);
+  color: var(--text);
   font-size: 17px;
 }
 
@@ -475,7 +475,7 @@
 .drift .icon-svg,
 .drift b,
 .drift > span {
-  color: var(--orange-hi);
+  color: var(--accent-text);
 }
 
 .drift > span {
@@ -520,8 +520,6 @@
     display: flex;
     flex-direction: column;
     border-radius: var(--radius);
-    box-shadow: var(--surface-shadow);
-    background: radial-gradient(90% 60% at 0% 0%, rgba(255, 106, 26, 0.3), transparent 62%), var(--surface);
   }
 
   .act-side > .hero:not(:has(.hero-map)) {

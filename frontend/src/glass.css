@@ -1,20 +1,12 @@
 /*
- * Liquid glass: the material, the controls made of it, and the components the
- * redesign added. Tokens are in theme.css, the wide layout in desktop.css.
- *
- * Live blur is expensive, so on a phone only what floats (bars, buttons) has
- * it; cards there get the same rim and light without it. See glass.ts for the
- * pointer sheen and for Chromium's edge refraction (.lens).
+ * The floating controls (tab bar, switcher, round buttons), which are frosted,
+ * and the components the screens share. Cards are opaque. Tokens are in
+ * theme.css, the wide layout in desktop.css.
  */
-
-:root {
-  --knob-soft: linear-gradient(170deg, rgba(255, 170, 120, 0.26), rgba(255, 106, 26, 0.12));
-  --knob-soft-shadow: inset 0 1px 0 rgba(255, 220, 195, 0.4), inset 0 0 0 1px rgba(255, 170, 120, 0.12);
-}
 
 ::selection {
   background: var(--orange);
-  color: var(--on-orange);
+  color: var(--on-accent);
 }
 
 button {
@@ -22,7 +14,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--orange-hi);
+  outline: 2px solid var(--accent-text);
   outline-offset: 3px;
 }
 
@@ -33,34 +25,10 @@ p {
   text-wrap: pretty;
 }
 
-/* Something for the glass to bend: embers, and faint contour lines on a wide screen. */
-.aurora {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-  background:
-    radial-gradient(34rem 26rem at 78% 2%, rgba(255, 106, 26, 0.34), transparent 68%),
-    radial-gradient(30rem 32rem at 8% 44%, rgba(255, 106, 26, 0.26), transparent 68%),
-    radial-gradient(36rem 26rem at 58% 88%, rgba(255, 130, 60, 0.24), transparent 70%);
-}
-
-@media (min-width: 900px) {
-  .aurora::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: repeating-radial-gradient(ellipse 70% 52% at 24% 62%, transparent 0 58px, rgba(255, 190, 150, 0.1) 58px 59.5px);
-  }
-}
-
-/* ---- the material --------------------------------------------------------- */
+/* ---- cards ----------------------------------------------------------------- */
 
 .card,
 .act-card,
-.act-page > .hero,
-.hero-card,
 .notif-list,
 .push-card,
 .banner {
@@ -69,78 +37,28 @@ p {
   box-shadow: var(--surface-shadow);
 }
 
-/* The rim: light catches the top edge and dies out below. */
-:is(.card, .act-card, .act-page > .hero, .hero-card, .notif-list, .push-card, .banner, .glass, .tabbar)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  background: linear-gradient(170deg, var(--rim-hi), var(--rim-lo) 38%, var(--rim-lo) 72%, rgba(255, 170, 120, 0.2));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+.hero-card,
+.act-page .hero,
+.home > .ready,
+.year-hero {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: radial-gradient(90% 70% at 0% 0%, rgba(240, 123, 63, 0.2), transparent 60%), var(--hero-bg);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
 }
 
 .hero-card {
-  border-radius: var(--radius);
   padding: 20px 20px 0;
-  overflow: hidden;
-  background: radial-gradient(90% 90% at 0% 0%, rgba(255, 106, 26, 0.3), transparent 62%), var(--surface);
 }
 
-.act-page > .hero {
-  border-radius: var(--radius);
-  background: radial-gradient(90% 60% at 0% 0%, rgba(255, 106, 26, 0.3), transparent 62%), var(--surface);
-}
-
-.glass,
-.tabbar,
-.arrow,
-.icon-button {
-  background: var(--control);
+.glass {
+  background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-.lens.tabbar {
-  backdrop-filter: var(--lens) blur(5px) saturate(1.6);
-}
-
-@media (hover: hover) and (min-width: 900px) {
-  .app:not(.admin-page) .card,
-  .act-card {
-    background: linear-gradient(165deg, rgba(255, 246, 236, 0.1), rgba(255, 246, 236, 0.02) 50%), rgba(15, 13, 12, 0.5);
-    -webkit-backdrop-filter: blur(16px) saturate(1.6);
-    backdrop-filter: blur(16px) saturate(1.6);
-  }
-
-  .app:not(.admin-page) .card.lens,
-  .act-card.lens {
-    backdrop-filter: var(--lens) blur(7px) saturate(1.6);
-  }
-
-  /* A sheen that follows the pointer (glass.ts sets --mx, --my). */
-  .card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.35s;
-    background: radial-gradient(22rem 16rem at var(--mx, 50%) var(--my, 0%), rgba(255, 214, 184, 0.075), transparent 70%);
-  }
-
-  .card:hover::after {
-    opacity: 1;
-  }
-}
-
-/* The squares of data inside a card: glass on glass, so no blur of their own. */
+/* The squares of data inside a card. */
 .pair:not(.day-totals) > div,
 .day-totals > div,
 .hero-stats > div,
@@ -196,7 +114,7 @@ p {
 .arrow,
 .icon-button {
   border: 0;
-  box-shadow: var(--tile-shadow), 0 8px 18px -8px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--shadow);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s;
 }
 
@@ -221,7 +139,7 @@ p {
   border-radius: 999px;
   font-weight: 600;
   background: var(--control);
-  box-shadow: var(--tile-shadow);
+  box-shadow: var(--control-shadow);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s;
 }
 
@@ -245,14 +163,14 @@ p {
 .more,
 .notif-pill,
 .feedback-kinds button.on {
-  color: var(--on-orange);
+  color: var(--on-fill);
   background: var(--fill);
   box-shadow: var(--fill-shadow);
 }
 
 .pl-btn.selected {
-  color: var(--orange-hi);
-  background: var(--knob-soft);
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--orange);
 }
 
@@ -285,7 +203,7 @@ textarea {
   accent-color: var(--orange);
 }
 
-/* The switcher: a sunken track with an orange knob that slides. --i is the
+/* The switcher: a frosted pill with a solid knob that slides. --i is the
    chosen option, --n how many there are (GlassSegmented). */
 .glass-seg {
   --pad: 4px;
@@ -294,8 +212,10 @@ textarea {
   grid-template-columns: repeat(var(--n), 1fr);
   padding: var(--pad);
   border-radius: 999px;
-  background: var(--well);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 246, 236, 0.1);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 8px 22px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.05);
 }
 
 .glass-seg-knob {
@@ -307,7 +227,7 @@ textarea {
   transform: translateX(calc(var(--i) * 100% * var(--dir)));
   border-radius: 999px;
   background: var(--fill);
-  box-shadow: inset 0 1px 0 rgba(255, 235, 220, 0.7), 0 4px 12px -4px rgba(255, 106, 26, 0.7);
+  box-shadow: var(--fill-shadow);
   transition: transform var(--spring);
   pointer-events: none;
 }
@@ -338,7 +258,7 @@ textarea {
 
 .glass-seg button[aria-pressed="true"],
 .glass-seg button[aria-selected="true"] {
-  color: var(--on-orange);
+  color: var(--on-fill);
   font-weight: 700;
 }
 
@@ -346,6 +266,7 @@ textarea {
 
 .tabbar {
   --pad: 6px;
+  --knob: 62px;
   position: fixed;
   z-index: 1000;
   inset-inline: 12px;
@@ -354,12 +275,14 @@ textarea {
   margin-inline: auto;
   height: var(--tabbar-height);
   padding: var(--pad);
-  border-radius: 30px;
+  border-radius: 999px;
   display: grid;
   /* minmax(0, 1fr): six tabs on a phone must shrink, not push the bar wider than the screen. */
   grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr));
-  background: linear-gradient(170deg, rgba(255, 246, 236, 0.13), rgba(255, 246, 236, 0.04)), rgba(18, 16, 15, 0.66);
-  box-shadow: inset 0 1px 1px rgba(255, 244, 232, 0.2), 0 18px 36px -14px rgba(0, 0, 0, 0.95);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), var(--glass-shadow);
 }
 
 /* One cell wide, moved by whole cells: a transform, so no layout per frame. */
@@ -368,12 +291,20 @@ textarea {
   inset-block: var(--pad);
   inset-inline-start: var(--pad);
   width: calc((100% - 2 * var(--pad)) / var(--count, 5));
-  border-radius: 24px;
   transform: translateX(calc(var(--i, 0) * 100% * var(--dir)));
   transition: transform var(--spring);
-  background: var(--knob-soft);
-  box-shadow: var(--knob-soft-shadow);
   pointer-events: none;
+}
+
+.tabbar-knob::before {
+  content: "";
+  display: block;
+  width: min(var(--knob), 100%);
+  height: var(--knob);
+  margin-inline: auto;
+  border-radius: 50%;
+  background: var(--fill);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
 }
 
 .tabbar button {
@@ -386,16 +317,16 @@ textarea {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--text);
   cursor: pointer;
-  transition: color 0.2s, transform 0.28s;
+  transition: color 0.25s, transform 0.28s;
 }
 
 .tabbar button[aria-current="page"] {
-  color: var(--orange-hi);
+  color: var(--on-fill);
   font-weight: 700;
 }
 
@@ -453,7 +384,7 @@ textarea {
   }
 }
 
-/* A card's heading: an orange line icon and the name; the number that follows
+/* A card's heading: an accent line icon and the name; the number that follows
    the pointer sits at the far side. */
 .ct {
   display: flex;
@@ -494,7 +425,7 @@ textarea {
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  color: var(--orange-hi);
+  color: var(--text);
 }
 
 .read b small {
@@ -616,7 +547,7 @@ textarea {
   line-height: 1.04;
   font-weight: 800;
   letter-spacing: -0.03em;
-  color: var(--orange-hi);
+  color: var(--text);
 }
 
 .say {
@@ -656,9 +587,8 @@ textarea {
   padding: 10px 14px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: rgba(255, 107, 98, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 200, 195, 0.25);
-  color: #ffc4bf;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--text);
   font-size: 0.94rem;
   text-align: start;
   cursor: pointer;
@@ -683,7 +613,7 @@ textarea {
   border: 0;
   background: none;
   font-weight: 600;
-  color: var(--orange-hi);
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -708,7 +638,7 @@ textarea {
 }
 
 .reasons li.bad > :nth-child(2) {
-  color: var(--orange-hi);
+  color: var(--accent-text);
 }
 
 .reasons small {
@@ -770,8 +700,7 @@ textarea {
   padding: 9px 2px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: rgba(8, 8, 9, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 232, 0.22), inset 0 -10px 16px -14px rgba(255, 150, 90, 0.5);
+  background: var(--tile);
   font-size: 0.86rem;
   color: var(--muted);
 }
@@ -789,7 +718,7 @@ button.cell {
 }
 
 .week .planned {
-  outline: 1.5px dashed rgba(255, 170, 120, 0.45);
+  outline: 1.5px dashed color-mix(in srgb, var(--muted) 60%, transparent);
   outline-offset: -1.5px;
 }
 
@@ -797,11 +726,11 @@ button.cell {
   color: var(--text);
   font-weight: 700;
   outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--orange), inset 0 -14px 20px -12px rgba(255, 106, 26, 0.7);
+  box-shadow: inset 0 0 0 1.5px var(--orange);
 }
 
 .week .cell[aria-pressed="true"] {
-  background: var(--knob-soft);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
 }
 
 .tiles {
@@ -861,7 +790,7 @@ button.cell {
 }
 
 .metric-tile .state.low {
-  color: #ffb3ad;
+  color: var(--bad);
 }
 
 .spark {
@@ -925,18 +854,14 @@ button.cell {
 }
 
 .day[aria-pressed="true"] {
-  background: var(--knob-soft);
-  box-shadow: var(--knob-soft-shadow);
+  background: var(--fill);
 }
 
 .day[aria-pressed="true"],
 .day[aria-pressed="true"] b {
-  color: var(--orange-hi);
+  color: var(--on-fill);
 }
 
-.side-photo {
-  display: none;
-}
 
 .vitals {
   display: grid;
@@ -1021,7 +946,7 @@ button.cell {
   grid-column: 2 / -1;
   height: 9px;
   border-radius: 9px;
-  background: rgba(255, 246, 236, 0.09);
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -1030,7 +955,7 @@ button.cell {
   height: 100%;
   width: var(--w);
   border-radius: inherit;
-  background: linear-gradient(270deg, #d9500c, #ff8a45);
+  background: var(--orange);
   transform-origin: right;
   transition: width var(--spring);
 }
@@ -1048,7 +973,7 @@ button.cell {
 @media (hover: hover) {
   .hbars button:hover,
   .activity-list button:hover {
-    background: rgba(255, 170, 120, 0.08);
+    background: var(--hover);
   }
 }
 
@@ -1070,7 +995,7 @@ button.cell {
   width: 150px;
   height: 8px;
   border-radius: 8px;
-  background: linear-gradient(270deg, #24150d, #ff6a1a);
+  background: linear-gradient(270deg, var(--heat-lo), var(--orange));
 }
 
 .year-scroll {
@@ -1095,7 +1020,7 @@ button.cell {
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.15;
-  color: var(--orange-hi);
+  color: var(--text);
 }
 
 .numbers b small {
@@ -1115,7 +1040,7 @@ button.cell {
   }
 }
 
-/* ---- the sheet: a dialog of glass ----------------------------------------------------- */
+/* ---- the sheet: a dialog ----------------------------------------------------- */
 
 .sheet {
   position: fixed;
@@ -1129,10 +1054,8 @@ button.cell {
   color: var(--text);
   overflow: auto;
   overscroll-behavior: contain;
-  background: linear-gradient(165deg, rgba(255, 246, 236, 0.13), rgba(255, 246, 236, 0.03) 45%), rgba(20, 16, 14, 0.82);
-  -webkit-backdrop-filter: blur(30px) saturate(1.6);
-  backdrop-filter: blur(30px) saturate(1.6);
-  box-shadow: inset 0 1px 1px rgba(255, 244, 232, 0.35), inset 0 0 0 1px rgba(255, 244, 232, 0.12), 0 40px 80px -20px #000;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--card-border), 0 30px 70px -20px rgba(0, 0, 0, 0.45);
   opacity: 0;
   transform: translateY(26px) scale(0.98);
   transition: opacity 0.3s, transform var(--spring), overlay 0.3s allow-discrete, display 0.3s allow-discrete;
@@ -1155,7 +1078,7 @@ button.cell {
 }
 
 .sheet::backdrop {
-  background: rgba(5, 4, 4, 0.66);
+  background: rgba(10, 10, 12, 0.5);
 }
 
 .sheet h2 {
@@ -1195,18 +1118,18 @@ button.cell {
 }
 
 .skin {
-  fill: #4a423d;
+  fill: var(--skin);
 }
 
 .mus {
-  fill: #5d534d;
-  stroke: #2a2420;
+  fill: var(--muscle);
+  stroke: var(--muscle-line);
   stroke-width: 1.2;
 }
 
 .mus.on {
   cursor: pointer;
-  fill: color-mix(in oklab, #ff6a1a var(--t), #4a2a1a);
+  fill: color-mix(in oklab, var(--orange) var(--t), var(--heat-lo));
   transition: opacity 0.25s;
 }
 
@@ -1228,7 +1151,7 @@ button.cell {
 }
 
 .mus-read b {
-  color: var(--orange-hi);
+  color: var(--text);
 }
 
 .exs {
@@ -1283,7 +1206,7 @@ button.cell {
     padding: 26px 26px 26px 8px;
   }
 
-  /* The photo dissolves into the glass instead of meeting it at a seam. */
+  /* The photo dissolves into the card instead of meeting it at a seam. */
   .day-hero .photo {
     height: auto;
     order: 0;
@@ -1326,8 +1249,8 @@ button.cell {
 
   .dates {
     grid-column: 2;
-    grid-template-rows: auto auto auto 1fr;
-    padding: 16px 12px 0;
+    align-content: start;
+    padding: 16px 12px;
     overflow: hidden;
   }
 
@@ -1353,13 +1276,6 @@ button.cell {
     border-radius: 12px;
   }
 
-  .side-photo {
-    display: block;
-    min-height: 340px;
-    margin: 6px -12px 0;
-    -webkit-mask: linear-gradient(180deg, transparent, #000 34%);
-    mask: linear-gradient(180deg, transparent, #000 34%);
-  }
 
   .vitals {
     grid-template-columns: 1fr;
@@ -1393,24 +1309,16 @@ button.cell {
   }
 }
 
-/* Every frosted surface becomes a plain one: same shape, nothing showing through. */
+/* The frosted controls become plain ones: same shape, nothing showing through. */
 @media (prefers-reduced-transparency: reduce) {
-  :root {
-    --surface: #17181a;
-    --tile: #212224;
-    --control: #242527;
-    --well: #0e0f10;
-    --glass-blur: none;
-  }
-
-  .card,
-  .act-card,
+  .glass,
+  .glass-seg,
   .tabbar,
-  .sheet,
   .range-nav.stuck,
   .chat-input,
+  .web-back,
   .map-expand {
-    background: #17181a !important;
+    background: var(--card) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -1418,26 +1326,29 @@ button.cell {
 
 @media (prefers-contrast: more) {
   :root {
-    --muted: #d5d0c6;
-    --line: rgba(255, 244, 230, 0.4);
-    --rim-lo: rgba(255, 244, 230, 0.45);
-    --surface: #131415;
-    --tile: #1c1d1f;
-    --control: #222325;
+    --muted: #4d4b47;
+    --line: #8f8c85;
+    --card-border: #8f8c85;
+  }
+
+  :root[data-theme="dark"] {
+    --muted: #d5d2ca;
+    --line: #7d8086;
+    --card-border: #7d8086;
   }
 
   .tabbar,
-  .sheet {
-    background: #131415;
+  .glass-seg {
+    background: var(--card);
   }
 }
 
 /* No backdrop-filter: a solid pill rather than an unreadable one. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tabbar,
-  .sheet,
+  .glass-seg,
   .chat-input {
-    background: #181412;
+    background: var(--card);
   }
 }
 
@@ -1542,7 +1453,7 @@ button.cell {
 .numbers .big {
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--orange-hi);
+  color: var(--text);
   font-size: clamp(1.35rem, 5.4vw, 1.9rem);
 }
 
@@ -1590,12 +1501,11 @@ button.cell {
   height: 34px;
   border-radius: 8px;
   color: var(--text);
-  background: color-mix(in srgb, #ff6a1a var(--t), rgba(255, 246, 236, 0.05));
-  box-shadow: inset 0 1px 0 rgba(255, 244, 232, 0.14);
+  background: color-mix(in srgb, var(--orange) var(--t), var(--tile));
 }
 
 .heat [role="cell"].hot {
-  color: var(--on-orange);
+  color: var(--on-accent);
   font-weight: 700;
 }
 
@@ -1676,7 +1586,7 @@ button.cell {
   height: 9px;
   border-radius: 9px;
   overflow: hidden;
-  background: rgba(255, 246, 236, 0.09);
+  background: var(--track);
 }
 
 .next-step i > b {
@@ -1684,7 +1594,7 @@ button.cell {
   width: var(--w);
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(270deg, #d9500c, #ff8a45);
+  background: var(--orange);
 }
 
 .medals {
@@ -1702,7 +1612,7 @@ button.cell {
   inset-block: 20px;
   inset-inline-start: 21px;
   width: 1.5px;
-  background: linear-gradient(var(--orange), rgba(255, 106, 26, 0.12));
+  background: linear-gradient(var(--orange), var(--track));
 }
 
 .medals li {
@@ -1722,8 +1632,7 @@ button.cell {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #1d1612;
-  box-shadow: var(--tile-shadow);
+  background: var(--tile);
 }
 
 /* ---- coach ----------------------------------------------------------------- */
@@ -1820,18 +1729,7 @@ button.cell {
 }
 
 .feedback-kinds button.on {
-  color: var(--on-orange);
-}
-
-/* A black and white photograph gets the same ember light as the made ones. */
-.photo:has(> img.warm)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(200deg, #ff8a3d, #7a2c08);
-  mix-blend-mode: soft-light;
-  pointer-events: none;
+  color: var(--on-fill);
 }
 
 /* The activity page is one narrow column: the figures go above the list. */

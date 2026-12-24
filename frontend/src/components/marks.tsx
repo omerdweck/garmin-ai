@@ -33,10 +33,10 @@ export function Arc({ value, goal, label }: { value: number; goal: number; label
     <svg className="arc" viewBox="0 0 120 70" role="img" aria-label={`${label}: ${pct}% מהיעד`}>
       <defs>
         <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="112" y2="0">
-          <stop offset="0" stopColor="#d9500c" /><stop offset="1" stopColor="#ff8a45" />
+          <stop offset="0" stopColor="var(--orange)" /><stop offset="1" stopColor="var(--accent)" />
         </linearGradient>
       </defs>
-      <path d="M12 60a48 48 0 0 1 96 0" fill="none" stroke="rgba(255,246,236,.13)" strokeWidth="11" strokeLinecap="round" />
+      <path d="M12 60a48 48 0 0 1 96 0" fill="none" stroke="var(--track)" strokeWidth="11" strokeLinecap="round" />
       <path
         className="fill-in" d="M12 60a48 48 0 0 1 96 0" fill="none" stroke={`url(#${id})`} strokeWidth="11" strokeLinecap="round"
         strokeDasharray={length} style={{ strokeDashoffset: length * (1 - filled), opacity: filled > 0 ? 1 : 0 }}
@@ -52,7 +52,7 @@ export function RingMark({ value }: { value: number }) {
   const length = 2 * Math.PI * 31;
   return (
     <svg className="ring-mark" viewBox="0 0 74 74" aria-hidden="true">
-      <circle cx="37" cy="37" r="31" fill="none" stroke="rgba(255,246,236,.13)" strokeWidth="8" />
+      <circle cx="37" cy="37" r="31" fill="none" stroke="var(--track)" strokeWidth="8" />
       <circle
         className="fill-in" cx="37" cy="37" r="31" fill="none" stroke="var(--orange)" strokeWidth="8" strokeLinecap="round"
         transform="rotate(-90 37 37)" strokeDasharray={length}
@@ -130,10 +130,10 @@ export function Spark({ values, label, onHover }: { values: (number | null)[]; l
     <svg ref={ref} className="spark" viewBox={`0 0 ${width || 1} ${H}`} role="img" aria-label={label} {...scrub}>
       <defs>
         <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ff6a1a" stopOpacity=".55" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--orange)" stopOpacity=".3" /><stop offset="1" stopColor="var(--orange)" stopOpacity="0" />
         </linearGradient>
         <radialGradient id={`${id}g`}>
-          <stop offset="0" stopColor="#ff7a2a" stopOpacity=".75" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--orange)" stopOpacity=".35" /><stop offset="1" stopColor="var(--orange)" stopOpacity="0" />
         </radialGradient>
       </defs>
       {width > 0 && real.length > 0 && (
@@ -156,7 +156,7 @@ export function Spark({ values, label, onHover }: { values: (number | null)[]; l
           {marked !== null && marked !== undefined && (
             <>
               <circle cx={x(mark)} cy={y(marked)} r="12" fill={`url(#${id}g)`} />
-              <circle cx={x(mark)} cy={y(marked)} r="4" fill="#ff9a57" stroke="var(--orange)" strokeWidth="1.5" />
+              <circle cx={x(mark)} cy={y(marked)} r="4" fill="var(--card)" stroke="var(--orange)" strokeWidth="2" />
             </>
           )}
         </>
@@ -211,10 +211,10 @@ export function DayCurve({ points, start, end, label, onHover }: {
     <svg ref={ref} className="day-curve" role="img" aria-label={label} {...scrub}>
       <defs>
         <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ff6a1a" stopOpacity=".5" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--orange)" stopOpacity=".28" /><stop offset="1" stopColor="var(--orange)" stopOpacity="0" />
         </linearGradient>
         <radialGradient id={`${id}g`}>
-          <stop offset="0" stopColor="#ff7a2a" stopOpacity=".75" /><stop offset="1" stopColor="#ff6a1a" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--orange)" stopOpacity=".35" /><stop offset="1" stopColor="var(--orange)" stopOpacity="0" />
         </radialGradient>
       </defs>
       {box.w > 0 && box.h > 40 && (
@@ -239,11 +239,11 @@ export function DayCurve({ points, start, end, label, onHover }: {
               </g>
             );
           })}
-          {at !== null && <line x1={x(at)} x2={x(at)} y1={8} y2={floor} stroke="var(--orange-hi)" strokeOpacity=".6" />}
+          {at !== null && <line x1={x(at)} x2={x(at)} y1={8} y2={floor} stroke="var(--accent-text)" strokeOpacity=".6" />}
           {measured && (
             <>
               <circle cx={x(near[0])} cy={y(near[1])} r="12" fill={`url(#${id}g)`} />
-              <circle cx={x(near[0])} cy={y(near[1])} r="4" fill="#ff9a57" stroke="var(--orange)" strokeWidth="1.5" />
+              <circle cx={x(near[0])} cy={y(near[1])} r="4" fill="var(--card)" stroke="var(--orange)" strokeWidth="2" />
             </>
           )}
         </>
@@ -297,7 +297,7 @@ export function Hypnogram({ segments, laneHeight: LANE = 34, onHover }: { segmen
             </g>
           ))}
           {segments.slice(1).map((s, i) => (
-            <line key={s[0]} x1={x(s[0])} x2={x(s[0])} y1={lane(segments[i][2]) * LANE + LANE / 2} y2={lane(s[2]) * LANE + LANE / 2} stroke="rgba(255,190,150,.3)" />
+            <line key={s[0]} x1={x(s[0])} x2={x(s[0])} y1={lane(segments[i][2]) * LANE + LANE / 2} y2={lane(s[2]) * LANE + LANE / 2} stroke="var(--muted)" strokeOpacity=".45" />
           ))}
           {segments.map((s) => (
             <rect key={s[0]} x={x(s[0])} y={lane(s[2]) * LANE + LANE * 0.2} width={Math.max(2, x(s[1]) - x(s[0]))} height={LANE * 0.6} rx="5" fill={`var(--stage-${s[2]})`} />
@@ -305,7 +305,7 @@ export function Hypnogram({ segments, laneHeight: LANE = 34, onHover }: { segmen
           {hours.filter((_, i) => i % every === 0).map((t) => (
             <text key={t} x={x(t)} y={H - 5} textAnchor="middle" direction="ltr">{hhmm(t)}</text>
           ))}
-          {at !== null && <line x1={x(at)} x2={x(at)} y1={0} y2={LANE * 4} stroke="var(--orange-hi)" strokeWidth="1.5" />}
+          {at !== null && <line x1={x(at)} x2={x(at)} y1={0} y2={LANE * 4} stroke="var(--accent-text)" strokeWidth="1.5" />}
         </>
       )}
     </svg>

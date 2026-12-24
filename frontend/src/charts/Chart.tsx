@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../hooks/useCountUp";
 import { echarts, type ChartOption } from "./echarts";
 
@@ -11,7 +11,8 @@ export type Palette = {
   skeleton: string;
   accent: string;
   orange: string;
-  cream: string;
+  /** Heat maps go from this up to the accent. */
+  heatLo: string;
   bad: string;
   warn: string;
   sport: Record<string, string>;
@@ -29,7 +30,7 @@ function readPalette(): Palette {
     accent: v("--accent"),
     warn: v("--warn"),
     orange: v("--orange"),
-    cream: v("--sport-cycling"),
+    heatLo: v("--heat-lo"),
     bad: v("--bad"),
     sport: {
       running: v("--sport-running"),
@@ -42,13 +43,20 @@ function readPalette(): Palette {
   };
 }
 
-// One look, so the tokens are read once.
-let palette: Palette | null = null;
-const usePalette = (): Palette => (palette ??= readPalette());
+/** Re-reads the palette whenever light and dark switch (main.tsx sets data-theme). */
+function usePalette(): Palette {
+  const [palette, setPalette] = useState(readPalette);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setPalette(readPalette()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return palette;
+}
 
 /**
  * One ECharts chart. `build` turns the palette into the chart's option, so
- * the look is dark everywhere, so the palette is read once.
+ * every chart repaints itself on a theme change.
  *
  * Wrapped in dir="ltr": time runs left to right even on a Hebrew page.
  */
@@ -115,7 +123,7 @@ export function Chart({ build, height, group, onPointer, label }: {
   return <div className="chart" dir="ltr" ref={ref} role="img" aria-label={label} style={height === "fill" ? { flex: "1 1 0", minHeight: 0, width: "100%" } : { height, width: "100%" }} />;
 }
 
-/** Defaults every chart shares: font, motion and the floating glass tooltip. */
+/** Defaults every chart shares: font, motion and the floating tooltip. */
 export function base(p: Palette): ChartOption {
   return {
     textStyle: { fontFamily: "Heebo, system-ui, sans-serif", color: p.muted },
@@ -125,14 +133,14 @@ export function base(p: Palette): ChartOption {
     animationEasingUpdate: "cubicInOut",
     tooltip: {
       trigger: "axis",
-      backgroundColor: "rgba(34,27,23,0.94)",
-      borderColor: "rgba(255,190,150,0.35)",
+      backgroundColor: p.card,
+      borderColor: p.line,
       confine: true,
       borderRadius: 12,
       padding: [8, 12],
-      extraCssText: "box-shadow: 0 14px 30px -10px #000; direction: rtl;",
+      extraCssText: "box-shadow: 0 8px 24px rgba(0,0,0,0.16); direction: rtl;",
       textStyle: { color: p.text, fontSize: 12 },
-      axisPointer: { type: "line", lineStyle: { color: p.accent, width: 1, opacity: 0.8 }, shadowStyle: { color: "rgba(255,170,120,0.08)" } },
+      axisPointer: { type: "line", lineStyle: { color: p.muted, width: 1, opacity: 0.8 }, shadowStyle: { color: alpha(p.accent, 0.1) } },
     },
   };
 }
@@ -149,9 +157,6 @@ export const vertical = (from: string, to: string) => ({
   colorStops: [{ offset: 0, color: from }, { offset: 1, color: to }],
 });
 
-/** The orange of every bar: bright on top, deeper at the foot. */
-export const barFill = () => vertical("#ff8f4a", "#c9480c");
-
 /** A y axis that hugs the data with a little air, so the end dot's stem knows where the floor is. */
 export function bounds(values: (number | null | undefined)[]): { min: number; max: number } {
   const real = values.filter((v): v is number => typeof v === "number");
@@ -165,7 +170,7 @@ export function bounds(values: (number | null | undefined)[]): { min: number; ma
 }
 
 /**
- * The house line: thick and smooth, its area fading down, and a glowing dot
+ * The house line: thick and smooth, its area fading down, and a dot
  * with a stem on the latest value. `xs` are the axis values of `values`.
  */
 export function glowLine(opts: {
@@ -180,10 +185,10 @@ export function glowLine(opts: {
     id: opts.id, name: opts.name, type: "line", smooth: opts.smooth ?? 0.35, connectNulls: false,
     showSymbol: true, showAllSymbol: true, symbol: "circle",
     symbolSize: (_: unknown, at: { dataIndex: number }) => (end !== null && at.dataIndex === last ? 11 : 0),
-    lineStyle: { width: opts.width ?? 3, color, cap: "round", type: opts.dashed ? [6, 5] : "solid", ...(area ? { shadowColor: alpha(color, 0.45), shadowBlur: 10 } : {}) },
-    itemStyle: { color, borderColor: "#fff1e6", borderWidth: 2, shadowColor: color, shadowBlur: 14 },
+    lineStyle: { width: opts.width ?? 3, color, cap: "round", type: opts.dashed ? [6, 5] : "solid" },
+    itemStyle: { color, borderColor: "#ffffff", borderWidth: 2 },
     emphasis: { disabled: true },
-    ...(area ? { areaStyle: { color: vertical(alpha(color, 0.45), alpha(color, 0)), origin: "start" } } : {}),
+    ...(area ? { areaStyle: { color: vertical(alpha(color, 0.24), alpha(color, 0)), origin: "start" } } : {}),
     markLine: {
       silent: true, symbol: "none", label: { show: false }, animation: false,
       lineStyle: { color: alpha(color, 0.55), width: 1, type: "dashed" },

@@ -68,7 +68,7 @@
 
   .onepage :is(.activity-scroll, .best-list, .medals-card, .exs, .chat-list, .day-totals, .pl-items) {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 246, 236, 0.22) transparent;
+    scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
   }
 
   /* ---- workouts ---- */
@@ -189,8 +189,6 @@
     backdrop-filter: none;
   }
 
-  .train-main .period-totals::before,
-  .train-main .period-totals::after,
   .train-main .period-totals > .ch {
     display: none;
   }
@@ -200,12 +198,15 @@
     gap: 10px;
   }
 
+  /* These squares sit on the page itself, so they are small cards. */
   .train-main .period-totals .glass-tile {
     display: grid;
+    background: var(--card);
+    box-shadow: var(--surface-shadow);
     grid-template-columns: 1fr auto;
     align-items: baseline;
-    gap: 0 8px;
-    padding: 9px 13px;
+    gap: 0 6px;
+    padding: 9px 11px;
   }
 
   .train-main .period-totals .ct {
@@ -215,7 +216,7 @@
   }
 
   .train-main .period-totals .big {
-    font-size: 1.25rem;
+    font-size: 1.1rem;
     white-space: nowrap;
   }
 
@@ -250,11 +251,6 @@
     box-shadow: none !important;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-
-  .chart-views > .card::before,
-  .chart-views > .card::after {
-    display: none;
   }
 
   .onepage .chart-views > .card > .ch .sub {
@@ -448,12 +444,9 @@
   }
 
   .health.onepage > .dates {
-    padding: 14px 12px 0;
+    padding: 14px 12px;
   }
 
-  .health .side-photo {
-    min-height: 0;
-  }
 
   .health.onepage > .board {
     align-content: stretch;
@@ -669,7 +662,7 @@
   .bests > .card:not(.year-hero) {
     overflow: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 246, 236, 0.22) transparent;
+    scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
   }
 
   .bests .records li {

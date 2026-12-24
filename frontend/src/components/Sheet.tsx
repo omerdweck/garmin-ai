@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./icons";
 
 /**
- * A glass dialog over the page. The browser's own <dialog>: it traps the
+ * A dialog over the page. The browser's own <dialog>: it traps the
  * focus, closes on Escape and gives the focus back to what opened it.
  */
 export function Sheet({ title, sub, narrow, onClose, children }: {

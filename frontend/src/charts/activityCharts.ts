@@ -5,7 +5,7 @@
  * of them - and on the map.
  */
 
-import { alpha, barFill, base, glowLine, vertical, type Palette } from "./Chart";
+import { alpha, base, glowLine, vertical, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
 
 export type Points = {
@@ -61,7 +61,7 @@ export function metricChart(p: Palette, points: Points, series: Series): ChartOp
       max: Math.ceil(max + pad),
       splitNumber: 3,
       axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => series.format(v) },
-      splitLine: { lineStyle: { color: "rgba(255,244,230,0.07)" } },
+      splitLine: { lineStyle: { color: p.line } },
     },
     tooltip: {
       ...(base(p).tooltip as object),
@@ -82,7 +82,7 @@ export const STROKE_LABEL: Record<string, string> = {
 };
 /** The chart tells strokes apart by shade and pattern; the legend beside it names them. */
 export const STROKE_COLOR: Record<string, string> = {
-  freestyle: "#ff6a1a", backstroke: "#f3e3d3", breaststroke: "#8f4a22", butterfly: "#ffb37e", drill: "#8b8078", mixed: "#c9a58c", im: "#c9a58c",
+  freestyle: "#1ba39c", backstroke: "#3b6fe0", breaststroke: "#e0a21b", butterfly: "#e8572a", drill: "#9aa0a6", mixed: "#7b5cd6", im: "#7b5cd6",
 };
 
 const lengthAxes = (p: Palette, lengths: Length[]) => ({
@@ -95,11 +95,11 @@ export function lengthsChart(p: Palette, lengths: Length[]): ChartOption {
   return {
     ...base(p),
     ...lengthAxes(p, lengths),
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => `${v}″` }, splitLine: { lineStyle: { color: "rgba(255,244,230,0.07)" } } },
+    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => `${v}″` }, splitLine: { lineStyle: { color: p.line } } },
     tooltip: { ...(base(p).tooltip as object), axisPointer: { type: "shadow" } },
     series: [{
       id: "time", name: "זמן", type: "bar", barMaxWidth: 12,
-      data: lengths.map((l) => ({ value: l.seconds, itemStyle: { color: STROKE_COLOR[l.stroke ?? ""] ?? barFill(), borderRadius: [3, 3, 0, 0] } })),
+      data: lengths.map((l) => ({ value: l.seconds, itemStyle: { color: STROKE_COLOR[l.stroke ?? ""] ?? p.orange, borderRadius: [3, 3, 0, 0] } })),
     }],
   };
 }
@@ -112,7 +112,7 @@ export function swolfChart(p: Palette, lengths: Length[]): ChartOption {
   return {
     ...base(p),
     ...lengthAxes(p, lengths),
-    yAxis: { type: "value", min: floor, axisLabel: { color: p.muted, fontSize: 10 }, splitNumber: 3, splitLine: { lineStyle: { color: "rgba(255,244,230,0.07)" } } },
+    yAxis: { type: "value", min: floor, axisLabel: { color: p.muted, fontSize: 10 }, splitNumber: 3, splitLine: { lineStyle: { color: p.line } } },
     series: [glowLine({ id: "swolf", name: "SWOLF", xs: lengths.map((l) => l.index), values, color: p.orange, floor, width: 2.2, dot: false })],
   };
 }

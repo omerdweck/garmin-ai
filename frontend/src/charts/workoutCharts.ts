@@ -4,7 +4,7 @@
  */
 
 import { SPORTS } from "../sports";
-import { barFill, bounds, base, glowLine, type Palette } from "./Chart";
+import { bounds, base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
 
 export type HoursBucket = { start: string } & Record<string, number | string>;
@@ -29,7 +29,7 @@ function bucketLabel(iso: string, kind: string): string {
 }
 
 const axisLine = { show: false };
-const splitLine = { lineStyle: { color: "rgba(255,244,230,0.07)" } };
+const splitLine = (p: Palette) => ({ lineStyle: { color: p.line } });
 
 /** Hatching on the shades that sit next to a similar one, so a sport is never told by color alone. */
 const DECALS: Record<string, object> = {
@@ -61,7 +61,7 @@ export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string, h
       },
     },
     // No axis name: the card's title already says these are hours.
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
+    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
     tooltip: {
       ...(base(p).tooltip as object),
       axisPointer: { type: "shadow" },
@@ -93,11 +93,11 @@ export function fitnessFatigue(p: Palette, days: LoadDay[], hidden: string[] = [
       axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
     },
-    yAxis: { type: "value", ...range, axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
+    yAxis: { type: "value", ...range, axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
     tooltip: { ...(base(p).tooltip as object), valueFormatter: (v: unknown) => Number(v).toFixed(1) },
     series: [
-      ...(hidden.includes("fitness") ? [] : [glowLine({ id: "fitness", name: "כושר", xs, values: days.map((d) => d.fitness), color: p.orange, floor: range.min })]),
-      ...(hidden.includes("fatigue") ? [] : [glowLine({ id: "fatigue", name: "עייפות", xs, values: days.map((d) => d.fatigue), color: p.cream, floor: range.min, width: 1.8, area: false, dot: false, dashed: true })]),
+      ...(hidden.includes("fitness") ? [] : [glowLine({ id: "fitness", name: "כושר", xs, values: days.map((d) => d.fitness), color: p.sport.running, floor: range.min })]),
+      ...(hidden.includes("fatigue") ? [] : [glowLine({ id: "fatigue", name: "עייפות", xs, values: days.map((d) => d.fatigue), color: p.orange, floor: range.min, width: 1.8, area: false, dot: false, dashed: true })]),
     ],
   };
 }
@@ -116,7 +116,7 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
       axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
     },
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine },
+    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
     tooltip: {
       ...(base(p).tooltip as object),
       axisPointer: { type: "shadow" },
@@ -131,7 +131,7 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
         data: days.map((d) => ({
           value: d.form,
           itemStyle: {
-            color: d.form < FORM_RISK ? p.bad : d.form >= 0 ? p.cream : barFill(),
+            color: d.form < FORM_RISK ? p.bad : d.form >= 0 ? p.sport.swimming : p.accent,
             borderRadius: d.form >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3],
           },
         })),
@@ -165,7 +165,7 @@ export function yearCalendar(p: Palette, start: string, end: string, days: Calen
       show: false,
       min: 0,
       max,
-      inRange: { color: ["#24150d", "#8f4218", p.orange] },
+      inRange: { color: [p.skeleton, p.heatLo, p.orange] },
     },
     calendar: {
       range: [start, end],

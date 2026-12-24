@@ -60,7 +60,7 @@ function Chevron() {
 }
 
 /**
- * A titled glass card. `caption` is one line under the title that says how
+ * A titled card. `caption` is one line under the title that says how
  * to read what's below, for a chart that needs it. `read` is the number at
  * the far side of the heading, the one that follows the pointer.
  */

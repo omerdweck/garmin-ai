@@ -20,7 +20,7 @@
 }
 
 .load-zone.current {
-  background: linear-gradient(90deg, #d9500c, #ff8a45);
+  background: var(--orange);
 }
 
 .load-marker {
@@ -31,7 +31,7 @@
   margin-left: -2px;
   border-radius: 4px;
   background: var(--text);
-  box-shadow: 0 0 0 3px rgba(10, 11, 12, 0.8);
+  box-shadow: 0 0 0 3px var(--card);
 }
 
 .load-labels {
@@ -44,7 +44,7 @@
 }
 
 .load-labels .current {
-  color: var(--orange-hi);
+  color: var(--text);
   font-weight: 700;
 }
 
@@ -381,8 +381,7 @@
   padding: 10px 12px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: rgba(255, 246, 236, 0.045);
-  box-shadow: var(--tile-shadow);
+  background: var(--tile);
   text-align: start;
   cursor: pointer;
 }
@@ -402,7 +401,7 @@
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--orange-hi);
+  color: var(--text);
 }
 
 .more-numbers b small {
@@ -419,14 +418,13 @@
   font-size: 0.82rem;
 }
 
-/* The calories, opened from here, need no card inside the sheet's own glass. */
+/* The calories, opened from here, need no card inside the sheet. */
 .sheet .cal-card {
   padding: 0;
   background: none;
   box-shadow: none;
 }
 
-.sheet .cal-card::before,
 .sheet .cal-card > .ch {
   display: none;
 }

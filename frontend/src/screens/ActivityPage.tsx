@@ -38,7 +38,7 @@ const FOOT_SPORTS = new Set(["running", "walking", "hiking"]);
 
 const POLL_MS = 4000;
 const POLL_LIMIT = 30; // two minutes
-const ACCENT = "#ff6a1a"; // a plain value: Leaflet draws the route on its own
+const ACCENT = "#f07b3f"; // a plain value: Leaflet draws the route on its own
 
 function useActivity(id: number) {
   const [data, setData] = useState<Activity | null>(null);
@@ -167,7 +167,7 @@ function SplitsTable({ splits, unit, sport }: { splits: Split[]; unit: number; s
             <div key={s.index} className="split-row">
               <span className="num">{s.meters < unit ? fmt(s.meters / 1000, 2) : s.index}</span>
               <span className="num">{value}</span>
-              <span className="split-bar"><i style={{ width: `${width}%`, background: s.pace <= avg ? "var(--fill)" : "rgba(255, 190, 150, 0.32)" }} /></span>
+              <span className="split-bar"><i style={{ width: `${width}%`, background: s.pace <= avg ? "var(--orange)" : "color-mix(in srgb, var(--orange) 38%, transparent)" }} /></span>
               <span className="num act-muted">{s.avg_hr ?? "—"}</span>
             </div>
           );

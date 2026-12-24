@@ -3,7 +3,7 @@
  * palette in, ECharts option out.
  */
 
-import { alpha, bounds, barFill, base, glowLine, type Palette } from "./Chart";
+import { alpha, bounds, base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
 
 export type Point = [string, number];
@@ -34,7 +34,7 @@ const axisY = (p: Palette, extra: object = {}) => ({
   scale: true,
   axisLabel: { color: p.muted, fontSize: 11 },
   splitNumber: 4,
-  splitLine: { lineStyle: { color: "rgba(255,244,230,0.07)" } },
+  splitLine: { lineStyle: { color: p.line } },
   ...extra,
 });
 
@@ -92,7 +92,7 @@ export function metricLine(
     silent: true,
     data: [
       ...(opts.band
-        ? [[{ yAxis: opts.band.low, itemStyle: { color: p.cream, opacity: 0.08 } }, { yAxis: opts.band.high }]]
+        ? [[{ yAxis: opts.band.low, itemStyle: { color: p.sport.swimming, opacity: 0.08 } }, { yAxis: opts.band.high }]]
         : []),
       ...opts.alerts.map((a) => [
         { xAxis: a.start, itemStyle: { color: p.bad, opacity: 0.2 } },
@@ -123,10 +123,10 @@ export function metricLine(
 }
 
 const STAGES = [
-  { key: "deep", label: "עמוקה", color: "#8f4218" },
-  { key: "light", label: "קלה", color: "#c4551a" },
-  { key: "rem", label: "REM", color: "#ff7a2a" },
-  { key: "awake", label: "ערות", color: "#ffd2b0" },
+  { key: "deep", label: "עמוקה", color: "#3b4fa8" },
+  { key: "light", label: "קלה", color: "#7c9be6" },
+  { key: "rem", label: "REM", color: "#a77be0" },
+  { key: "awake", label: "ערות", color: "#e9a07a" },
 ] as const;
 
 export const SLEEP_STAGES = STAGES;
@@ -284,11 +284,11 @@ export function dayLine(
     },
     series: [
       opts.bars
-        ? { id: "main", type: "bar", data, barMaxWidth: 8, itemStyle: { color: barFill(), borderRadius: [4, 4, 0, 0] } }
+        ? { id: "main", type: "bar", data, barMaxWidth: 8, itemStyle: { color: opts.color, borderRadius: [4, 4, 0, 0] } }
         : {
             ...glowLine({ id: "main", time: true, xs: data.map((d) => d[0]), values: data.map((d) => d[1]), color: opts.color, floor: range.min, smooth: 0.25, width: 2.5 }),
             ...(opts.restLine
-              ? { markArea: { silent: true, data: [[{ yAxis: opts.restLine - 0.25, itemStyle: { color: p.cream, opacity: 0.35 } }, { yAxis: opts.restLine + 0.25 }]] } }
+              ? { markArea: { silent: true, data: [[{ yAxis: opts.restLine - 0.25, itemStyle: { color: p.sport.swimming, opacity: 0.35 } }, { yAxis: opts.restLine + 0.25 }]] } }
               : {}),
           },
     ],

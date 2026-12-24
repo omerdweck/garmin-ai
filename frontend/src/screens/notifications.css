@@ -15,7 +15,7 @@
   height: 19px;
   padding: 0 5px;
   border-radius: 999px;
-  color: var(--on-orange);
+  color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
   line-height: 19px;
@@ -31,8 +31,8 @@
   inset: 0;
   /* Above the tab bar (1000): this is a whole screen, not a sheet. */
   z-index: 1100;
-  /* Opaque, with the page's own embers: the tab must not show through. */
-  background: radial-gradient(34rem 26rem at 78% 2%, rgba(255, 106, 26, 0.3), transparent 68%), radial-gradient(30rem 32rem at 8% 60%, rgba(255, 106, 26, 0.2), transparent 68%), var(--bg);
+  /* Opaque: the tab must not show through. */
+  background: var(--bg);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -99,7 +99,7 @@ html.notif-locked body {
   border: 0;
   border-radius: 999px;
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
   font-size: 13px;
   font-weight: 600;
   padding: 8px 14px;
@@ -214,7 +214,7 @@ html.notif-locked body {
   border: 0;
   background: none;
   padding: 2px 0;
-  color: var(--orange);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

@@ -96,8 +96,8 @@ function LastMuscles({ id }: { id: number }) {
 // --- fitness, fatigue and form -------------------------------------------------------
 
 const LOAD_SERIES = [
-  { key: "fitness", label: "כושר (Fitness)", color: "var(--orange)" },
-  { key: "fatigue", label: "עייפות (Fatigue)", color: "#f3e3d3" },
+  { key: "fitness", label: "כושר (Fitness)", color: "var(--sport-running)" },
+  { key: "fatigue", label: "עייפות (Fatigue)", color: "var(--orange)" },
 ];
 
 /** `only`: one of the two charts, filling its place (the wide layout). */

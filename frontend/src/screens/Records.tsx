@@ -69,7 +69,7 @@ function MyYear({ year }: { year: Records["year"] }) {
           לפירוט השנה
         </button>
       </div>
-      <div className="photo" aria-hidden="true"><img className={photo.startsWith("photos/") ? "warm" : undefined} src={`/${photo}.jpg`} alt="" loading="lazy"
+      <div className="photo" aria-hidden="true"><img src={`/${photo}.jpg`} alt="" loading="lazy"
         style={{ objectPosition: photo.startsWith("photos/") ? "50% 40%" : "16% 30%" }} /></div>
     </section>
   );

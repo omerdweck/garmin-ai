@@ -7,7 +7,7 @@ import { HistoryBanner } from "../components/HistoryBanner";
 import { RangeSelector, type DayOption } from "../components/RangeSelector";
 import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../components/ui";
-import { g, useGender } from "../gender";
+import { g } from "../gender";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
 import { useWide } from "../hooks/useWide";
@@ -163,12 +163,9 @@ function Days({ active, offset, onPick }: { active: boolean; offset: number; onP
 /** Under the sleep row: the first three metrics share a row, and the rest share the next. */
 const spanOf = (i: number, count: number) => 12 / (i < 3 ? Math.min(3, count) : count - 3);
 
-const SIDE_PHOTO = { male: "gym-m", female: "gym-f", none: "gym-n" };
-const SIDE_FOCUS = { male: "50% 0%", female: "50% 60%", none: "50% 50%" };
 
 export function Health() {
   const range = useRange();
-  const gender = useGender();
   const board = useBoard("health");
   const wide = useWide();
   const [day, dayOffset, pickDay, openLatest] = useDayOption();
@@ -190,7 +187,6 @@ export function Health() {
         <section className="dates card">
           <RangeSelector day={day} />
           <Days active={day.active} offset={dayOffset} onPick={pickDay} />
-          <div className="photo side-photo" aria-hidden="true"><img className="warm" src={`/photos/${SIDE_PHOTO[gender ?? "none"]}.jpg`} alt="" loading="lazy" style={{ objectPosition: SIDE_FOCUS[gender ?? "none"] }} /></div>
         </section>
         {day.active ? (
           <div className={board}>{openLatest && dayOffset > 0 && <p className="sub">היום עוד לא סונכרן, ולכן מוצג היום האחרון שיש לו נתונים: {dayLabel(dayOffset)}.</p>}<HealthDay offset={dayOffset} onLatest={openLatest} /></div>

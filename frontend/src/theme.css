@@ -1,92 +1,152 @@
 /*
- * The look, in one place: always dark, one orange, liquid glass. Numbers and
- * the active thing are orange, ordinary text is cream or grey, and red is kept
- * for alerts (with an icon and a word). glass.css holds the material itself
- * and the redesign's components.
+ * The look, in one place: light and dark tokens, opaque cards with a soft
+ * shadow, one accent. main.tsx sets data-theme on <html>. glass.css holds the
+ * floating controls and the shared components.
  */
 
 :root {
   /* Inline direction as a sign, for transforms that move along it: in RTL
      the next item is to the left. */
   --dir: 1;
-  /* The sliding knobs: settle fast and without overshoot (close to a
-     critically damped spring). */
-  --spring: 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-  --knob-move: var(--spring);
+  /* The sliding knobs: settle fast and without overshoot. */
+  --knob-move: 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+  --spring: var(--knob-move);
   --font-brand: "Montserrat", "Heebo", system-ui, sans-serif;
   --font-display: "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Heebo", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --bg: #0a0b0c;
-  /* Solid, for the few places glass can't be used (color-mix, canvas gaps). */
-  --card: #181412;
-  --text: #f4efe6;
-  --muted: #aaa59b;
-  --line: rgba(255, 244, 230, 0.1);
-  --skeleton: rgba(255, 246, 236, 0.09);
-  --orange: #ff6a1a;
-  --orange-hi: #ff8a45;
-  --ember: #b9551f;
-  --on-orange: #1a0a02;
-  --accent: var(--orange-hi);
-  --good: var(--orange-hi);
-  --bad: #ff6b62;
-  --warn: #ffc38f;
-  /* The primary button and every sliding knob. */
-  --fill: linear-gradient(180deg, #ff9350, #ff6a1a 65%);
-  --fill-shadow: inset 0 1px 0 rgba(255, 235, 220, 0.75), inset 0 -1px 0 rgba(120, 45, 10, 0.35), 0 10px 24px -12px rgba(255, 106, 26, 0.8);
+  /* One color per sport - see sports.ts. */
+  --sport-running: #3b6fe0;
+  --sport-cycling: #e8572a;
+  --sport-swimming: #1ba39c;
+  --sport-strength: #e0a21b;
+  --sport-walking: #e0679a;
+  --sport-other: #7b5cd6;
 
-  /* Glass: a card, a smaller square inside it, a floating control, and a
-     sunken field to type in. */
-  --surface: linear-gradient(165deg, rgba(255, 246, 236, 0.075), rgba(255, 246, 236, 0.025) 55%), rgba(16, 15, 15, 0.6);
-  --surface-shadow: inset 0 1px 1px rgba(255, 244, 232, 0.2), inset 0 22px 34px -30px rgba(255, 236, 220, 0.5), inset 0 -22px 34px -28px rgba(255, 130, 60, 0.4), 0 22px 44px -24px rgba(0, 0, 0, 0.95);
-  --tile: linear-gradient(170deg, rgba(255, 246, 236, 0.1), rgba(255, 246, 236, 0.025) 60%), rgba(8, 8, 9, 0.35);
-  --tile-shadow: inset 0 1px 0 rgba(255, 244, 232, 0.24), inset 0 0 0 1px rgba(255, 244, 232, 0.05), inset 0 -12px 18px -16px rgba(255, 150, 90, 0.55);
-  --control: linear-gradient(170deg, rgba(255, 246, 236, 0.13), rgba(255, 246, 236, 0.04)), rgba(18, 18, 19, 0.5);
-  --well: rgba(0, 0, 0, 0.34);
-  --glass-blur: blur(18px) saturate(1.7);
-  --rim-hi: rgba(255, 244, 230, 0.6);
-  --rim-lo: rgba(255, 244, 230, 0.1);
-  --shadow: 0 0 0 transparent;
-  --card-border: transparent;
-  --glass-bg: var(--control);
-  --glass-rim: rgba(255, 244, 230, 0.14);
+  /* Heart-rate zones 1-5. */
+  --zone-1: #9aa0a6;
+  --zone-2: #3b82f6;
+  --zone-3: #22a861;
+  --zone-4: #f08c2a;
+  --zone-5: #e5484d;
 
-  /* One shade per sport - see sports.ts. */
-  --sport-running: #ff6a1a;
-  --sport-cycling: #ffd2b0;
-  --sport-swimming: #b04c1a;
-  --sport-strength: #ff9f63;
-  --sport-walking: #96918a;
-  --sport-other: #625c55;
+  /* Sleep stages. */
+  --stage-deep: #3b4fa8;
+  --stage-light: #7c9be6;
+  --stage-rem: #a77be0;
+  --stage-awake: #e9a07a;
 
-  /* Heart-rate zones 1-5: one hue, brighter is harder. */
-  --zone-1: #6b645d;
-  --zone-2: #8f4218;
-  --zone-3: #c4551a;
-  --zone-4: #ff7a2a;
-  --zone-5: #ffd2b0;
+  --orange: #f07b3f;
+  /* Text on an orange surface: dark in both themes, for contrast. */
+  --on-accent: #141414;
 
-  /* Sleep stages, deep to awake: the same scale. */
-  --stage-deep: #8f4218;
-  --stage-light: #c4551a;
-  --stage-rem: #ff7a2a;
-  --stage-awake: #ffd2b0;
-
-  --hero-text: var(--text);
-  --hero-muted: var(--muted);
-  --hero-line: var(--line);
-
-  --radius: 24px;
+  --radius: 22px;
   --radius-sm: 14px;
   --gap: 14px;
-  --tabbar-height: 68px;
+  --tabbar-height: 74px;
   /* Telegram sets these on new clients; env() covers the rest. */
   --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   /* Inside Telegram, Telegram's own inset; opened from the home screen, the
      phone's (the clock and the notch sit over the page there). */
   --safe-top: var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 0px));
+}
+
+:root {
+  --bg: #f5f4f0;
+  --card: #ffffff;
+  --text: #141414;
+  --muted: #7a7873;
+  --line: #ecebe6;
+  --skeleton: #eeede8;
+  --accent: #f07b3f;
+  /* The accent as small text: darker than the accent itself, to stay readable. */
+  --accent-text: #c2410c;
+  --good: #1f9d55;
+  --bad: #d93f3f;
+  --warn: #c2410c;
+  /* A square inside a card, a button, a field to type in. */
+  --tile: #f5f4f0;
+  --control: #f5f4f0;
+  --well: #f5f4f0;
+  --shadow: 0 1px 2px rgba(20, 20, 20, 0.04), 0 8px 24px rgba(20, 20, 20, 0.05);
+  --card-border: rgba(20, 20, 20, 0.03);
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-rim: rgba(255, 255, 255, 0.75);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --hover: rgba(20, 20, 20, 0.045);
+  --track: #eeede8;
+  /* Heat (muscles, week map, year map): from this up to the accent. */
+  --heat-lo: #fbe4d8;
+  --skin: #e4e0d8;
+  --muscle: #d0cbc1;
+  --muscle-line: #f5f4f0;
+  --hero-bg: linear-gradient(160deg, #1c1d20, #2b2c30);
+  color-scheme: light;
+}
+
+/* The hero cards are dark in both themes, so whatever sits in one uses the
+   dark tokens. */
+:root[data-theme="dark"],
+:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+  --bg: #111214;
+  --card: #1c1e21;
+  --text: #f1efea;
+  --muted: #9a978f;
+  --line: #2a2d31;
+  --skeleton: #272a2e;
+  --accent: #f48a52;
+  --accent-text: #f48a52;
+  --good: #3ccb7f;
+  --bad: #f06a6a;
+  --warn: #f59e5b;
+  --tile: #25282c;
+  --control: #2a2d31;
+  --well: #111214;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --card-border: #26292d;
+  --glass-bg: rgba(38, 40, 44, 0.58);
+  --glass-rim: rgba(255, 255, 255, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.055);
+  --track: #2e3136;
+  --heat-lo: #3a281f;
+  --skin: #4a4c50;
+  --muscle: #5d6065;
+  --muscle-line: #2a2c30;
   color-scheme: dark;
+}
+
+:root[data-theme="dark"] {
+  --hero-bg: linear-gradient(160deg, #24262a, #2f3135);
+}
+
+:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+  --text: #f5f3ef;
+  --muted: rgba(245, 243, 239, 0.68);
+  --line: rgba(255, 255, 255, 0.14);
+  --tile: rgba(255, 255, 255, 0.07);
+  --control: rgba(255, 255, 255, 0.12);
+  --track: var(--track);
+  color: var(--text);
+}
+
+/* Built from the tokens above; repeated on the hero cards because a custom
+   property is resolved where it is declared. */
+:root,
+:is(.hero-card, .act-page .hero, .home > .ready, .year-hero) {
+  /* The primary button and every sliding knob: black on light, white on dark. */
+  --fill: var(--text);
+  --on-fill: var(--bg);
+  --fill-shadow: 0 5px 14px rgba(0, 0, 0, 0.16);
+  --surface: var(--card);
+  --surface-shadow: inset 0 0 0 1px var(--card-border), var(--shadow);
+  --tile-shadow: 0 0 0 transparent;
+  --control-shadow: inset 0 0 0 1px var(--line);
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-shadow: inset 0 1px 1px var(--glass-highlight), inset 0 -1px 1px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --hero-text: var(--text);
+  --hero-muted: var(--muted);
+  --hero-line: var(--line);
 }
 
 [dir="rtl"] {
@@ -101,15 +161,10 @@
   box-sizing: border-box;
 }
 
-/* Only the root is painted: a background on the body too would cover the
-   embers that the glass refracts (.aurora, behind everything). */
-html {
-  background: var(--bg);
-}
-
 html,
 body {
   margin: 0;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
   font-size: 16px;
@@ -185,7 +240,8 @@ button {
   height: 44px;
   border-radius: 50%;
   border: 0;
-  background: var(--control);
+  background: var(--card);
+  box-shadow: var(--shadow);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -211,7 +267,7 @@ button {
   display: grid;
   place-items: center;
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
   font-weight: 700;
   font-size: 17px;
   box-shadow: var(--fill-shadow);
@@ -302,7 +358,7 @@ button {
 }
 
 .stat-value {
-  color: var(--orange-hi);
+  color: var(--text);
   font-family: var(--font-display);
   font-size: 30px;
   font-weight: 800;
@@ -334,7 +390,7 @@ button {
 }
 
 .delta.down {
-  color: var(--muted);
+  color: var(--bad);
 }
 
 /* The small stat tile: tinted icon circle, big number, label, change. */
@@ -408,7 +464,7 @@ button {
 
 .pill.dark {
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 /* ---- the hero card ------------------------------------------------------- */
@@ -442,7 +498,7 @@ button {
   flex: 1;
   height: 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -482,7 +538,7 @@ button {
 }
 
 .hero-stats .value {
-  color: var(--orange-hi);
+  color: var(--text);
   font-size: 22px;
   font-weight: 700;
   line-height: 1.2;
@@ -527,7 +583,8 @@ button {
   height: 40px;
   border-radius: 50%;
   border: 0;
-  background: var(--control);
+  background: var(--card);
+  box-shadow: var(--shadow);
   display: grid;
   place-items: center;
   color: var(--text);
@@ -559,7 +616,7 @@ button {
 .bar > span {
   display: block;
   height: 100%;
-  background: linear-gradient(270deg, #d9500c, #ff8a45);
+  background: var(--orange);
   border-radius: 999px;
   /* As .hero-progress: slid, not resized. */
   transform: translateX(calc(-1 * var(--dir) * (100% - var(--p, 0%))));
@@ -646,7 +703,7 @@ button {
 }
 
 .pair .big {
-  color: var(--orange-hi);
+  color: var(--text);
   font-size: 24px;
   font-weight: 800;
   line-height: 1.2;
@@ -705,7 +762,7 @@ button {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(270deg, #d9500c, #ff8a45);
+  background: var(--orange);
 }
 
 .list {
@@ -765,7 +822,7 @@ button {
 .week-circle.done {
   background: var(--fill);
   border-color: transparent;
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 .week-circle.planned {
@@ -775,13 +832,13 @@ button {
 
 .week-circle.today {
   border: 2px solid var(--orange);
-  color: var(--orange-hi);
+  color: var(--accent-text);
 }
 
 .week-circle.today.done {
   border-color: var(--orange);
   background: var(--fill);
-  color: var(--on-orange);
+  color: var(--on-fill);
 }
 
 .week-day-name {
