@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
 import { dayLine, SLEEP_STAGES } from "../charts/healthCharts";
+import type { ExplainKey } from "../explanations";
 import { g } from "../gender";
 import { useCountUp } from "../hooks/useCountUp";
 import { useWide } from "../hooks/useWide";
@@ -57,7 +58,7 @@ function SleepCard({ night }: { night: Night | null }) {
   const slept = `${hours(night.minutes)} שעות`;
   return (
     <Card
-      id="day-sleep" title="הלילה" icon="moon" className="d7"
+      id="day-sleep" title="הלילה" icon="moon" className="d7" explain="night"
       caption={night.bed && night.wake ? `${g("ישנת", "ישנת", "שינה של")} ${slept}, מ־${night.bed} עד ${night.wake}` : `${g("ישנת", "ישנת", "שינה של")} ${slept}`}
       read={night.score !== null && (
         <><b><bdi dir="ltr"><span className="num">{night.score}</span> <small>/100</small></bdi></b><span className="sub">{night.qualifier ? `ציון ${QUALIFIER[night.qualifier] ?? ""}` : "ציון השינה"}</span></>
@@ -66,7 +67,7 @@ function SleepCard({ night }: { night: Night | null }) {
       {night.timeline?.length ? (
         <Hypnogram segments={night.timeline} laneHeight={wide ? Math.max(20, Math.min(34, 20 + (window.innerHeight - 720) / 12)) : undefined} onHover={setReading} />
       ) : (
-        <div className="stage-bar" role="img" aria-label="שלבי השינה">
+        <div className="stage-bar" dir="ltr" role="img" aria-label="שלבי השינה">
           {SLEEP_STAGES.map((st) => (night[st.key] > 0 ? <i key={st.key} style={{ flexGrow: night[st.key], background: st.color }} /> : null))}
         </div>
       )}
@@ -102,8 +103,8 @@ function Vitals({ day }: { day: Day }) {
 // Charts of one day move their markers together.
 const GROUP = "health-day";
 
-function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLabel, wide, height = 170 }: {
-  id: string; title: string; icon: IconName; caption: string; chart: (p: Palette) => ChartOption;
+function CurveCard({ id, title, icon, caption, explain, note, chart, points, unit, rest, restLabel, wide, height = 170 }: {
+  id: string; title: string; icon: IconName; caption?: string; explain: ExplainKey; note?: ReactNode; chart: (p: Palette) => ChartOption;
   points: TimePoint[]; unit: string; rest: number | null; restLabel: string; wide?: boolean; height?: number;
 }) {
   const [at, setAt] = useState<number | null>(null);
@@ -113,7 +114,7 @@ function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLa
   const hit = near && at !== null && Math.abs(near[0] - at) <= 20 * 60_000 ? near : null;
   return (
     <Card
-      id={`day-${id}`} title={title} icon={icon} caption={caption} className={wide ? "m12 d6" : "m6 d6"}
+      id={`day-${id}`} title={title} icon={icon} caption={caption} explain={explain} className={wide ? "m12 d6" : "m6 d6"}
       read={points.length > 0 && (
         <><b><bdi dir="ltr"><span className="num">{at === null ? n(rest) : hit ? n(hit[1]) : "—"}</span> <small>{unit}</small></bdi></b><span className="sub">{at === null ? restLabel : hhmm(hit?.[0] ?? at)}</span></>
       )}
@@ -121,6 +122,7 @@ function CurveCard({ id, title, icon, caption, chart, points, unit, rest, restLa
       {points.length === 0
         ? <EmptyState icon={icon} text="אין מדידות ביום הזה." />
         : <Chart build={chart} height={fill ? "fill" : height} group={GROUP} onPointer={(_, value) => setAt(value)} label={`${title} לאורך היום`} />}
+      {points.length > 0 && note && <div className="chart-notes">{note}</div>}
     </Card>
   );
 }
@@ -141,16 +143,16 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
   }, [nothing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hrChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.hr, start: day!.start, end: day!.end, color: p.orange, unit: "bpm", restLine: day!.summary.resting_hr,
+    points: day!.hr, start: day!.start, end: day!.end, color: p.orange, unit: "bpm", metric: "heart", restLine: day!.summary.resting_hr,
   }), [day]);
   const stressChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.stress, start: day!.start, end: day!.end, color: p.orange, unit: "", max: 100,
+    points: day!.stress, start: day!.start, end: day!.end, color: p.orange, unit: "", metric: "avg_stress_level",
   }), [day]);
   const batteryChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.battery, start: day!.start, end: day!.end, color: p.orange, unit: "/100", max: 100,
+    points: day!.battery, start: day!.start, end: day!.end, color: p.orange, unit: "/100", metric: "body_battery_high",
   }), [day]);
   const stepsChart = useCallback((p: Palette) => dayLine(p, {
-    points: day!.steps, start: day!.start, end: day!.end, color: p.orange, unit: "צעדים", bars: true,
+    points: day!.steps, start: day!.start, end: day!.end, color: p.orange, unit: "צעדים", metric: "steps", bars: true,
   }), [day]);
 
   if (loading && !day) {
@@ -181,19 +183,20 @@ export function HealthDay({ offset, onLatest }: { offset: number; onLatest?: (of
       {wide ? <div className="day-numbers d5"><Vitals day={day} /><TotalsCard s={s} caption={seen ? `השעון העביר נתונים לאחרונה ב־${seen}` : undefined} /></div> : <Vitals day={day} />}
       <CurveCard
         id="hr" title="דופק" icon="heart" wide height={200} points={day.hr} chart={hrChart} unit="bpm" rest={s.avg_hr} restLabel="ממוצע היום"
-        caption="ממוצע של כל 5 דקות. הקו הבהיר: דופק המנוחה של היום."
+        explain="heartDay"
+        note={s.resting_hr !== null && <span><i className="swatch" style={{ background: "var(--sport-swimming)", opacity: 0.6 }} />דופק המנוחה של היום: <span className="num">{s.resting_hr}</span></span>}
       />
       <CurveCard
         id="battery" title="Body Battery" icon="battery" points={day.battery} chart={batteryChart} unit="/100" rest={s.battery_now} restLabel="עכשיו"
-        caption={`נטען ${s.battery_charged}, נפרק ${s.battery_drained}.`}
+        explain="batteryDay" caption={s.battery_charged !== null && s.battery_drained !== null ? `נטען ${s.battery_charged}, נפרק ${s.battery_drained}` : undefined}
       />
       <CurveCard
         id="stress" title="Stress" icon="gauge" points={day.stress} chart={stressChart} unit="/100" rest={s.avg_stress} restLabel="ממוצע היום"
-        caption="עד 25 מנוחה, מעל 75 גבוה."
+        explain="stress"
       />
       <CurveCard
         id="steps" title="צעדים" icon="steps" wide height={150} points={day.steps} chart={stepsChart} unit="" rest={s.steps} restLabel="היום"
-        caption="כל עמודה היא רבע שעה."
+        explain="stepsDay"
       />
       {!wide && <TotalsCard s={s} />}
       {!wide && seen && (

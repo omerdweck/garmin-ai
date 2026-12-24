@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Chart, type Palette } from "../charts/Chart";
-import { clock, raceTrend, simpleTrend, type Point } from "../charts/healthCharts";
+import { clock, nearestDay, raceTrend, vo2Trend, type Point } from "../charts/healthCharts";
 import { GoalRace, type Race as GoalRaceData } from "../components/GoalRace";
 import { Icon } from "../components/icons";
 import { Card, EmptyState, PageHeader, RETRY } from "../components/ui";
@@ -43,30 +43,30 @@ function RaceCard({ race }: { race: Race }) {
   const wide = useWide();
   const build = useCallback((p: Palette) => raceTrend(p, race.days, p.orange), [race]);
   const [at, setAt] = useState<number | null>(null);
-  const point = at === null ? null : race.days[at];
+  const point = at === null ? null : nearestDay(race.days, at);
   const diff = race.now - race.before;
   return (
     <Card
-      title={race.label} className="race-forecast"
+      title={race.label} className="race-forecast" explain="race"
       caption={Math.abs(diff) < 1 ? "כמו לפני 3 חודשים" : `${clock(Math.abs(diff))} ${diff < 0 ? "מהר" : "לאט"} יותר מלפני 3 חודשים`}
       read={<><b className="num">{clock(point?.[1] ?? race.now)}</b><span className="sub">{point ? shortDate(point[0]) : "תחזית היום"}</span></>}
     >
-      <Chart build={build} height={wide ? "fill" : 110} onPointer={setAt} label={`תחזית ${race.label} לאורך השנה`} />
+      <Chart build={build} height={wide ? "fill" : 110} onPointer={(_, ms) => setAt(ms)} label={`תחזית ${race.label} לאורך השנה`} />
     </Card>
   );
 }
 
 function Vo2Card({ days }: { days: Point[] }) {
   const wide = useWide();
-  const build = useCallback((p: Palette) => simpleTrend(p, days, p.orange), [days]);
+  const build = useCallback((p: Palette) => vo2Trend(p, days, p.orange), [days]);
   const [at, setAt] = useState<number | null>(null);
-  const point = (at === null ? null : days[at]) ?? days[days.length - 1];
+  const point = at === null ? days[days.length - 1] : nearestDay(days, at);
   return (
     <Card
-      title="VO2max" icon="lungs" id="goals-vo2" className="goals-vo2" caption="כמות החמצן המקסימלית שהגוף מנצל."
+      title="VO2max" icon="lungs" id="goals-vo2" className="goals-vo2" explain="vo2max"
       read={<><b className="num">{point[1]}</b><span className="sub">{at === null ? "עכשיו" : shortDate(point[0])}</span></>}
     >
-      <Chart build={build} height={wide ? "fill" : 150} onPointer={setAt} label="VO2max לאורך השנה" />
+      <Chart build={build} height={wide ? "fill" : 150} onPointer={(_, ms) => setAt(ms)} label="VO2max לאורך השנה" />
     </Card>
   );
 }
@@ -96,7 +96,7 @@ export function Goals() {
   const board = useBoard("goals");
   return (
     <>
-      <PageHeader title="יעדים" subtitle="התחרות הבאה, השבוע והתחזיות של Garmin. בגרפי הזמנים, למעלה = מהיר יותר." />
+      <PageHeader title="יעדים" subtitle="התחרות הבאה, השבוע והתחזיות של Garmin." />
       <div className={`${board} goals`}>
         {error && !data && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
         {!data && !error && <><div className="skeleton" style={{ height: 300 }} /><div className="skeleton" style={{ height: 200 }} /></>}

@@ -287,7 +287,7 @@
   background: var(--skeleton);
   border-radius: 999px;
   overflow: hidden;
-  direction: rtl;
+  direction: ltr;
 }
 
 .split-bar i {

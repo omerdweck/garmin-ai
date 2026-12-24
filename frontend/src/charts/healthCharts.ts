@@ -3,8 +3,9 @@
  * palette in, ECharts option out.
  */
 
-import { alpha, bounds, base, glowLine, type Palette } from "./Chart";
+import { alpha, base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
+import { axisFor, possible, raceScale, type Axis, type ScaleKey } from "./scales";
 
 export type Point = [string, number];
 export type Band = { mean: number; low: number; high: number } | null;
@@ -31,9 +32,7 @@ const axisX = (p: Palette, dates: string[]) => ({
 
 const axisY = (p: Palette, extra: object = {}) => ({
   type: "value" as const,
-  scale: true,
   axisLabel: { color: p.muted, fontSize: 11 },
-  splitNumber: 4,
   splitLine: { lineStyle: { color: p.line } },
   ...extra,
 });
@@ -82,11 +81,11 @@ function movingAverage(values: (number | null)[], window: number): (number | nul
  */
 export function metricLine(
   p: Palette,
-  opts: { start: string; end: string; days: Point[]; band: Band; alerts: Span[]; color: string; year: boolean; unit: string },
+  opts: { metric: ScaleKey; start: string; end: string; days: Point[]; band: Band; alerts: Span[]; color: string; year: boolean; unit: string },
 ): ChartOption {
   const dates = allDays(opts.start, opts.end);
   const byDate = new Map(opts.days);
-  const values = dates.map((d) => byDate.get(d) ?? null);
+  const values = dates.map((d) => possible(opts.metric, byDate.get(d)));
 
   const markArea = {
     silent: true,
@@ -101,7 +100,7 @@ export function metricLine(
     ],
   };
 
-  const range = bounds([...values, opts.band?.low, opts.band?.high]);
+  const range = axisFor(opts.metric, [...values, opts.band?.low, opts.band?.high]);
   const shown = opts.year ? movingAverage(values, 7) : values;
   const series: object[] = [
     ...(opts.year ? [{ id: "days", type: "scatter", symbolSize: 3, itemStyle: { color: opts.color, opacity: 0.3 }, data: values, silent: true, tooltip: { show: false } }] : []),
@@ -180,7 +179,7 @@ export function sleepStages(p: Palette, nights: SleepNight[], year: boolean, ale
       { type: "category", data: dates, show: false, axisPointer: { show: false } },
     ],
     yAxis: [
-      axisY(p, { scale: false, axisLabel: { color: p.muted, fontSize: 11, formatter: "{value}" } }),
+      axisY(p, { min: 0, axisLabel: { color: p.muted, fontSize: 11, formatter: "{value}" } }),
       { type: "value", min: 0, max: 100, show: false },
     ],
     tooltip: { ...(base(p).tooltip as object), axisPointer: { type: "shadow" } },
@@ -207,31 +206,55 @@ export const clock = (seconds: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
 
-/** A predicted finish time over the year. Faster is lower, so the axis is flipped: up means better. */
-export function raceTrend(p: Palette, days: Point[], color: string): ChartOption {
-  const range = bounds(days.map((d) => d[1]));
+const DAY_MS = 86_400_000;
+
+/**
+ * Readings on a real time axis: a month without one takes a month's room.
+ * Only the days that have a reading are points; the line joins them.
+ */
+function overTime(p: Palette, days: Point[], color: string, range: Axis, format: (v: number) => string, faster = false): ChartOption {
+  const at = days.map((d) => parse(d[0]).getTime());
+  const line = glowLine({ id: "main", time: true, xs: at, values: days.map((d) => d[1]), color, floor: faster ? range.max : range.min });
   return {
     ...base(p),
-    grid: { left: 46, right: 8, top: 8, bottom: 22 },
-    xAxis: axisX(p, days.map((d) => d[0])),
-    yAxis: axisY(p, { ...range, inverse: true, axisLabel: { color: p.muted, fontSize: 11, formatter: (v: number) => clock(v) } }),
-    tooltip: { ...(base(p).tooltip as object), valueFormatter: (v: unknown) => clock(Number(v)) },
-    series: [{
-      ...glowLine({ id: "main", xs: days.map((d) => d[0]), values: days.map((d) => d[1]), color, floor: range.max }),
-      areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(color, 0.4) }, { offset: 1, color: alpha(color, 0) }] }, origin: "end" },
-    }],
+    grid: { left: faster ? 50 : 34, right: 12, top: 12, bottom: 22 },
+    xAxis: {
+      type: "time",
+      min: at[0],
+      max: Math.max(at[at.length - 1], at[0] + DAY_MS),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { color: p.muted, fontSize: 11, hideOverlap: true, formatter: (v: number) => { const d = new Date(v); return `${d.getDate()}.${d.getMonth() + 1}`; } },
+    },
+    yAxis: axisY(p, { ...range, inverse: faster, axisLabel: { color: p.muted, fontSize: 11, formatter: format } }),
+    tooltip: {
+      ...(base(p).tooltip as object),
+      formatter: (params: unknown) => {
+        const [ms, v] = (Array.isArray(params) ? params[0] : params as { value: [number, number] }).value as [number, number];
+        return `${new Date(ms).toLocaleDateString("he-IL", { day: "numeric", month: "short", year: "numeric" })}<br/><b>${format(v)}</b>`;
+      },
+    },
+    series: [faster
+      ? { ...line, areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(color, 0.24) }, { offset: 1, color: alpha(color, 0) }] }, origin: "end" } }
+      : line],
   };
 }
 
-export function simpleTrend(p: Palette, days: Point[], color: string): ChartOption {
-  const range = bounds(days.map((d) => d[1]));
-  return {
-    ...base(p),
-    grid: { left: 34, right: 8, top: 8, bottom: 22 },
-    xAxis: axisX(p, days.map((d) => d[0])),
-    yAxis: axisY(p, range),
-    series: [glowLine({ id: "main", xs: days.map((d) => d[0]), values: days.map((d) => d[1]), color, floor: range.min })],
-  };
+/** The reading nearest to a moment on the time axis. */
+export function nearestDay(days: Point[], ms: number): Point {
+  return days.reduce((best, d) => (Math.abs(parse(d[0]).getTime() - ms) < Math.abs(parse(best[0]).getTime() - ms) ? d : best));
+}
+
+/** A predicted finish time over the year. Faster is lower, so the axis is flipped: up means better. */
+export function raceTrend(p: Palette, days: Point[], color: string): ChartOption {
+  const seconds = days.map((d) => d[1]);
+  return overTime(p, days, color, axisFor(raceScale(seconds), seconds, 3), clock, true);
+}
+
+export function vo2Trend(p: Palette, days: Point[], color: string): ChartOption {
+  const known = days.filter((d) => possible("vo2max", d[1]) !== null);
+  return overTime(p, known, color, axisFor("vo2max", known.map((d) => d[1])), (v) => String(v));
 }
 
 // --- one day, hour by hour (the health tab's "day" view) ------------------------
@@ -251,15 +274,16 @@ const hhmm = (ms: number) => {
  */
 export function dayLine(
   p: Palette,
-  opts: { points: TimePoint[]; start: number; end: number; color: string; unit: string; bars?: boolean; max?: number; restLine?: number | null },
+  opts: { points: TimePoint[]; start: number; end: number; color: string; unit: string; metric: ScaleKey; bars?: boolean; restLine?: number | null },
 ): ChartOption {
   const data: (TimePoint | [number, null])[] = [];
-  opts.points.forEach((pt, i) => {
-    const prev = opts.points[i - 1];
+  const points = opts.points.filter((pt) => possible(opts.metric, pt[1]) !== null);
+  points.forEach((pt, i) => {
+    const prev = points[i - 1];
     if (!opts.bars && prev && pt[0] - prev[0] > 20 * 60_000) data.push([prev[0] + 60_000, null]);
     data.push(pt);
   });
-  const range = opts.max !== undefined ? { min: 0, max: opts.max } : bounds(opts.points.map((pt) => pt[1]));
+  const range = axisFor(opts.metric, [...points.map((pt) => pt[1]), opts.restLine]);
   return {
     ...base(p),
     grid: { left: 34, right: 12, top: 12, bottom: 22 },
@@ -272,7 +296,7 @@ export function dayLine(
       splitLine: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: (v: number) => hhmm(v), hideOverlap: true },
     },
-    yAxis: axisY(p, opts.bars ? { scale: false, min: 0 } : range),
+    yAxis: axisY(p, range),
     tooltip: {
       ...(base(p).tooltip as object),
       formatter: (params: unknown) => {

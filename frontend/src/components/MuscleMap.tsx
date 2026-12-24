@@ -6,6 +6,7 @@
 
 import { useMemo, useState, type CSSProperties } from "react";
 import { useGender } from "../gender";
+import { Explain } from "./Explain";
 
 export type MuscleSummary = {
   sets: number;
@@ -137,9 +138,12 @@ export function MuscleMap({ data }: { data: MuscleSummary }) {
           <Figure side="back" sets={sets} female={female} picked={picked} onPick={pick} />
         </div>
         <div>
+          <div className="has-explain">
           <p className="mus-read" aria-live="polite">
             {picked ? <><b>{NAMES[picked]}</b>, <span className="num">{sets[picked]}</span> סטים</> : "לחיצה על שריר מראה את התרגילים שעבדו עליו."}
           </p>
+          <Explain of="muscles" />
+          </div>
           <ul className="exs">
             {data.exercises.map((e) => (
               <li key={`${e.exercise}${e.muscle}`} className={trains(e.muscle) ? undefined : "dim"}>
@@ -150,7 +154,7 @@ export function MuscleMap({ data }: { data: MuscleSummary }) {
           </ul>
         </div>
       </div>
-      <div className="scale"><span>פחות סטים</span><i /><span>יותר</span></div>
+      <div className="scale" dir="ltr"><span>פחות סטים</span><i /><span>יותר</span></div>
       {data.unknown_sets > 0 && (
         <p className="sub" style={{ marginTop: 10 }}>השעון לא זיהה את התרגיל ב־<span className="num">{data.unknown_sets}</span> סטים, ולכן הם לא במפה.</p>
       )}

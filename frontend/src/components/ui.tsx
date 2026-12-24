@@ -4,7 +4,9 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { refreshAll } from "../hooks/useApi";
 import { useCountUp } from "../hooks/useCountUp";
 import "../polish.css";
+import type { ExplainKey } from "../explanations";
 import { hapticSelect, tg } from "../telegram";
+import { Explain } from "./Explain";
 import { Icon, type IconName } from "./icons";
 import { PullToRefresh } from "./PullToRefresh";
 
@@ -60,8 +62,9 @@ function Chevron() {
 }
 
 /**
- * A titled card. `caption` is one line under the title that says how
- * to read what's below, for a chart that needs it. `read` is the number at
+ * A titled card. `caption` is one line under the title for something that
+ * changes ("charged 49, drained 23"). What the chart means goes behind the
+ * question mark: `explain`. `read` is the number at
  * the far side of the heading, the one that follows the pointer.
  */
 export function Card({
@@ -69,6 +72,7 @@ export function Card({
   title,
   icon,
   caption,
+  explain,
   read,
   className,
   onClick,
@@ -80,6 +84,8 @@ export function Card({
   /** A line icon before the title. */
   icon?: IconName;
   caption?: string;
+  /** Which explanation the question mark opens. */
+  explain?: ExplainKey;
   read?: ReactNode;
   className?: string;
   /** Makes the whole card a link somewhere, with a chevron. */
@@ -91,12 +97,13 @@ export function Card({
     <section id={id} className={classes} {...tappable(onClick, title)}>
       {onClick && <Chevron />}
       {(title || caption || read) && (
-        <div className="ch">
+        <div className={explain ? "ch has-explain" : "ch"}>
           <div>
             {title && <h2 className="ct">{icon && <Icon name={icon} size={20} />}{title}</h2>}
             {caption && <p className="sub">{caption}</p>}
           </div>
           {read && <div className="read">{read}</div>}
+          {explain && <Explain of={explain} />}
         </div>
       )}
       {children}

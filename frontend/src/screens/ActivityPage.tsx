@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, planner } from "../api";
 import { Chart, type Palette } from "../charts/Chart";
-import { CHART_GROUP, lengthsChart, metricChart, paceOf, STROKE_COLOR, STROKE_LABEL, swolfChart, xAxisOf, type Length, type Points, type Series } from "../charts/activityCharts";
+import { CHART_GROUP, lengthsChart, metricChart, paceOf, sampleAt, STROKE_COLOR, STROKE_LABEL, swolfChart, xAxisOf, type Length, type Points, type Series } from "../charts/activityCharts";
 import { GlassSegmented } from "../components/GlassSegmented";
+import { Explain } from "../components/Explain";
+import type { ExplainKey } from "../explanations";
 import { RouteMap } from "../components/RouteMap";
 import { Icon, type IconName } from "../components/icons";
 import { Sheet } from "../components/Sheet";
@@ -117,17 +119,18 @@ function heroStats(a: Activity): { value: string; unit?: string; label: string }
 }
 
 /** One reading through the workout: its two numbers on the title's line, and the chart. */
-function MetricCard({ icon, title, left, right, points, series, onPointer, fill }: {
-  icon: IconName; title: string;
+function MetricCard({ icon, title, explain, left, right, points, series, onPointer, fill }: {
+  icon: IconName; title: string; explain: ExplainKey;
   left: [string, string | null]; right: [string, string | null];
-  points: Points; series: Series; onPointer: (i: number | null) => void; fill?: boolean;
+  points: Points; series: Series; onPointer: (i: number | null, along: number | null) => void; fill?: boolean;
 }) {
   const build = useCallback((p: Palette) => metricChart(p, points, series), [points, series]);
   return (
     <section className="act-card act-metric">
-      <div className="act-metric-head">
+      <div className="act-metric-head has-explain">
         <h3 className="ct"><Icon name={icon} size={19} />{title}</h3>
         {[left, right].map(([label, value]) => value && <span key={label}><small>{label}</small><b className="act-value">{value}</b></span>)}
+        <Explain of={explain} />
       </div>
       <Chart build={build} height={fill ? "fill" : 120} label={title} group={CHART_GROUP} onPointer={onPointer} />
     </section>
@@ -136,7 +139,7 @@ function MetricCard({ icon, title, left, right, points, series, onPointer, fill 
 
 /** One chart in the "all together" tab; memoized so moving the cursor doesn't redraw it. */
 function ChartRow({ label, points, series, height, onPointer }: {
-  label: string; points: Points; series: Series; height: number; onPointer: (i: number | null) => void;
+  label: string; points: Points; series: Series; height: number; onPointer: (i: number | null, along: number | null) => void;
 }) {
   const build = useCallback((p: Palette) => metricChart(p, points, series), [points, series]);
   return (
@@ -156,8 +159,7 @@ function SplitsTable({ splits, unit, sport }: { splits: Split[]; unit: number; s
   const label = sport === "cycling" ? "קמ״ש" : "קצב";
   return (
     <section className="act-card">
-      <div className="act-card-head"><h3 className="ct"><Icon name="clock" size={20} />{unit === 1000 ? "לכל ק״מ" : `לכל ${unit / 1000} ק״מ`}</h3></div>
-      <p className="act-caption">ככל שהפס ארוך יותר, הקטע היה מהיר יותר. כתום מלא: מהר מהממוצע שלך באימון.</p>
+      <div className="act-card-head has-explain"><Explain of="splits" /><h3 className="ct"><Icon name="clock" size={20} />{unit === 1000 ? "לכל ק״מ" : `לכל ${unit / 1000} ק״מ`}</h3></div>
       <div className="splits">
         <div className="split-row split-head"><span>{unit === 1000 ? "ק״מ" : "קטע"}</span><span>{label}</span><span /><span>דופק</span></div>
         {splits.map((s) => {
@@ -183,7 +185,7 @@ function Zones({ zones, drift }: { zones: Detail["zones"]; drift: number | null 
   return (
     <>
       <section className="act-card">
-        <div className="act-card-head"><h3 className="ct"><Icon name="heart" size={20} />זמן באזורי דופק</h3></div>
+        <div className="act-card-head has-explain"><Explain of="zones" /><h3 className="ct"><Icon name="heart" size={20} />זמן באזורי דופק</h3></div>
         {total === 0 ? <p className="act-empty">אין נתוני דופק לאימון הזה.</p> : zones.map((z) => (
           <div key={z.zone} className="zone-row">
             <span className="zone-name">אזור {z.zone}{z.low ? <small className="num"> {z.low}+</small> : null}</span>
@@ -225,7 +227,7 @@ function Lengths({ lengths, fill }: { lengths: Length[]; fill?: boolean }) {
   const swolf = lengths.map((l) => l.swolf).filter((v): v is number => v != null);
   return (
     <section className="act-card act-lengths">
-      <div className="act-card-head"><h3 className="ct"><Icon name="swim" size={20} />בריכות</h3></div>
+      <div className="act-card-head has-explain"><Explain of="lengths" /><h3 className="ct"><Icon name="swim" size={20} />בריכות</h3></div>
       <div className="act-pair">
         <div><div className="act-small">בריכות</div><div className="act-big">{lengths.length}</div></div>
         <div><div className="act-small">SWOLF ממוצע</div><div className="act-big">{swolf.length ? Math.round(swolf.reduce((a, b) => a + b, 0) / swolf.length) : "—"}</div></div>
@@ -234,8 +236,7 @@ function Lengths({ lengths, fill }: { lengths: Length[]; fill?: boolean }) {
       <div className="chart-notes">
         {strokes.map((s) => <span key={s}><i className="swatch" style={{ background: STROKE_COLOR[s] ?? "var(--orange)" }} />{STROKE_LABEL[s] ?? s}</span>)}
       </div>
-      {swolf.length > 0 && <><div className="act-small" style={{ marginTop: 10 }}>SWOLF, נמוך יותר = יעיל יותר</div><Chart build={buildSwolf} height={fill ? "fill" : 110} label="SWOLF לכל בריכה" /></>}
-      <p className="act-caption">SWOLF = זמן + תנועות לכל בריכה.</p>
+      {swolf.length > 0 && <><div className="act-small" style={{ marginTop: 10 }}>SWOLF לכל בריכה</div><Chart build={buildSwolf} height={fill ? "fill" : 110} label="SWOLF לכל בריכה" /></>}
     </section>
   );
 }
@@ -286,8 +287,9 @@ export function ActivityPage({ id }: { id: number }) {
   const points = d?.points;
   const sport = a ? sportOf(a.sport) : null;
 
-  const onPointer = useCallback((index: number | null) => {
-    if (index === null || !points) return setCursor(null);
+  const onPointer = useCallback((_: number | null, along: number | null) => {
+    if (along === null || !points) return setCursor(null);
+    const index = sampleAt(xAxisOf(points).values, along);
     const lat = points.lat[index];
     const lon = points.lon[index];
     setCursor(lat != null && lon != null ? [lat, lon] : null);
@@ -301,13 +303,13 @@ export function ActivityPage({ id }: { id: number }) {
     const doubled = (d?.version ?? 1) < 2 && FOOT_SPORTS.has(a?.sport ?? "");
     const cadence = points.cad.map((c) => (c && c > 0 ? (doubled ? c * 2 : c) : null));
     return {
-      hr: { values: points.hr, format: (v: number) => `${Math.round(v)}` } as Series,
+      hr: { scale: "heart", values: points.hr, format: (v: number) => `${Math.round(v)}` } as Series,
       // Slow is up: the axis runs from the fastest pace at the bottom to the slowest at the top.
-      pace: { inverse: true, values: paces, format: (v: number) => duration(v) } as Series,
-      speed: { values: points.speed.map((s) => (s != null ? +(s * 3.6).toFixed(1) : null)), format: (v: number) => `${v}` } as Series,
-      elev: { values: points.elev, format: (v: number) => `${Math.round(v)}` } as Series,
-      cad: { values: cadence, format: (v: number) => `${Math.round(v)}`, area: false } as Series,
-      power: { values: points.power, format: (v: number) => `${Math.round(v)}` } as Series,
+      pace: { scale: "pace", inverse: true, values: paces, format: (v: number) => duration(v) } as Series,
+      speed: { scale: "speed", values: points.speed.map((s) => (s != null ? +(s * 3.6).toFixed(1) : null)), format: (v: number) => `${v}` } as Series,
+      elev: { scale: "elevation", values: points.elev, format: (v: number) => `${Math.round(v)}` } as Series,
+      cad: { scale: "cadence", values: cadence, format: (v: number) => `${Math.round(v)}`, area: false } as Series,
+      power: { scale: "power", values: points.power, format: (v: number) => `${Math.round(v)}` } as Series,
     };
   }, [points, d?.version, a?.sport]);
 
@@ -339,25 +341,25 @@ export function ActivityPage({ id }: { id: number }) {
 
   const charts = points && series ? [
     hrValues.length > 0 && (
-      <MetricCard key="hr" icon="heart" title="דופק" points={points} series={series.hr} onPointer={onPointer} fill={wide}
+      <MetricCard key="hr" icon="heart" title="דופק" explain="heart" points={points} series={series.hr} onPointer={onPointer} fill={wide}
         left={["ממוצע", `${a.avg_hr ?? Math.round(hrValues.reduce((s, v) => s + v, 0) / hrValues.length)} bpm`]}
         right={["מקסימום", `${a.max_hr ?? Math.max(...hrValues)} bpm`]} />
     ),
     !isSwim && !isStrength && paceValues.length > 0 && (a.sport === "cycling" ? (
-      <MetricCard key="speed" icon="bike" title="מהירות" points={points} series={series.speed} onPointer={onPointer} fill={wide}
+      <MetricCard key="speed" icon="bike" title="מהירות" explain="speed" points={points} series={series.speed} onPointer={onPointer} fill={wide}
         left={["ממוצעת", `${fmt((avgSpeed(a) ?? 0) * 3.6, 1)} קמ״ש`]}
         right={["מקסימלית", `${fmt(Number(a.extra.max_speed ?? 0) * 3.6, 1)} קמ״ש`]} />
     ) : (
-      <MetricCard key="pace" icon="clock" title="קצב" points={points} series={series.pace} onPointer={onPointer} fill={wide}
+      <MetricCard key="pace" icon="clock" title="קצב" explain="pace" points={points} series={series.pace} onPointer={onPointer} fill={wide}
         left={["ממוצע", `${pace(avgSpeed(a))} /km`]}
         right={["מהיר ביותר", `${duration(Math.min(...paceValues))} /km`]} />
     )),
     points.elev.some((v) => v != null) && x?.byDistance && (
-      <MetricCard key="elev" icon="mountain" title="גובה" points={points} series={series.elev} onPointer={onPointer} fill={wide}
+      <MetricCard key="elev" icon="mountain" title="גובה" explain="elevation" points={points} series={series.elev} onPointer={onPointer} fill={wide}
         left={["טיפוס", `${fmt(elevGain)} מ׳`]} right={["ירידה", `${fmt(Number(a.extra.elevation_loss ?? 0))} מ׳`]} />
     ),
     points.power.some((v) => v != null) && (
-      <MetricCard key="power" icon="zap" title="הספק" points={points} series={series.power} onPointer={onPointer} fill={wide}
+      <MetricCard key="power" icon="zap" title="הספק" explain="power" points={points} series={series.power} onPointer={onPointer} fill={wide}
         left={["ממוצע", a.extra.avg_power ? `${fmt(Number(a.extra.avg_power))} W` : null]} right={["מנורמל", a.extra.norm_power ? `${fmt(Number(a.extra.norm_power))} W` : null]} />
     ),
   ].filter(Boolean) : [];
@@ -446,8 +448,8 @@ export function ActivityPage({ id }: { id: number }) {
 
           {tab === "charts" && points && series && (
             <section className="act-card">
-              <div className="act-card-head"><h3 className="ct"><Icon name="bars" size={20} />הכול ביחד</h3></div>
-              <p className="act-caption">נגיעה בגרף מזיזה את הסמן בכל הגרפים ועל המפה. {x?.byDistance ? "ציר: ק״מ." : "ציר: דקות."}</p>
+              <div className="act-card-head has-explain"><Explain of="together" /><h3 className="ct"><Icon name="bars" size={20} />הכול ביחד</h3></div>
+              <p className="act-caption">{x?.byDistance ? "הציר בק״מ" : "הציר בדקות"}</p>
               {hrValues.length > 0 && <ChartRow label="דופק" points={points} series={series.hr} height={100} onPointer={onPointer} />}
               {paceValues.length > 0 && !isSwim && (
                 <ChartRow label={a.sport === "cycling" ? "מהירות" : "קצב"} points={points}

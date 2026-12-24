@@ -21,6 +21,7 @@ import { ScheduleCard } from "../components/ScheduleCard";
 import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY, type Delta } from "../components/ui";
 import { distance, fmt, watchTime, when } from "../format";
+import { Explain } from "../components/Explain";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
 import { useCountUp } from "../hooks/useCountUp";
@@ -110,8 +111,8 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
   const date = day && new Date(`${day.date}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
   return (
     <Card
-      id={only ? undefined : "workouts-form"} title="כושר, עייפות ו־Form" icon="pulse"
-      caption={`${only === "form" ? "כושר פחות עייפות. מתחת לאפס הגוף סופג עבודה, ומתחת למינוס 30 הסיכון לפציעה עולה." : "כושר נבנה לאורך כ־6 שבועות. עייפות היא השבוע האחרון."}${week ? " מוצגים 6 השבועות האחרונים." : ""}`}
+      id={only ? undefined : "workouts-form"} title="כושר, עייפות ו־Form" icon="pulse" explain={only === "form" ? "form" : "fitness"}
+      caption={week ? "6 השבועות האחרונים" : undefined}
       read={day && <><b><bdi dir="ltr" className="num">{Math.round(day.form)}</bdi></b><span className="sub">Form {at === null ? "היום" : date}</span></>}
     >
       {!days ? <ChartPlaceholder height={350} /> : !days.length ? (
@@ -120,9 +121,7 @@ function LoadCard({ days, week, stale, only }: { days: LoadDay[] | undefined; we
         <div className="fill" style={stale ? { opacity: 0.55 } : undefined}>
           {only !== "form" && <Chart build={buildFitness} height={only ? "fill" : 210} group="load" onPointer={setAt} label="כושר ועייפות לאורך התקופה" />}
           {only !== "form" && <Switches items={LOAD_SERIES} hidden={hidden} onToggle={toggle} />}
-          {!only && <p className="sub" style={{ margin: "14px 0 0" }}>
-            Form הוא כושר פחות עייפות. מתחת לאפס הגוף סופג עבודה, ומתחת ל־<bdi dir="ltr" className="num">-30</bdi> הסיכון לפציעה עולה.
-          </p>}
+          {!only && <div className="has-explain" style={{ margin: "16px 0 4px", minHeight: 24 }}><b>Form</b><Explain of="form" /></div>}
           {only !== "fitness" && <Chart build={buildForm} height={only ? "fill" : 140} group="load" onPointer={setAt} label="Form לאורך התקופה" />}
         </div>
       )}
@@ -165,7 +164,7 @@ function SportBars({ hours }: { hours: HoursBucket[] | undefined }) {
     .sort((a, b) => b.total - a.total);
   const most = Math.max(1, ...rows.map((r) => r.total));
   return (
-    <Card title="שעות לפי ענף" icon="clock" className="d6" caption="לחיצה על כוח מראה אילו שרירים עבדו ב־30 הימים האחרונים.">
+    <Card title="שעות לפי ענף" icon="clock" className="d6" explain="sports">
       {!hours ? <ChartPlaceholder height={200} /> : !rows.length ? (
         <EmptyState icon="calendar" text="אין אימונים בתקופה הזו. החצים למעלה עוברים לתקופה קודמת." />
       ) : (
@@ -197,7 +196,7 @@ function HoursCard({ data, kind, fill }: { data: Summary | null; kind: string; f
   const shown = SPORTS.filter((s) => hours?.some((b) => Number(b[s.key]) > 0));
   if (hours && !shown.length) return null; // the bars above already say the period is empty
   return (
-    <Card id="workouts-hours" title={data?.bucket === "week" ? "שעות בכל שבוע" : "שעות בכל יום"} icon="bars">
+    <Card id="workouts-hours" title={data?.bucket === "week" ? "שעות בכל שבוע" : "שעות בכל יום"} icon="bars" explain="hours">
       {hours ? <Chart build={build} height={fill ? "fill" : 220} label="שעות אימון לפי ענף" /> : <ChartPlaceholder height={220} />}
       {shown.length > 1 && <Switches items={shown} hidden={hidden} onToggle={toggle} />}
     </Card>
@@ -221,10 +220,10 @@ function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number })
   }));
   const most = Math.max(60, ...weeks.flat().map((d) => loads.get(isoOf(d)) ?? 0));
   return (
-    <Card title="עומס לפי יום" icon="calendar" className="d6 m12" caption={`${rows} השבועות האחרונים. המספר הוא עומס האימונים של היום.`}>
+    <Card title="עומס לפי יום" icon="calendar" className="d6 m12" explain="daily" caption={`${rows} השבועות האחרונים`}>
       {!data ? <ChartPlaceholder height={320} /> : (
         <>
-          <div className="heat" role="table" aria-label={`עומס לפי יום, ${rows} שבועות`}>
+          <div className="heat" dir="ltr" role="table" aria-label={`עומס לפי יום, ${rows} שבועות`}>
             <div role="row"><span role="columnheader" />{DAY_NAMES.map((d) => <span key={d} role="columnheader">{d}</span>)}</div>
             {weeks.map((week) => (
               <div key={isoOf(week[0])} role="row">
@@ -245,7 +244,7 @@ function HeatCard({ data, rows = 12 }: { data: Calendar | null; rows?: number })
               </div>
             ))}
           </div>
-          <div className="scale"><span>יום קל</span><i /><span>יום עמוס</span></div>
+          <div className="scale" dir="ltr"><span>יום קל</span><i /><span>יום עמוס</span></div>
         </>
       )}
     </Card>
@@ -270,7 +269,7 @@ function YearCard({ data }: { data: Calendar | null }) {
     if (ref.current && data) ref.current.scrollLeft = ref.current.scrollWidth;
   }, [data, full]);
   return (
-    <Card title="השנה יום אחרי יום" icon="calendarCheck" caption="כל משבצת היא יום. ככל שהיא כתומה יותר, העומס היה גבוה יותר.">
+    <Card title="השנה יום אחרי יום" icon="calendarCheck" explain="daily">
       <div ref={ref} className="year-scroll" dir="ltr" tabIndex={0} role="group" aria-label="לוח שנתי של עומס האימונים">
         {data && width > 0 ? <div style={{ width: full }}><Chart build={build} height={cell * 7 + 34} label="עומס האימונים בכל יום בשנה" /></div> : <ChartPlaceholder height={120} />}
       </div>

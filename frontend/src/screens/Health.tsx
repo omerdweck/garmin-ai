@@ -7,6 +7,8 @@ import { HistoryBanner } from "../components/HistoryBanner";
 import { RangeSelector, type DayOption } from "../components/RangeSelector";
 import { Switches, useHidden } from "../components/Switches";
 import { Card, ChartPlaceholder, EmptyState, PageHeader, RETRY } from "../components/ui";
+import type { ScaleKey } from "../charts/scales";
+import type { ExplainKey } from "../explanations";
 import { g } from "../gender";
 import { useApi } from "../hooks/useApi";
 import { useBoard } from "../hooks/useBoard";
@@ -20,17 +22,16 @@ type Health = {
   metrics: Record<string, Metric>; sleep: SleepNight[]; sleep_last_week_hours: number | null; sleep_alerts: Span[];
 };
 
-// The same order as the day view: recovery first, then the day's effort. The
-// caption is what makes a chart readable without knowing the metric.
-type Meta = { key: string; name: string; caption: string; unit: string; icon: IconName; digits?: number };
+// The same order as the day view: recovery first, then the day's effort.
+type Meta = { key: ScaleKey; name: string; explain: ExplainKey; unit: string; icon: IconName; digits?: number };
 const METRICS: Meta[] = [
-  { key: "avg_hrv", icon: "pulse", name: "HRV", caption: "השונות בין פעימות בשינה. גבוה = התאוששות טובה.", unit: "ms" },
-  { key: "respiration", icon: "lungs", name: "נשימה", caption: "נשימות לדקה בממוצע, בשינה.", unit: "/דק׳", digits: 1 },
-  { key: "resting_heart_rate", icon: "heart", name: "דופק מנוחה", caption: "ממוצע 30 הדקות הנמוכות בכל יום. נמוך יותר = לב יעיל יותר.", unit: "bpm" },
-  { key: "body_battery_high", icon: "battery", name: "שיא Body Battery", caption: "הטעינה הגבוהה ביותר בכל יום.", unit: "/100" },
-  { key: "avg_stress_level", icon: "gauge", name: "Stress", caption: "ציון 0–100 של Garmin, מ־HRV בזמן מנוחה.", unit: "/100" },
-  { key: "intensity_minutes", icon: "zap", name: "דקות עצימות", caption: "דקות בכל יום. עצימה גבוהה נספרת כפול. ההמלצה: 150 בשבוע.", unit: "דק׳" },
-  { key: "spo2", icon: "drop", name: "SpO2", caption: "רוויית חמצן בדם בשינה.", unit: "%" },
+  { key: "avg_hrv", icon: "pulse", name: "HRV", explain: "hrv", unit: "ms" },
+  { key: "respiration", icon: "lungs", name: "נשימה", explain: "respiration", unit: "/דק׳", digits: 1 },
+  { key: "resting_heart_rate", icon: "heart", name: "דופק מנוחה", explain: "resting", unit: "bpm" },
+  { key: "body_battery_high", icon: "battery", name: "Body Battery", explain: "batteryHigh", unit: "/100" },
+  { key: "avg_stress_level", icon: "gauge", name: "Stress", explain: "stress", unit: "/100" },
+  { key: "intensity_minutes", icon: "zap", name: "דקות עצימות", explain: "intensity", unit: "דק׳" },
+  { key: "spo2", icon: "drop", name: "חמצן בדם", explain: "spo2", unit: "%" },
 ];
 
 const fullDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
@@ -44,11 +45,11 @@ function dayAt(start: string, index: number): string {
 }
 
 /** `span`: its columns out of 12 in the wide layout, where the charts fill their row. */
-function MetricCard({ data, meta, start, end, year, span, id = `metric-${meta.key}` }: {
-  data: Metric; meta: Meta; start: string; end: string; year: boolean; span?: number; id?: string;
+function MetricCard({ data, meta, start, end, year, span, lastLabel, id = `metric-${meta.key}` }: {
+  data: Metric; meta: Meta; start: string; end: string; year: boolean; span?: number; lastLabel?: string; id?: string;
 }) {
   const build = useCallback(
-    (p: Palette) => metricLine(p, { start, end, days: data.days, band: data.band, alerts: data.alerts, color: p.orange, year, unit: meta.unit }),
+    (p: Palette) => metricLine(p, { metric: meta.key, start, end, days: data.days, band: data.band, alerts: data.alerts, color: p.orange, year, unit: meta.unit }),
     [data, meta, start, end, year],
   );
   const [at, setAt] = useState<number | null>(null);
@@ -56,25 +57,25 @@ function MetricCard({ data, meta, start, end, year, span, id = `metric-${meta.ke
   const value = day ? data.days.find(([d]) => d === day)?.[1] ?? null : data.last_week;
   return (
     <Card
-      id={id} title={meta.name} icon={meta.icon} caption={meta.caption} className={`m6 d${span ?? 6}`}
+      id={id} title={meta.name} icon={meta.icon} explain={meta.explain} className={`m6 d${span ?? 6}`}
       read={(
         <>
           {/* "/100" reads left to right; inside Hebrew it would flip to "100/". */}
           <b><bdi dir="ltr"><span className="num">{value === null ? "—" : value.toFixed(meta.digits ?? 0)}</span> <small>{meta.unit}</small></bdi></b>
-          <span className="sub">{day ? `${dayMonth(day)}${value === null ? `, ${NOT_MEASURED}` : ""}` : data.last_week_is_total ? "סך השבוע שעבר" : "ממוצע השבוע שעבר"}</span>
+          <span className="sub">{day ? `${dayMonth(day)}${value === null ? `, ${NOT_MEASURED}` : ""}` : lastLabel ?? (data.last_week_is_total ? "סך השבוע שעבר" : "ממוצע השבוע שעבר")}</span>
         </>
       )}
     >
       <Chart build={build} height={span ? "fill" : 180} onPointer={setAt} label={`${meta.name} לאורך התקופה`} />
       <div className="chart-notes">
-        {data.band && <span><i className="swatch" style={{ background: "var(--sport-cycling)", opacity: 0.35 }} />הנורמה שלך: <bdi dir="ltr" className="num">{data.band.low}–{data.band.high}</bdi></span>}
+        {data.band && <span><i className="swatch" style={{ background: "var(--sport-swimming)", opacity: 0.35 }} />הנורמה שלך: <bdi dir="ltr" className="num">{data.band.low}–{data.band.high}</bdi></span>}
         {data.alerts.length > 0 && <span><i className="swatch" style={{ background: "var(--bad)" }} />התראה מהמאמן</span>}
       </div>
     </Card>
   );
 }
 
-const SCORE: Meta = { key: "sleep_score", icon: "moon", name: "ציון השינה", caption: "הציון של Garmin לכל לילה.", unit: "/100" };
+const SCORE: Meta = { key: "sleep_score", icon: "moon", name: "ציון השינה", explain: "sleepScore", unit: "/100" };
 
 function SleepCard({ data, year, fill }: { data: Health; year: boolean; fill: boolean }) {
   const [hidden, toggle] = useHidden();
@@ -82,8 +83,8 @@ function SleepCard({ data, year, fill }: { data: Health; year: boolean; fill: bo
   const last = data.sleep.at(-1);
   return (
     <Card
-      id="metric-sleep" title="שינה" icon="moon" className={fill ? "d7" : "m12"}
-      caption={year ? "ממוצע לילה בכל שבוע, לפי שלבים." : "שעות בכל לילה, לפי שלבים."}
+      id="metric-sleep" title="שינה" icon="moon" className={fill ? "d7" : "m12"} explain="sleepStages"
+      caption={year ? "ממוצע לילה בכל שבוע" : undefined}
       read={<><b><span className="num">{data.sleep_last_week_hours ?? "—"}</span> <small>שעות</small></b><span className="sub">ממוצע השבוע שעבר</span></>}
     >
       {data.sleep.length ? (
@@ -192,12 +193,12 @@ export function Health() {
           <div className={board}>{openLatest && dayOffset > 0 && <p className="sub">היום עוד לא סונכרן, ולכן מוצג היום האחרון שיש לו נתונים: {dayLabel(dayOffset)}.</p>}<HealthDay offset={dayOffset} onLatest={openLatest} /></div>
         ) : (
           <div className={board} aria-busy={stale} style={stale ? ({ opacity: 0.55 } as CSSProperties) : undefined}>
-            {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} caption={m.caption} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}
+            {!data && !error && METRICS.slice(0, 4).map((m) => <Card key={m.key} title={m.name} icon={m.icon} explain={m.explain} className="m6 d6"><ChartPlaceholder height={180} /></Card>)}
             {error && <EmptyState card icon="alert" title="הנתונים לא נטענו" text="בדרך כלל זה חולף תוך רגע." action={RETRY} />}
             {data && <SleepCard data={data} year={year} fill={wide} />}
             {data && scores.length > 0 && (
               <MetricCard
-                span={wide ? 5 : undefined} meta={SCORE} start={data.start} end={data.end} year={year}
+                span={wide ? 5 : undefined} meta={SCORE} lastLabel="ממוצע 7 הלילות האחרונים" start={data.start} end={data.end} year={year}
                 data={{ days: scores, last_week: Math.round(scores.slice(-7).reduce((a, [, v]) => a + v, 0) / Math.min(7, scores.length)), last_week_is_total: false, band: null, alerts: data.sleep_alerts }}
               />
             )}

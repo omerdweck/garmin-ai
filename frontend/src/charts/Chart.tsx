@@ -115,6 +115,7 @@ export function Chart({ build, height, group, onPointer, label }: {
     instance.on("updateAxisPointer", move);
     instance.on("globalout", leave);
     return () => {
+      if (instance.isDisposed()) return;
       instance.off("updateAxisPointer", move);
       instance.off("globalout", leave);
     };
@@ -156,18 +157,6 @@ export const vertical = (from: string, to: string) => ({
   type: "linear" as const, x: 0, y: 0, x2: 0, y2: 1,
   colorStops: [{ offset: 0, color: from }, { offset: 1, color: to }],
 });
-
-/** A y axis that hugs the data with a little air, so the end dot's stem knows where the floor is. */
-export function bounds(values: (number | null | undefined)[]): { min: number; max: number } {
-  const real = values.filter((v): v is number => typeof v === "number");
-  if (!real.length) return { min: 0, max: 1 };
-  const lo = Math.min(...real);
-  const hi = Math.max(...real);
-  const span = hi - lo || Math.max(1, Math.abs(hi) * 0.1);
-  const step = 10 ** Math.floor(Math.log10(span)) / 2;
-  const min = Math.floor((lo - span * 0.12) / step) * step;
-  return { min: lo >= 0 ? Math.max(0, min) : min, max: Math.ceil((hi + span * 0.1) / step) * step };
-}
 
 /**
  * The house line: thick and smooth, its area fading down, and a dot

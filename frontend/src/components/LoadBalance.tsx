@@ -7,6 +7,8 @@
  * The zones' edges match the backend's load_zone (dashboard_stats.py).
  */
 
+import { Explain } from "./Explain";
+
 export type LoadBalanceData = {
   form: number;
   fitness: number;
@@ -32,6 +34,7 @@ const at = (value: number) => ((Math.max(MIN, Math.min(MAX, value)) - MIN) / (MA
 export function LoadGauge({ data }: { data: LoadBalanceData }) {
   return (
     <div className={`load-gauge zone-${data.zone}`}>
+      <div className="has-explain" style={{ minHeight: 24, marginBottom: 8 }}><b>מאזן העומס</b><Explain of="balance" /></div>
       {/* A number line, so left to right like the Form chart: more fatigue on the left. */}
       <div className="load-track" dir="ltr">
         {ZONES.map((z) => (

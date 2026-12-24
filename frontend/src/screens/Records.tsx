@@ -126,7 +126,7 @@ function SportSplit({ hours }: { hours: Record<string, number> }) {
   const shown = SPORTS.filter((s) => hours[s.key] > 0).sort((a, b) => hours[b.key] - hours[a.key]);
   if (!total) return null;
   return (
-    <Card title="לפי ענף" icon="bars" className="d4 m12" caption="איך מתחלקות שעות האימון של השנה.">
+    <Card title="לפי ענף" icon="bars" className="d4 m12" explain="sports">
       <div className="hbars">
         {shown.map((s) => (
           <div key={s.key} className="row">

@@ -4,8 +4,9 @@
  */
 
 import { SPORTS } from "../sports";
-import { bounds, base, glowLine, type Palette } from "./Chart";
+import { base, glowLine, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
+import { axisFor } from "./scales";
 
 export type HoursBucket = { start: string } & Record<string, number | string>;
 export type LoadDay = { date: string; load: number; fitness: number; fatigue: number; form: number };
@@ -30,12 +31,6 @@ function bucketLabel(iso: string, kind: string): string {
 
 const axisLine = { show: false };
 const splitLine = (p: Palette) => ({ lineStyle: { color: p.line } });
-
-/** Hatching on the shades that sit next to a similar one, so a sport is never told by color alone. */
-const DECALS: Record<string, object> = {
-  cycling: { symbol: "rect", dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4, color: "rgba(0,0,0,0.35)" },
-  walking: { symbol: "circle", dashArrayX: [[4, 4], [0, 4, 4, 0]], dashArrayY: [4, 0], symbolSize: 0.6, color: "rgba(0,0,0,0.4)" },
-};
 
 export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string, hidden: string[] = []): ChartOption {
   const labels = buckets.map((b) => bucketLabel(b.start, kind));
@@ -73,14 +68,14 @@ export function hoursBySport(p: Palette, buckets: HoursBucket[], kind: string, h
       type: "bar",
       stack: "hours",
       barMaxWidth: 22,
-      itemStyle: { color: p.sport[sport.key], decal: DECALS[sport.key], borderColor: p.card, borderWidth: 1, borderRadius: 3 },
+      itemStyle: { color: p.sport[sport.key], borderColor: p.card, borderWidth: 1, borderRadius: 3 },
       data: buckets.map((b) => Number(b[sport.key]) || 0),
     })),
   };
 }
 
 export function fitnessFatigue(p: Palette, days: LoadDay[], hidden: string[] = []): ChartOption {
-  const range = bounds(days.flatMap((d) => [d.fitness, d.fatigue]));
+  const range = axisFor("load", days.flatMap((d) => [d.fitness, d.fatigue]));
   const xs = days.map((d) => d.date);
   return {
     ...base(p),
@@ -102,13 +97,13 @@ export function fitnessFatigue(p: Palette, days: LoadDay[], hidden: string[] = [
   };
 }
 
-/** Below -30 is the high-risk line - those bars turn red. */
+/** Below -30 is the high-load zone (readiness.load_zone on the server) - those bars turn red. */
 export const FORM_RISK = -30;
 
 export function form(p: Palette, days: LoadDay[]): ChartOption {
   return {
     ...base(p),
-    grid: { left: 32, right: 8, top: 12, bottom: 24 },
+    grid: { left: 32, right: 26, top: 12, bottom: 24 },
     xAxis: {
       type: "category",
       data: days.map((d) => d.date),
@@ -116,7 +111,7 @@ export function form(p: Palette, days: LoadDay[]): ChartOption {
       axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 11, formatter: dayMonth, hideOverlap: true },
     },
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
+    yAxis: { type: "value", ...axisFor("form", days.map((d) => d.form)), axisLabel: { color: p.muted, fontSize: 11 }, splitLine: splitLine(p) },
     tooltip: {
       ...(base(p).tooltip as object),
       axisPointer: { type: "shadow" },

@@ -7,6 +7,7 @@
 
 import { alpha, base, glowLine, vertical, type Palette } from "./Chart";
 import type { ChartOption } from "./echarts";
+import { alongStep, axisFor, possible, type ScaleKey } from "./scales";
 
 export type Points = {
   t: (number | null)[]; d: (number | null)[]; hr: (number | null)[]; speed: (number | null)[];
@@ -18,57 +19,72 @@ export const CHART_GROUP = "activity";
 
 export function xAxisOf(points: Points): { values: number[]; label: (v: number) => string; byDistance: boolean } {
   const byDistance = points.d.length > 0 && (points.d.at(-1) ?? 0) > 500;
-  const values = (byDistance ? points.d : points.t).map((v) => v ?? 0);
+  // A sample without a position stays where the last one was.
+  let last = 0;
+  const values = (byDistance ? points.d : points.t).map((v) => (last = Math.max(last, v ?? last)));
   return {
     values,
     byDistance,
     // Kilometres, or minutes into the workout.
-    label: byDistance ? (v) => (v / 1000).toFixed(v < 10000 ? 1 : 0) : (v) => `${Math.round(v / 60)}′`,
+    label: byDistance ? (v) => String(+(v / 1000).toFixed(2)) : (v) => `${Math.floor(v / 60)}′`,
   };
+}
+
+/** The sample nearest to a place on the x axis: the axis is metres or seconds, not sample numbers. */
+export function sampleAt(xs: number[], at: number): number {
+  let lo = 0;
+  let hi = xs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] < at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 && at - xs[lo - 1] < xs[lo] - at ? lo - 1 : lo;
 }
 
 /** Seconds per km from metres per second; standing still is a gap, not a 40-minute km. */
 export const paceOf = (speed: number | null) => (speed && speed > 0.8 ? 1000 / speed : null);
 
-export type Series = { values: (number | null)[]; format: (v: number) => string; area?: boolean; /** Small is better (pace): draw it upwards. */ inverse?: boolean };
+export type Series = { scale: ScaleKey; values: (number | null)[]; format: (v: number) => string; area?: boolean; /** Small is better (pace): draw it upwards. */ inverse?: boolean };
 
 export function metricChart(p: Palette, points: Points, series: Series): ChartOption {
   const x = xAxisOf(points);
-  const present = series.values.filter((v): v is number => v !== null);
-  const min = present.length ? Math.min(...present) : 0;
-  const max = present.length ? Math.max(...present) : 1;
-  const pad = (max - min) * 0.08 || 1;
+  const values = series.values.map((v) => possible(series.scale, v));
+  const range = axisFor(series.scale, values, 3);
   const line = glowLine({
-    id: "metric", xs: x.values, values: series.values, color: p.orange, floor: Math.floor(min - pad),
+    id: "metric", time: true, xs: x.values, values, color: p.orange, floor: range.min,
     smooth: 0.3, width: 2.2, area: series.area !== false, dot: false,
   });
+  const total = x.values[x.values.length - 1] ?? 0;
   return {
     ...base(p),
     grid: { left: 40, right: 10, top: 10, bottom: 22 },
     xAxis: {
-      type: "category",
-      data: x.values,
-      boundaryGap: false,
+      type: "value",
+      min: 0,
+      max: total || 1,
+      interval: alongStep(total || 1, x.byDistance),
+      splitLine: { show: false },
       position: "bottom",
       axisLine: { onZero: false, show: false },
       axisTick: { show: false },
-      axisLabel: { color: p.muted, fontSize: 10, formatter: (v: string) => x.label(Number(v)), hideOverlap: true, interval: Math.max(1, Math.floor(x.values.length / 5)) },
+      axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => x.label(v), hideOverlap: true, showMaxLabel: false },
     },
     yAxis: {
       type: "value",
       inverse: series.inverse,
-      min: Math.floor(min - pad),
-      max: Math.ceil(max + pad),
-      splitNumber: 3,
+      ...range,
+      axisLine: { show: false },
+      axisTick: { show: false },
       axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => series.format(v) },
       splitLine: { lineStyle: { color: p.line } },
     },
     tooltip: {
       ...(base(p).tooltip as object),
       formatter: (params: unknown) => {
-        const item = (params as { dataIndex: number; value: number | null }[])[0];
-        const at = x.label(x.values[item.dataIndex]) + (x.byDistance ? ' ק"מ' : "");
-        return item.value == null ? at : `${at}<br/><b>${series.format(item.value)}</b>`;
+        const [along, value] = (params as { value: [number, number | null] }[])[0].value;
+        const at = x.label(along) + (x.byDistance ? " ק״מ" : "");
+        return value == null ? at : `${at}<br/><b>${series.format(value)}</b>`;
       },
     },
     series: [{ ...line, ...(line.areaStyle && series.inverse ? { areaStyle: { color: vertical(alpha(p.orange, 0.45), alpha(p.orange, 0)), origin: "end" } } : {}) }],
@@ -80,7 +96,7 @@ export type Length = { index: number; seconds: number | null; meters: number | n
 export const STROKE_LABEL: Record<string, string> = {
   freestyle: "חתירה", backstroke: "גב", breaststroke: "חזה", butterfly: "פרפר", drill: "תרגיל", mixed: "מעורב", im: "מעורב",
 };
-/** The chart tells strokes apart by shade and pattern; the legend beside it names them. */
+/** One color a stroke; the legend beside the chart names them. */
 export const STROKE_COLOR: Record<string, string> = {
   freestyle: "#1ba39c", backstroke: "#3b6fe0", breaststroke: "#e0a21b", butterfly: "#e8572a", drill: "#9aa0a6", mixed: "#7b5cd6", im: "#7b5cd6",
 };
@@ -95,7 +111,7 @@ export function lengthsChart(p: Palette, lengths: Length[]): ChartOption {
   return {
     ...base(p),
     ...lengthAxes(p, lengths),
-    yAxis: { type: "value", axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => `${v}″` }, splitLine: { lineStyle: { color: p.line } } },
+    yAxis: { type: "value", ...axisFor("length", lengths.map((l) => l.seconds)), axisLabel: { color: p.muted, fontSize: 10, formatter: (v: number) => `${v}″` }, splitLine: { lineStyle: { color: p.line } } },
     tooltip: { ...(base(p).tooltip as object), axisPointer: { type: "shadow" } },
     series: [{
       id: "time", name: "זמן", type: "bar", barMaxWidth: 12,
@@ -107,12 +123,11 @@ export function lengthsChart(p: Palette, lengths: Length[]): ChartOption {
 /** SWOLF per length, on a chart of its own: it is a score, not seconds. */
 export function swolfChart(p: Palette, lengths: Length[]): ChartOption {
   const values = lengths.map((l) => l.swolf);
-  const real = values.filter((v): v is number => v !== null);
-  const floor = real.length ? Math.floor(Math.min(...real) - 4) : 0;
+  const range = axisFor("swolf", values, 3);
   return {
     ...base(p),
     ...lengthAxes(p, lengths),
-    yAxis: { type: "value", min: floor, axisLabel: { color: p.muted, fontSize: 10 }, splitNumber: 3, splitLine: { lineStyle: { color: p.line } } },
-    series: [glowLine({ id: "swolf", name: "SWOLF", xs: lengths.map((l) => l.index), values, color: p.orange, floor, width: 2.2, dot: false })],
+    yAxis: { type: "value", ...range, axisLabel: { color: p.muted, fontSize: 10 }, splitLine: { lineStyle: { color: p.line } } },
+    series: [glowLine({ id: "swolf", name: "SWOLF", xs: lengths.map((l) => l.index), values, color: p.orange, floor: range.min, width: 2.2, dot: false })],
   };
 }
