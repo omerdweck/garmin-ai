@@ -346,6 +346,15 @@ export type Settings = {
 export type CoachProfile = { profile: Record<string, unknown>; notes: { id: number; text: string }[] };
 export type SettingsAction = "delete_note" | "clear_notes" | "pause_garmin" | "resume_garmin";
 
+export type WidgetKeyStatus = { active: boolean; last_used_at: string | null };
+
+/** The key of the iPhone lock screen widget. The key itself is answered once, when it is made. */
+export const widgetApi = {
+  status: () => apiGet<WidgetKeyStatus>("/api/widget/key"),
+  create: () => apiPost<{ key: string }>("/api/widget/key"),
+  revoke: () => apiPost<WidgetKeyStatus>("/api/widget/key/revoke"),
+};
+
 export const settingsApi = {
   get: () => apiGet<Settings>("/api/settings"),
   save: (changes: Partial<Settings>) =>

@@ -23,6 +23,7 @@ import { Icon } from "../components/icons";
 import { plain } from "../format";
 import { g, setGender } from "../gender";
 import { FeedbackForm } from "../components/FeedbackForm";
+import { WidgetCard } from "../components/WidgetCard";
 import { addPasskey, listPasskeys, passkeysSupported, removePasskey, type PasskeyRow } from "../passkeys";
 import "./settings.css";
 import "./webauth.css";
@@ -287,6 +288,8 @@ export function Settings({ name, email, onLoggedOut, onDeleted, onLogout, onTele
           </>
         )}
       </section>
+
+      <WidgetCard onLoggedOut={onLoggedOut} />
 
       <FeedbackForm context="settings" onLoggedOut={onLoggedOut} />
 

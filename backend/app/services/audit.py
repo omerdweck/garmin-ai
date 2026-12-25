@@ -44,6 +44,8 @@ GARMIN_REJECTED = "garmin_rejected"  # Garmin refused the stored token; account 
 ACCOUNT_DELETED = "account_deleted"
 PASSKEY_ADDED = "passkey_added"
 PASSKEY_REMOVED = "passkey_removed"
+WIDGET_KEY_CREATED = "widget_key_created"
+WIDGET_KEY_REVOKED = "widget_key_revoked"
 # The owner's actions from the dashboard (user_id is the member acted on; detail.by the admin).
 ADMIN_FEEDBACK_REPLY = "admin_feedback_reply"
 ADMIN_LIMIT = "admin_limit"
@@ -68,6 +70,8 @@ LABELS = {
     ACCOUNT_DELETED: "🗑 חשבון נמחק",
     PASSKEY_ADDED: "🔑 נוסף מפתח גישה",
     PASSKEY_REMOVED: "🔑 מפתח גישה נמחק",
+    WIDGET_KEY_CREATED: "📱 נוצר מפתח לווידג'ט",
+    WIDGET_KEY_REVOKED: "📱 המפתח לווידג'ט בוטל",
     ADMIN_FEEDBACK_REPLY: "🛠 המנהל ענה למשוב",
     ADMIN_LIMIT: "🛠 המנהל שינה מכסה",
     ADMIN_DELETE: "🛠 המנהל מחק משתמש",

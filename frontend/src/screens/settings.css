@@ -169,3 +169,29 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* The lock screen widget: how to install it, and its script. */
+.widget-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.widget-script {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  /* Under 16px Safari zooms the page when the field is touched. */
+  font: 16px ui-monospace, monospace;
+  color: var(--muted);
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  resize: none;
+}
+
+.settings-card .auth-text a {
+  color: var(--accent-text);
+}

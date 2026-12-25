@@ -318,6 +318,7 @@ function get(p, q) {
     case "/api/chat/cards": return { cards: state === "empty" ? [] : cards };
     case "/api/chat/builder": return { sports: [{ key: "running", emoji: "🏃", label: "ריצה", focus: [{ key: "easy", label: "קל" }, { key: "tempo", label: "טמפו" }], distance: { min: 1000, max: 42000 } }, { key: "strength", emoji: "🏋️", label: "כוח", focus: [{ key: "full", label: "כל הגוף" }], distance: null }, { key: "swimming", emoji: "🏊", label: "שחייה", focus: [{ key: "endurance", label: "סיבולת" }], distance: { min: 400, max: 6000 } }], durations: [30, 45, 60, 90], minutes: { min: 10, max: 240 }, days: days() };
     case "/api/push/key": return { public_key: null };
+    case "/api/widget/key": return widgetKey;
     case "/api/web/auth/passkeys": return { passkeys: [] };
     case "/api/web/auth/sender": return { email: "noreply@example.com" };
     default: {
@@ -339,6 +340,8 @@ function planner({ action, ...a }) {
   if (action === "race_delete") race = null;
   if (action === "workout_edit") specs[a.workout_id] = a.spec;
 }
+
+let widgetKey = { active: false, last_used_at: null };
 
 createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
@@ -374,6 +377,8 @@ createServer((req, res) => {
     if (url.pathname === "/api/chat/send") messages = [...messages, { id: messages.length + 1, role: "user", content: body.text, channel: "web", created_at: utc(0) }, { id: messages.length + 2, role: "assistant", content: "קיבלתי. זו תשובה לדוגמה משרת הדמה.", channel: "web", created_at: utc(0) }];
     if (url.pathname === "/api/chat/card") cards = [];
     if (url.pathname === "/api/notifications/read") { notes.forEach((n) => (n.read = true)); return out({ unread: 0 }); }
+    if (url.pathname === "/api/widget/key") { widgetKey = { active: true, last_used_at: null }; return out({ key: "mock-key" }); }
+    if (url.pathname === "/api/widget/key/revoke") { widgetKey = { active: false, last_used_at: null }; return out(widgetKey); }
     if (url.pathname === "/api/sync") return out({ status: "fresh" });
     return out({ job: "1", status: "ok" });
   });
