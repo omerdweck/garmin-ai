@@ -862,6 +862,11 @@ button.cell {
   color: var(--text);
 }
 
+.day:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .day:active {
   transform: scale(0.96);
 }

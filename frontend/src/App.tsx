@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { authenticate, LoggedOutError, NotMemberError, openTelegram, webAuth, webMe } from "./api";
 import { forgetAvatar } from "./avatar";
 import { AppBar } from "./components/AppBar";
 import { Icon } from "./components/icons";
 import { TABS, TabBar, WEB_TABS, type Tab } from "./components/TabBar";
 import { g, setGender, useGender } from "./gender";
+import { lazyPage } from "./lazyPage";
 import { RangeProvider } from "./range";
 import { reducedMotion } from "./hooks/useCountUp";
 import { Notifications, type NotificationLink, type Origin } from "./screens/Notifications";
@@ -18,17 +19,17 @@ import { tg } from "./telegram";
 
 // The charts library is most of the download (~280 KB). Loaded only when a
 // tab with charts opens, so the home tab appears at once on a slow phone.
-const Workouts = lazy(() => import("./screens/Workouts").then((m) => ({ default: m.Workouts })));
-const Health = lazy(() => import("./screens/Health").then((m) => ({ default: m.Health })));
-const Goals = lazy(() => import("./screens/Goals").then((m) => ({ default: m.Goals })));
-const Chat = lazy(() => import("./screens/Chat").then((m) => ({ default: m.Chat })));
-const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
-const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
+const Workouts = lazyPage(() => import("./screens/Workouts").then((m) => ({ default: m.Workouts })), "/?tab=workouts");
+const Health = lazyPage(() => import("./screens/Health").then((m) => ({ default: m.Health })), "/?tab=health");
+const Goals = lazyPage(() => import("./screens/Goals").then((m) => ({ default: m.Goals })), "/?tab=goals");
+const Chat = lazyPage(() => import("./screens/Chat").then((m) => ({ default: m.Chat })), "/?tab=chat");
+const Settings = lazyPage(() => import("./screens/Settings").then((m) => ({ default: m.Settings })), "/");
+const Admin = lazyPage(() => import("./screens/Admin").then((m) => ({ default: m.Admin })), "/?admin=overview");
 // The dashboard's screens, for ?admin=... links. Kept here so the dashboard itself loads only when opened.
 const ADMIN_SECTIONS = ["overview", "users", "ai", "activity", "server", "issues", "feedback", "audit"] as const;
 type AdminSection = (typeof ADMIN_SECTIONS)[number];
 const isSection = (s: string | null): s is AdminSection => !!s && (ADMIN_SECTIONS as readonly string[]).includes(s);
-const ActivityPage = lazy(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })));
+const ActivityPage = lazyPage(() => import("./screens/ActivityPage").then((m) => ({ default: m.ActivityPage })), "/?tab=workouts");
 
 type Session =
   | { state: "loading" }

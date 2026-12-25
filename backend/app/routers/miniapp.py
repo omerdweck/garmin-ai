@@ -28,7 +28,7 @@ columns it needs from user and garmin_account (see the miniapp_readonly
 migration), and a whole-row load would ask for the rest.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -300,6 +300,15 @@ def activities(
     user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session),
 ) -> dict:
     return activity_page.recent(session, user_id, before, limit)
+
+
+# Before /activities/{activity_id}, which would read "month" as an id.
+@router.get("/activities/month")
+def activities_month(
+    month: str = Query(pattern=r"^20\d\d-(0[1-9]|1[0-2])$"),
+    user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session),
+) -> dict:
+    return activity_page.month(session, user_id, date.fromisoformat(f"{month}-01"))
 
 
 @router.get("/muscles")

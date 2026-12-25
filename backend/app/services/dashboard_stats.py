@@ -340,6 +340,8 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
 
     state = {key: ring["state"] for key, ring in rings.items()}
     bad, good = [], []
+    if readiness is not None and readiness < 50:  # Garmin's "low" and "poor"
+        bad.append(f"ציון המוכנות נמוך ({readiness:.0f})")
     if state.get("rhr") == "low":  # "low" is the ring's verdict; for resting HR that means it's high
         bad.append("דופק המנוחה גבוה מהרגיל")
     if state.get("hrv") == "low":
@@ -352,8 +354,6 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
         bad.append("העומס המצטבר גבוה")
     if state.get("body_battery") == "low":
         bad.append("ה-Body Battery נמוך")
-    if readiness is not None and readiness < 25:
-        bad.append("ציון המוכנות נמוך")
 
     if state.get("hrv") == "good":
         good.append("ה-HRV מעל הרגיל")
@@ -388,6 +388,8 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
             return f"{joined(bad)}, כדאי לדחות את האימון של היום ולנוח"
         return f"{joined(bad)}, כדאי לנוח היום"
     if bad and level in ("push", "normal"):
+        if readiness is not None:
+            return f"{joined(bad)}, אבל ציון המוכנות תקין ({readiness:.0f}): אפשר להתאמן{' כמתוכנן' if planned else ''} ולהקשיב לגוף"
         if planned:
             return f"{joined(bad)}, אבל שאר המדדים תקינים: אפשר להתאמן כמתוכנן ולהקשיב לגוף"
         return f"{joined(bad)}, אבל שאר המדדים תקינים: אפשר להתאמן ולהקשיב לגוף"
@@ -397,6 +399,8 @@ def coach_line(rings: dict[str, dict], sleep_minutes: Optional[int], readiness: 
         if planned:
             return f"{joined(bad)}, כדאי לקחת את האימון של היום בקלות"
         return f"{joined(bad)}, כדאי יום קל"
+    if good and level == "normal":
+        return f"{joined(good)}, אפשר {'לצאת לאימון כמתוכנן' if planned else 'להתאמן כרגיל'}"
     if good:
         if hard:
             return f"{joined(good)}, יום טוב לאינטרוולים"
@@ -483,7 +487,8 @@ def today(session: Session, user_id: int, today_: date) -> dict:
     ]
 
     weeks, _ = current_streak_weeks(session, user_id, today_)
-    readiness, _ = _latest(metrics, "training_readiness_score")
+    # Today's only, like the verdict: yesterday's score beside today's advice contradicted it.
+    readiness = next((m.training_readiness_score for m in metrics if m.date == today_), None)
     # Last night only: an older night says nothing about this morning.
     sleep_minutes, sleep_on = _latest(metrics, "sleep_duration_minutes")
     if sleep_on is not None and sleep_on < today_ - timedelta(days=1):

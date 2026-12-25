@@ -228,3 +228,45 @@ def test_the_card_has_a_row_per_known_part_and_flags_what_is_off():
 
 def test_no_verdict_means_no_card():
     assert r.card({"verdict": None}) is None
+
+
+# --- Garmin's score decides ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("score, level", [
+    (1, "rest"), (24, "rest"), (25, "easy"), (28, "easy"), (49, "easy"), (50, "normal"), (74, "normal"), (75, "push"), (100, "push"),
+])
+def test_the_verdict_follows_garmins_score_and_its_edges(score, level):
+    # Our own numbers say an ordinary day; they no longer outvote the score.
+    s = run(garmin={"readiness_score": score})
+    assert (s["verdict"]["level"], s["verdict"]["source"]) == (level, "garmin")
+    assert ("garmin_readiness" in codes(s)) == (score < 50)
+
+
+def test_a_low_score_is_the_first_reason_on_the_card():
+    card = r.card(run(garmin={"readiness_score": 28}))
+    assert card["title"] == "עדיף יום קל" and "28" in card["reasons"][0]
+
+
+def test_a_good_score_stands_even_with_a_flag_of_ours():
+    s = run(garmin={"readiness_score": 80}, fitness_series=flat(50, 85))
+    assert s["verdict"]["level"] == "push" and codes(s) == {"load_high"}
+
+
+def test_without_a_score_our_numbers_decide():
+    s = run(fitness_series=flat(50, 85))
+    assert (s["verdict"]["level"], s["verdict"]["source"]) == ("easy", "ours")
+
+
+def test_yesterdays_score_does_not_speak_for_today(session, make_user):
+    from app.services import dashboard_stats
+
+    user = make_user()
+    session.add(DailyMetric(user_id=user.id, date=TODAY - timedelta(days=1), training_readiness_score=28, sleep_duration_minutes=480))
+    session.commit()
+    assert dashboard_stats.today(session, user.id, TODAY)["readiness_score"] is None
+    session.add(DailyMetric(user_id=user.id, date=TODAY, training_readiness_score=28, sleep_duration_minutes=480))
+    session.commit()
+    out = dashboard_stats.today(session, user.id, TODAY)
+    assert (out["readiness_score"], out["readiness"]["level"]) == (28, "easy")
+    assert "ציון המוכנות נמוך (28)" in out["coach_line"]

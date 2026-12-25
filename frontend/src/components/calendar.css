@@ -1,0 +1,97 @@
+/* The month calendar of workouts (WorkoutCalendar.tsx). */
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.cal-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.cal-head {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.cal-day {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 7px 0 5px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+}
+
+.cal-day b {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.cal-day.has {
+  background: color-mix(in srgb, var(--tone) 16%, var(--tile));
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cal-day.has b {
+  font-weight: 700;
+}
+
+.cal-day .icon-svg {
+  color: var(--tone);
+}
+
+.cal-day.now {
+  box-shadow: inset 0 0 0 2px var(--orange);
+}
+
+.cal-day small {
+  position: absolute;
+  bottom: 5px;
+  left: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.cal-pick {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.cal-pick .btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+}
+
+.cal-pick .btn > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-total {
+  margin-top: 12px;
+  text-align: center;
+}
