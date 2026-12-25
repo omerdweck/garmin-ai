@@ -1,0 +1,54 @@
+# Deploys main to production. Started by hand, then waits for the owner's
+# approval (the "production" environment), so it can be done from a phone.
+#
+# The key can only run scripts/deploy-from-github.sh on the server. It is a
+# secret of the "production" environment, which GitHub hands over only after
+# the approval and only to main.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  # Before the approval, so nobody is asked to approve a commit CI rejected.
+  ci-passed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Both CI jobs passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success" and (.name == "test" or .name == "frontend")) | .name] | unique | length')
+          echo "passed: $passed of 2"
+          [ "$passed" = 2 ]
+
+  deploy:
+    needs: ci-passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Deploy the approved commit
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$DEPLOY_HOST" "$GITHUB_SHA"

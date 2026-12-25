@@ -9,11 +9,13 @@
 - **המאמן:** עונה, והשיחות עולות כסף כרגיל.
 
 ## הפעלה, מהמק
+`SERVER` הוא המשתמש והכתובת של השרת. הם לא נשמרים כאן, כי הריפו ציבורי.
+
 ```bash
-git archive redesign | ssh garmin@2.28.73.20 'mkdir -p ~/garmin-preview && tar x -C ~/garmin-preview'
+git archive redesign | ssh "$SERVER" 'mkdir -p ~/garmin-preview && tar x -C ~/garmin-preview'
 ```
 ```bash
-ssh garmin@2.28.73.20 '~/garmin-preview/preview/up.sh && ~/garmin-preview/preview/publish.sh'
+ssh "$SERVER" '~/garmin-preview/preview/up.sh && ~/garmin-preview/preview/publish.sh'
 ```
 הפקודה השנייה מדפיסה את הקישור. אחרי שינוי בענף מריצים שוב את שתיהן.
 
