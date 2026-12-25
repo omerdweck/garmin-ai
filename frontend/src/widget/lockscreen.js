@@ -70,32 +70,14 @@ function drawReadiness(widget, data) {
   line(widget, readinessDetail(r) || syncedAt(data.synced_at), Font.systemFont(12), 0.8);
 }
 
+// One line each: three columns leave too little width for the names.
 function drawNumbers(widget, data) {
   const n = data.numbers;
-  const row = widget.addStack();
-  row.layoutHorizontally();
-  const cells = [
-    [orDash(n.body_battery), "Battery"],
-    [orDash(n.resting_hr), "דופק מנוחה"],
-    [thousands(n.steps), "צעדים"],
-  ];
-  cells.forEach(([value, label], i) => {
-    if (i > 0) row.addSpacer();
-    const cell = row.addStack();
-    cell.layoutVertically();
-    for (const [text, font, opacity] of [
-      [value, Font.boldSystemFont(18), 1],
-      [label, Font.systemFont(10), 0.8],
-    ]) {
-      // A spacer on each side is how Scriptable centers inside a column.
-      const centered = cell.addStack();
-      centered.addSpacer();
-      line(centered, text, font, opacity);
-      centered.addSpacer();
-    }
-  });
-  widget.addSpacer(3);
-  line(widget, syncedAt(data.synced_at), Font.systemFont(10), 0.7);
+  const font = Font.semiboldSystemFont(14);
+  line(widget, `צעדים ${thousands(n.steps)}`, font);
+  line(widget, `דופק במנוחה ${orDash(n.resting_hr)}`, font);
+  line(widget, `Body Battery ${orDash(n.body_battery)}`, font);
+  line(widget, syncedAt(data.synced_at), Font.systemFont(10), 0.8);
 }
 
 // The small round widget has room for one number.

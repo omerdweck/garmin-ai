@@ -22,10 +22,6 @@ async function run({ body = DATA, status = 200, offline = false, parameter = nul
   if (cached) store.set("docs/garmin-ai-widget.json", JSON.stringify(cached));
   class Stack {
     addText(text) { assert.equal(typeof text, "string"); texts.push(text); return { centerAlignText() {} }; }
-    addStack() { return new Stack(); }
-    addSpacer() {}
-    layoutHorizontally() {}
-    layoutVertically() {}
   }
   class ListWidget extends Stack {
     async presentAccessoryRectangular() { shown.push("rect"); }
@@ -65,13 +61,13 @@ test("readiness is the default, and the key travels in the header", async () => 
 
 test("the parameter switches to the plain numbers", async () => {
   const { texts } = await run({ parameter: " נתונים " });
-  assert.deepEqual(texts.slice(0, 6), ["41", "Battery", "52", "דופק מנוחה", "8,432", "צעדים"]);
-  assert.match(texts[6], /^עודכן \d\d:\d\d$/);
+  assert.deepEqual(texts.slice(0, 3), ["צעדים 8,432", "דופק במנוחה 52", "Body Battery 41"]);
+  assert.match(texts[3], /^עודכן \d\d:\d\d$/);
 });
 
 test("missing numbers are dashes, and zero is a number", async () => {
   const { texts } = await run({ parameter: "נתונים", body: { ...DATA, synced_at: null, numbers: { steps: 0, resting_hr: null, body_battery: null } } });
-  assert.deepEqual(texts, ["–", "Battery", "–", "דופק מנוחה", "0", "צעדים", "עוד לא סונכרן"]);
+  assert.deepEqual(texts, ["צעדים 0", "דופק במנוחה –", "Body Battery –", "עוד לא סונכרן"]);
 });
 
 test("numbers from another day carry the date", async () => {
