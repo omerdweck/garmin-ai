@@ -18,10 +18,15 @@ const DATA = {
 };
 
 async function run({ body = DATA, status = 200, offline = false, parameter = null, family = "accessoryRectangular", inApp = false, cached = null }) {
-  const texts = [], sent = [], shown = [], store = new Map();
+  const texts = [], rows = [], sent = [], shown = [], store = new Map();
   if (cached) store.set("docs/garmin-ai-widget.json", JSON.stringify(cached));
   class Stack {
-    addText(text) { assert.equal(typeof text, "string"); texts.push(text); return { centerAlignText() {} }; }
+    addText(text) {
+      assert.equal(typeof text, "string");
+      const row = { centerAlignText() { this.align = "center"; }, leftAlignText() { this.align = "left"; } };
+      texts.push(text); rows.push(row);
+      return row;
+    }
   }
   class ListWidget extends Stack {
     async presentAccessoryRectangular() { shown.push("rect"); }
@@ -43,13 +48,14 @@ async function run({ body = DATA, status = 200, offline = false, parameter = nul
   let widget = null;
   const env = {
     ListWidget, Request, FileManager: { local: () => files },
+    Color: { white: () => "white" },
     Font: { systemFont: font, boldSystemFont: font, semiboldSystemFont: font },
     config: { runsInWidget: false, runsInAccessoryWidget: !inApp, widgetFamily: inApp ? null : family },
     args: { widgetParameter: parameter }, console: { log() {} },
     Script: { setWidget: (w) => (widget = w), complete() {} },
   };
   await new AsyncFunction(...Object.keys(env), source)(...Object.values(env));
-  return { texts, sent, shown, store, widget };
+  return { texts, rows, sent, shown, store, widget };
 }
 
 test("readiness is the default, and the key travels in the header", async () => {
@@ -60,19 +66,22 @@ test("readiness is the default, and the key travels in the header", async () => 
 });
 
 test("the parameter switches to the plain numbers", async () => {
-  const { texts } = await run({ parameter: " נתונים " });
-  assert.deepEqual(texts.slice(0, 3), ["צעדים 8,432", "דופק במנוחה 52", "Body Battery 41"]);
-  assert.match(texts[3], /^עודכן \d\d:\d\d$/);
+  const { texts, rows } = await run({ parameter: " נתונים " });
+  assert.deepEqual(texts, ["צעדים 8,432", "דופק במנוחה 52", "41 Body Battery"]);
+  assert.ok(rows.every((row) => row.align === "left"));
 });
 
 test("missing numbers are dashes, and zero is a number", async () => {
   const { texts } = await run({ parameter: "נתונים", body: { ...DATA, synced_at: null, numbers: { steps: 0, resting_hr: null, body_battery: null } } });
-  assert.deepEqual(texts, ["צעדים 0", "דופק במנוחה –", "Body Battery –", "עוד לא סונכרן"]);
+  assert.deepEqual(texts, ["צעדים 0", "דופק במנוחה –", "– Body Battery"]);
 });
 
-test("numbers from another day carry the date", async () => {
-  const { texts } = await run({ parameter: "נתונים", body: { ...DATA, synced_at: "2020-03-05T10:00:00Z" } });
-  assert.match(texts.at(-1), /^עודכן 5\.3 /);
+test("all text is white, on both widgets", async () => {
+  for (const parameter of [null, "נתונים"]) {
+    const { rows } = await run({ parameter });
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every((row) => row.textColor === "white"));
+  }
 });
 
 test("no readiness yet, or one without a score and a night", async () => {

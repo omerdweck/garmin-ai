@@ -12,7 +12,7 @@ const files = FileManager.local();
 const cachePath = files.joinPath(files.documentsDirectory(), "garmin-ai-widget.json");
 
 // The last good answer is kept, so a moment without reception shows older
-// numbers (with their time) rather than an error.
+// numbers rather than an error.
 async function load() {
   try {
     const request = new Request(`${SITE}/api/widget/data`);
@@ -44,11 +44,12 @@ function syncedAt(iso) {
   return today ? `עודכן ${time}` : `עודכן ${at.getDate()}.${at.getMonth() + 1} ${time}`;
 }
 
-// Everything is centered, so it reads the same whichever way iOS lays out rows.
-function line(parent, text, font, opacity = 1) {
+// The color is set on purpose: left alone, iOS may pick a dark one, which the
+// lock screen turns into gray text on a gray background.
+function line(parent, text, font) {
   const row = parent.addText(text);
   row.font = font;
-  row.textOpacity = opacity;
+  row.textColor = Color.white();
   row.lineLimit = 1;
   row.minimumScaleFactor = 0.6;
   row.centerAlignText();
@@ -67,17 +68,16 @@ function drawReadiness(widget, data) {
   if (!r) return line(widget, "אין עדיין נתונים להיום", Font.semiboldSystemFont(14));
   line(widget, r.title, Font.boldSystemFont(15));
   line(widget, r.advice, Font.systemFont(12));
-  line(widget, readinessDetail(r) || syncedAt(data.synced_at), Font.systemFont(12), 0.8);
+  line(widget, readinessDetail(r) || syncedAt(data.synced_at), Font.systemFont(12));
 }
 
 // One line each: three columns leave too little width for the names.
+// The numbers line up on the left edge. Hebrew puts a number written last on
+// the left, but in the all-English line it has to be written first.
 function drawNumbers(widget, data) {
   const n = data.numbers;
-  const font = Font.semiboldSystemFont(14);
-  line(widget, `צעדים ${thousands(n.steps)}`, font);
-  line(widget, `דופק במנוחה ${orDash(n.resting_hr)}`, font);
-  line(widget, `Body Battery ${orDash(n.body_battery)}`, font);
-  line(widget, syncedAt(data.synced_at), Font.systemFont(10), 0.8);
+  const rows = [`צעדים ${thousands(n.steps)}`, `דופק במנוחה ${orDash(n.resting_hr)}`, `${orDash(n.body_battery)} Body Battery`];
+  for (const text of rows) line(widget, text, Font.semiboldSystemFont(14)).leftAlignText();
 }
 
 // The small round widget has room for one number.
