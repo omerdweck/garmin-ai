@@ -57,8 +57,8 @@ const getToday = () => state === "empty"
         ring("body_battery", "Body Battery", 82, "good", 74, 16, 1), ring("hrv", "HRV", 48, "low", 55, 9, 2),
         ring("sleep", "שינה", 78, "normal", 74, 14, 3), ring("rhr", "דופק מנוחה", 46, "good", 48, 4, 4),
       ],
-      readiness_score: 64,
-      coach_line: w("ה־HRV נמוך מהרגיל. קח היום ריצה קלה ושמור את האינטרוולים למחר.", "ה־HRV נמוך מהרגיל. קחי היום ריצה קלה ושמרי את האינטרוולים למחר.", "ה־HRV נמוך מהרגיל. עדיפה היום ריצה קלה, והאינטרוולים מחר."),
+      readiness_score: 28,
+      coach_line: "ציון המוכנות נמוך (28) וה-HRV מתחת לרגיל, כדאי להחליף לאימון קל וקצר",
       more: { fitness: 52, fatigue: 66, vo2_max: 51.8, race: race ? { name: race.name, days_left: 66 } : null },
       alert: { rule: "hrv", text: "ה־HRV מתחת לטווח הרגיל", since: ago(3), metric: "avg_hrv" },
       workouts: PLAN[today] ? [{ id: 50 + today, name: PLAN[today][0], sport: PLAN[today][1], on_watch: true, blocks: [{ kind: "warmup", seconds: 600 }, ...Array.from({ length: 6 }, () => [{ kind: "interval", seconds: 200 }, { kind: "recovery", seconds: 120 }]).flat(), { kind: "cooldown", seconds: 480 }] }] : [],
@@ -67,7 +67,7 @@ const getToday = () => state === "empty"
       activity_rings: { day: { steps: 6840, step_goal: 9000 }, week: { steps: 41200, step_goal: 63000, intensity_minutes: 186, intensity_goal: 150, workouts: 3, workouts_goal: 5 }, streak_weeks: 6 },
       load_balance: { form: -14, fitness: 52, fatigue: 66, zone: "building", word: "בונה כושר", advice: "עומס פרודוקטיבי" },
       readiness: {
-        level: "easy", title: "יום קל", advice: "אימון קל או קצר יותר מהמתוכנן", reasons: ["ה־HRV בשבוע האחרון נמוך מהרגיל"],
+        level: "easy", source: "garmin", title: "עדיף יום קל", advice: "אימון קל או קצר יותר מהמתוכנן", reasons: ["ציון המוכנות של Garmin נמוך (28 מתוך 100)", "ה־HRV בשבוע האחרון נמוך מהרגיל"],
         rows: [
           { key: "hrv", label: "HRV", value: "48 ממוצע שבועי", note: "נמוך ב־12% מהרגיל שלך (55)", bad: true },
           { key: "sleep", label: "שינה", value: "חוב של 3:20 שעות", note: "ב־7 הלילות האחרונים, מול יעד של 8:00", bad: false },
@@ -298,6 +298,10 @@ function get(p, q) {
     case "/api/workouts": return getWorkouts(q);
     case "/api/load": return getLoad(q);
     case "/api/calendar": return { start: ago(364), end: ago(0), days: state === "empty" ? [] : Array.from({ length: 365 }, (_, i) => ({ date: ago(364 - i), load: rnd(i * 3) > 0.42 ? Math.round(30 + rnd(i) * 190) : 0 })).filter((d) => d.load) };
+    case "/api/activities/month": {
+      const m = q.get("month");
+      return { activities: state === "empty" ? [] : ACTS.filter((a) => a.start.startsWith(m)).reverse(), since: state === "empty" ? null : ago(90).slice(0, 7) };
+    }
     case "/api/activities": return { activities: state === "empty" ? [] : ACTS, more: false };
     case "/api/muscles": return { days: Number(q.get("days") ?? 30), workouts: 7, workouts_with_sets: 6, ...muscles(4) };
     case "/api/schedule": return getSchedule(q);

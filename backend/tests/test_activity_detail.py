@@ -159,6 +159,21 @@ def test_list_newest_first_with_paging(client, make_user, make_activity):
     assert [a["id"] for a in rest["activities"]] == [ids[0]] and not rest["more"]
 
 
+def test_a_month_holds_its_own_days_and_only_mine(client, make_user, make_activity):
+    me, other = make_user(), make_user()
+    inside = [make_activity(me, start_time=datetime(2026, 11, day, hour)) for day, hour in ((1, 0), (30, 23))]
+    make_activity(me, start_time=datetime(2026, 10, 31, 23, 59))
+    make_activity(me, start_time=datetime(2026, 12, 1, 0, 0))
+    make_activity(other, start_time=datetime(2026, 11, 5, 8))
+    body = client.get("/api/activities/month?month=2026-11", headers=headers(me)).json()
+    assert [a["id"] for a in body["activities"]] == [a.id for a in inside]
+    assert body["since"] == "2026-10"
+    empty = client.get("/api/activities/month?month=2026-11", headers=headers(make_user())).json()
+    assert empty == {"activities": [], "since": None}
+    for bad in ("2026-13", "2026-1", "x"):
+        assert client.get(f"/api/activities/month?month={bad}", headers=headers(me)).status_code == 422
+
+
 def test_page_with_detail(client, make_user, make_activity, session):
     user = make_user()
     a = make_activity(user, garmin_activity_id=123, raw_json={"elevationGain": 54.0, "averageSwolf": None})

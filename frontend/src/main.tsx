@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { ScreenError } from "./lazyPage";
 import { tg } from "./telegram";
 // Listens for Android's install prompt from the first moment; it fires once, early.
 import "./push";
@@ -50,6 +51,6 @@ if (tg) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ScreenError><App /></ScreenError>
   </StrictMode>,
 );

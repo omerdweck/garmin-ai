@@ -8,48 +8,41 @@ import "../screens/activity.css";
 import { Icon } from "./icons";
 import { WorkoutMuscles } from "./MuscleSheet";
 import { Card, EmptyState, RETRY } from "./ui";
+import { WorkoutCalendar } from "./WorkoutCalendar";
 
 export type ActivityRow = {
   id: number; name: string; sport: string; type: string; start: string;
   seconds: number; meters: number; avg_hr: number | null; manual: boolean;
 };
 
-const PAGE = 10;
+const LATEST = 10;
 
 /**
- * The latest workouts, newest first. Tapping one opens its page; a strength
+ * The latest workouts, newest first; the rest are in the month calendar. Tapping one opens its page; a strength
  * workout opens its muscle map first. `id` is a nav target.
  */
 export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }) {
   const [muscles, setMuscles] = useState<ActivityRow | null>(null);
   const open = useOpenActivity();
   const [rows, setRows] = useState<ActivityRow[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [calendar, setCalendar] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const load = async (before?: number) => {
-    setLoading(true);
+  const load = async () => {
     try {
-      const body = await apiGet<{ activities: ActivityRow[]; more: boolean }>(
-        `/api/activities?limit=${PAGE}${before ? `&before=${before}` : ""}`,
-      );
-      setRows((prev) => [...(before ? prev ?? [] : []), ...body.activities]);
-      setMore(body.more);
+      const body = await apiGet<{ activities: ActivityRow[] }>(`/api/activities?limit=${LATEST}`);
+      setRows(body.activities);
       setFailed(false);
     } catch {
-      // A failed "more" keeps what's listed; a failed first page says so.
-      if (!before) setFailed(true);
+      setFailed(true);
       setRows((prev) => prev ?? []);
-    } finally {
-      setLoading(false);
     }
   };
 
+  const press = (a: ActivityRow) => (a.sport === "strength" && !a.manual ? setMuscles(a) : open(a.id));
+
   useEffect(() => {
-    load();
-    // A refresh starts again from the newest: the pages already opened
-    // further down would otherwise hide a workout that just arrived.
+    void load();
     return onRefresh(() => load());
   }, []);
 
@@ -68,7 +61,7 @@ export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }
             const sport = sportOf(a.sport);
             return (
               <li key={a.id}>
-                <button onClick={() => (a.sport === "strength" && !a.manual ? setMuscles(a) : open(a.id))}>
+                <button onClick={() => press(a)}>
                   <span className="icon-circle" style={{ "--tone": sport.color } as CSSProperties}><Icon name={sport.icon} size={20} /></span>
                   <span className="activity-text">
                     <span className="activity-name">{a.name || sport.label}{a.manual && <small className="sub"> (הוזן ידנית)</small>}</span>
@@ -84,14 +77,11 @@ export function ActivityList({ id, footer }: { id?: string; footer?: ReactNode }
             );
           })}
         </ul>
-        {more && (
-          <button className="more" disabled={loading} onClick={() => load(rows.at(-1)?.id)}>
-            {loading ? "טוען…" : "עוד אימונים"}
-          </button>
-        )}
+        <button type="button" className="more" onClick={() => setCalendar(true)}>עוד אימונים</button>
         </div>
       )}
       {footer}
+      {calendar && <WorkoutCalendar onOpen={press} onClose={() => setCalendar(false)} />}
       {muscles && <WorkoutMuscles activity={muscles} onClose={() => setMuscles(null)} />}
     </Card>
   );

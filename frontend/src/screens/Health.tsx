@@ -35,7 +35,6 @@ const METRICS: Meta[] = [
   { key: "spo2", icon: "drop", name: "חמצן בדם", explain: "spo2", unit: "%" },
 ];
 
-const fullDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
 const dayMonth = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
 
 /** The day `index` days after `start`: the charts put every calendar day on the axis. */
@@ -146,14 +145,15 @@ function useDayOption(): [DayOption, number, (offset: number) => void, ((offset:
   }, offset, (at) => select(true, at), chosen ? undefined : setOffset];
 }
 
-/** The last seven days as buttons, oldest first: one tap instead of six arrows. */
+/** The shown day's week, Sunday to Saturday, as buttons. Days ahead, and those past what the day view keeps, are off. */
 function Days({ active, offset, onPick }: { active: boolean; offset: number; onPick(offset: number): void }) {
+  const sunday = offset + daysAgo(offset).getDay();
   return (
     <div className="days" role="group" aria-label="בחירת יום">
-      {Array.from({ length: DAY_MAX_OFFSET + 1 }, (_, i) => DAY_MAX_OFFSET - i).map((back) => {
+      {Array.from({ length: 7 }, (_, i) => sunday - i).map((back) => {
         const d = daysAgo(back);
         return (
-          <button key={back} type="button" className="day" aria-pressed={active && offset === back} onClick={() => onPick(back)}>
+          <button key={back} type="button" className="day" disabled={back < 0 || back > DAY_MAX_OFFSET} aria-pressed={active && offset === back} onClick={() => onPick(back)}>
             <span>{DAY_NAMES[d.getDay()]}</span><b className="num">{d.getDate()}</b>
           </button>
         );
@@ -193,12 +193,7 @@ export function Health() {
 
   return (
     <>
-      <PageHeader
-        title="בריאות"
-        subtitle={data?.since
-          ? <><span className="num">{data.days_recorded.toLocaleString("he-IL")}</span> ימים מתועדים, מאז {fullDate(data.since)}</>
-          : "הסיכום היומי של השעון, יום אחרי יום."}
-      />
+      <PageHeader title="בריאות" />
       <HistoryBanner />
       <div className="health onepage">
         <section className="dates card">

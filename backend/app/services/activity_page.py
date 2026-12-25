@@ -6,9 +6,11 @@ a database write), and the page polls until it arrives.
 """
 
 import logging
+from datetime import date, datetime, time, timedelta
 from typing import Optional
 
 import redis
+from sqlalchemy import func
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
@@ -72,6 +74,22 @@ def recent(session: Session, user_id: int, before: Optional[int], limit: int) ->
             query = query.where(Activity.start_time < cutoff)
     rows = session.exec(query.order_by(col(Activity.start_time).desc()).limit(limit + 1)).all()
     return {"activities": [_row(a) for a in rows[:limit]], "more": len(rows) > limit}
+
+
+def month(session: Session, user_id: int, first: date) -> dict:
+    """Every workout of one calendar month, oldest first, and the month the history starts in."""
+    after = (first + timedelta(days=32)).replace(day=1)
+    rows = session.exec(
+        select(Activity)
+        .where(
+            Activity.user_id == user_id,
+            Activity.start_time >= datetime.combine(first, time.min),
+            Activity.start_time < datetime.combine(after, time.min),
+        )
+        .order_by(col(Activity.start_time))
+    ).all()
+    oldest = session.exec(select(func.min(Activity.start_time)).where(Activity.user_id == user_id)).one()
+    return {"activities": [_row(a) for a in rows], "since": oldest.strftime("%Y-%m") if oldest else None}
 
 
 def _sets(activity: Activity) -> list[dict]:

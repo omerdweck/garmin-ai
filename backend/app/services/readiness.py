@@ -18,9 +18,11 @@ What goes in:
     hrv    - the 7-day average against the athlete's own 28-day baseline.
     rhr    - the latest resting HR against the same kind of baseline.
     sleep  - debt over 7 nights against the athlete's own sleep target.
-    garmin - Garmin's readiness score and Body Battery, as context only.
-             The verdict rests on our numbers, so it says the same thing the
-             app's charts show.
+    garmin - Garmin's readiness score, which weighs sleep, recovery time,
+             HRV, load and stress. When there is one for today it decides
+             the verdict, and our numbers above explain it. Without one (no
+             sync yet, a watch that has no such score) our numbers decide.
+             Body Battery is context only.
 """
 
 from dataclasses import dataclass
@@ -77,6 +79,14 @@ VERDICTS = {
     "easy": ("🟡", "עדיף יום קל", "אימון קל או קצר יותר מהמתוכנן"),
     "rest": ("🔴", "הגוף מבקש מנוחה", "מנוחה או תנועה קלה בלבד"),
 }
+
+
+# Garmin's own edges: 1-24 poor, 25-49 low, 50-74 moderate, 75-94 high, 95+ prime.
+GARMIN_LEVELS = ((25, "rest"), (50, "easy"), (75, "normal"))
+
+
+def garmin_level(score: float) -> str:
+    return next((level for edge, level in GARMIN_LEVELS if score < edge), "push")
 
 
 def load_zone(form: float) -> str:
@@ -248,12 +258,16 @@ def assess(
     flags, positives = _flags(load, hrv_part, rhr_part, sleep_part)
 
     verdict = None
+    score = garmin.get("readiness_score")
     # Without load, HRV or sleep there is nothing to judge a day on - a
     # resting HR alone is not a verdict.
-    if load or hrv_part or sleep_part:
-        level = _verdict(flags, load)
+    if score is not None or load or hrv_part or sleep_part:
+        level = _verdict(flags, load) if score is None else garmin_level(score)
+        if score is not None and level in ("rest", "easy"):
+            flags.insert(0, {"code": "garmin_readiness", "text": f"ציון המוכנות של Garmin נמוך ({score:.0f} מתוך 100)"})
         emoji, title, advice = VERDICTS[level]
-        verdict = {"level": level, "emoji": emoji, "title": word(title, gender), "advice": advice}
+        verdict = {"level": level, "emoji": emoji, "title": word(title, gender), "advice": advice,
+                   "source": "ours" if score is None else "garmin"}
 
     return {
         "date": today.isoformat(),
@@ -385,6 +399,7 @@ def card(snap: dict) -> Optional[dict]:
         "emoji": verdict["emoji"],
         "title": verdict["title"],
         "advice": verdict["advice"],
+        "source": verdict["source"],
         "reasons": [f["text"] for f in snap.get("flags", [])][:3],
         "rows": rows,
         # Most of the week's load is our estimate for manual workouts.

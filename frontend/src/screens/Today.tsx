@@ -68,6 +68,8 @@ type ReadinessData = {
   level: "push" | "normal" | "easy" | "rest";
   title: string;
   advice: string;
+  /** Whose numbers decided: Garmin's score for today, or ours when there is none. */
+  source?: "garmin" | "ours";
   reasons: string[];
   rows: { key: "load" | "hrv" | "sleep"; label: string; value: string; note: string; bad: boolean }[];
   estimated: boolean;
@@ -126,8 +128,8 @@ function greeting(hour: number): string {
 function readinessWords(score: number): string {
   if (score >= 75) return g("מוכן לאימון קשה", "מוכנה לאימון קשה", "יום לאימון קשה");
   if (score >= 50) return "מוכנות טובה";
-  if (score >= 25) return "יום מתון";
-  return "יום התאוששות";
+  if (score >= 25) return "עדיף יום קל";
+  return "הגוף מבקש מנוחה";
 }
 
 // --- 1. the verdict -------------------------------------------------------------
@@ -170,6 +172,9 @@ function Hero({ data }: { data: TodayData }) {
             ))}
           </ul>
           {data.load_balance && <LoadGauge data={data.load_balance} />}
+          <p className="sub">{r.source === "garmin"
+            ? "ההמלצה נקבעת לפי ציון המוכנות של Garmin, שמשקלל שינה, זמן התאוששות, HRV, עומס וסטרס. השורות כאן הן ההקשר."
+            : "אין עדיין ציון מוכנות מ־Garmin להיום, ולכן ההמלצה מחושבת מהעומס, מה־HRV, מהדופק ומהשינה."}</p>
           {r.estimated && <p className="sub">חלק מהעומס מוערך.</p>}
         </Sheet>
       )}
