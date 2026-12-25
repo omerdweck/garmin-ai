@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { watchKeyboard } from "./keyboard";
 import { ScreenError } from "./lazyPage";
 import { tg } from "./telegram";
 // Listens for Android's install prompt from the first moment; it fires once, early.
@@ -48,6 +49,8 @@ if (tg) {
   tg.ready();
   tg.expand();
 }
+
+watchKeyboard();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
