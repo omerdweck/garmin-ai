@@ -241,6 +241,16 @@ change daily and silently destroy every cache hit.
 
 ---
 
+### The iPhone lock screen widget
+
+iOS lets only installed apps draw on the lock screen, so the widget is a small
+script (`frontend/src/widget/lockscreen.js`) that the member runs in
+[Scriptable](https://apps.apple.com/app/scriptable/id1405459188). The settings
+page makes a copy of it with a personal key inside. The key opens
+`GET /api/widget/data` and nothing else, is stored only as a hash, and can be
+cancelled on the same page. If the last Garmin sync is over an hour old, the
+widget's request also asks for a new one (06:00-23:00).
+
 ## Running it locally
 
 Requires Docker and Docker Compose.

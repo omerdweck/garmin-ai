@@ -88,6 +88,9 @@ ALLOWED = [
     """SELECT daily_calorie_target, calorie_reminder_hour_1, calorie_reminder_hour_2, calorie_reminder_hour_3
        FROM "user" WHERE id = 1""",
     "SELECT calories FROM calorie_burn_override",
+    # The key of the member's lock screen widget.
+    "INSERT INTO widget_key (user_id, key_hash, created_at) VALUES (1, 'h', now())",
+    "UPDATE widget_key SET revoked_at = now() WHERE user_id = 1",
 ]
 
 FORBIDDEN = [
@@ -124,6 +127,7 @@ FORBIDDEN = [
     """INSERT INTO activity (user_id, source, activity_type, start_time) VALUES (1, 'manual', 'running', now())""",
     # And no deleting anything else.
     "DELETE FROM web_session",
+    "DELETE FROM widget_key",
     "DELETE FROM activity",
 ]
 
