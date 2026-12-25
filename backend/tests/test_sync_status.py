@@ -48,7 +48,7 @@ def sent(monkeypatch):
     from app.celery_app import celery_app
 
     sent = []
-    monkeypatch.setattr(celery_app, "send_task", lambda name, args: sent.append((name, args)))
+    monkeypatch.setattr(celery_app, "send_task", lambda name, args, countdown=0: sent.append((name, args, countdown)))
     return sent
 
 
@@ -73,7 +73,7 @@ def set_last_sync(session, user, when):
 def test_status_reports_the_last_successful_sync(client, session, make_user, fake):
     user = make_user()
     assert client.get("/api/sync-status", headers=headers(user)).json() == {
-        "last_synced_at": None, "syncing": False, "linked": True,
+        "last_synced_at": None, "watch_synced_at": None, "syncing": False, "linked": True,
     }
     when = datetime(2026, 10, 26, 6, 0, tzinfo=timezone.utc)
     set_last_sync(session, user, when)
@@ -100,7 +100,7 @@ def test_sync_now_queues_the_bots_sync_task_once(client, session, make_user, fak
     # second tap queues nothing.
     assert client.get("/api/sync-status", headers=headers(user)).json()["syncing"] is True
     assert client.post("/api/sync", headers=headers(user)).json() == {"status": "syncing"}
-    assert sent == [("app.tasks.sync_one_user_task", [user.id])]
+    assert sent == [("app.tasks.sync_one_user_task", [user.id], 0)]
 
 
 def test_request_counts_as_done_once_a_newer_sync_finished(client, session, make_user, fake, sent):
@@ -113,7 +113,6 @@ def test_request_counts_as_done_once_a_newer_sync_finished(client, session, make
 @pytest.mark.parametrize("case, expected", [
     ("throttled", "busy"),
     ("locked", "syncing"),
-    ("fresh", "fresh"),
     ("disconnected", "unlinked"),
 ])
 def test_sync_now_refuses_when_it_would_not_help(client, session, make_user, fake, sent, case, expected):
@@ -123,8 +122,6 @@ def test_sync_now_refuses_when_it_would_not_help(client, session, make_user, fak
         fake.values[app_sync.THROTTLE_KEY] = "1"
     elif case == "locked":
         fake.values[app_sync.LOCK_KEY.format(user.id)] = "token"
-    elif case == "fresh":
-        set_last_sync(session, user, datetime.now(timezone.utc) - timedelta(minutes=1))
     elif case == "disconnected":
         account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user.id)).one()
         account.disconnected_at = datetime.now(timezone.utc)
@@ -132,6 +129,38 @@ def test_sync_now_refuses_when_it_would_not_help(client, session, make_user, fak
         session.commit()
     assert client.post("/api/sync", headers=headers(user)).json() == {"status": expected}
     assert sent == []
+
+
+def test_a_press_minutes_after_a_sync_asks_garmin_again(client, session, make_user, fake, sent):
+    # Seen live: our sync ended at 11:54:02 and the watch uploaded at 11:54:28.
+    # The next press was answered "already up to date" with 116 steps stored
+    # and 1,906 on Garmin.
+    user = make_user()
+    client.post("/api/sync", headers=headers(user))
+    set_last_sync(session, user, datetime.now(timezone.utc) + timedelta(milliseconds=1))
+    del fake.values[app_sync.TAP_KEY.format(user.id)]  # expires after a few seconds
+    set_last_sync(session, user, datetime.now(timezone.utc))
+    assert client.post("/api/sync", headers=headers(user)).json() == {"status": "started"}
+    assert len(sent) == 2
+    assert 0 < sent[1][2] <= app_sync.MIN_GAP_SECONDS  # right after a sync: spaced out, not refused
+
+
+def test_a_press_after_the_gap_runs_at_once(client, session, make_user, fake, sent):
+    user = make_user()
+    set_last_sync(session, user, datetime.now(timezone.utc) - timedelta(minutes=1))
+    assert client.post("/api/sync", headers=headers(user)).json() == {"status": "started"}
+    assert sent[0][2] == 0
+
+
+def test_status_says_when_the_watch_reached_garmin(client, session, make_user, fake):
+    user = make_user()
+    when = datetime(2026, 12, 25, 9, 54, 28, tzinfo=timezone.utc)
+    account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user.id)).one()
+    account.watch_last_upload_at = when
+    session.add(account)
+    session.commit()
+    body = client.get("/api/sync-status", headers=headers(user)).json()
+    assert datetime.fromisoformat(body["watch_synced_at"]) == when
 
 
 def test_user_without_garmin(client, make_user, fake, sent):

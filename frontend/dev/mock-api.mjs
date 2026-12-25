@@ -308,7 +308,7 @@ function get(p, q) {
     case "/api/goals": return getGoals();
     case "/api/records": return getRecords();
     case "/api/manual": return { types: [["running", "ריצה", true, false], ["strength", "כוח", false, false], ["swimming", "שחייה", true, true], ["cycling", "רכיבה", true, false], ["yoga", "יוגה", false, false]].map(([key, label, distance, swim]) => ({ key, label, distance, swim })), days: [{ offset: 0, label: "היום" }, { offset: 1, label: "אתמול" }, { offset: 2, label: "שלשום" }], efforts: [{ value: 3, label: "קל" }, { value: 5, label: "בינוני" }, { value: 8, label: "קשה" }], default_effort: 5, recent: manual };
-    case "/api/sync-status": return { last_synced_at: new Date(Date.now() - 1_500_000).toISOString(), syncing: false, linked: true };
+    case "/api/sync-status": return syncStatus();
     case "/api/history-status": return state === "empty" ? { status: "running", percent: 63 } : { status: "done", percent: 100 };
     case "/api/notifications/unread": return { unread: notes.filter((n) => !n.read).length };
     case "/api/notifications": return { items: state === "empty" ? [] : notes.map((n) => ({ ...n })), unread: notes.filter((n) => !n.read).length, more: false };
@@ -343,6 +343,21 @@ function planner({ action, ...a }) {
 
 let widgetKey = { active: false, last_used_at: null };
 
+/** A sync takes six seconds; /api/__mock?watch=new|same|fail picks what it brings. */
+let syncEnds = 0;
+let watchMode = "new";
+let lastSync = new Date(Date.now() - 1_500_000).toISOString();
+let watchSync = new Date(Date.now() - 14_400_000).toISOString();
+function syncStatus() {
+  const syncing = Date.now() < syncEnds;
+  if (!syncing && syncEnds) {
+    if (watchMode !== "fail") lastSync = new Date().toISOString();
+    if (watchMode === "new") watchSync = new Date(Date.now() - 60_000).toISOString();
+    syncEnds = 0;
+  }
+  return { last_synced_at: lastSync, watch_synced_at: watchSync, syncing, linked: true };
+}
+
 createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   const out = (body, code = 200) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }); res.end(JSON.stringify(body)); };
@@ -351,6 +366,7 @@ createServer((req, res) => {
     state = url.searchParams.get("state") ?? state;
     garminLinked = url.searchParams.get("garmin") !== "0";
     admin = url.searchParams.get("admin") === "1";
+    watchMode = url.searchParams.get("watch") ?? watchMode;
     loggedIn = url.searchParams.get("login") !== "0";
     return out({ sex, state });
   }
@@ -379,7 +395,7 @@ createServer((req, res) => {
     if (url.pathname === "/api/notifications/read") { notes.forEach((n) => (n.read = true)); return out({ unread: 0 }); }
     if (url.pathname === "/api/widget/key") { widgetKey = { active: true, last_used_at: null }; return out({ key: "mock-key" }); }
     if (url.pathname === "/api/widget/key/revoke") { widgetKey = { active: false, last_used_at: null }; return out(widgetKey); }
-    if (url.pathname === "/api/sync") return out({ status: "fresh" });
+    if (url.pathname === "/api/sync") { syncEnds = Date.now() + 6000; return out({ status: "started" }); }
     return out({ job: "1", status: "ok" });
   });
 }).listen(8001, "127.0.0.1", () => console.log("mock API with invented data on http://127.0.0.1:8001"));

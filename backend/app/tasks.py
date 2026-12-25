@@ -61,7 +61,7 @@ from app.services import workouts as workout_service
 from app.services.sync_lock import release as release_sync_lock
 from app.services.sync_lock import user_sync_lock
 from app.services.sync_lock import named_lock
-from app.services import history_import
+from app.services import health_day, history_import
 from app.services import notifications
 from app.services.delivery import notify
 from app.models.history_import import STATUS_PAUSED, HistoryImport
@@ -202,6 +202,10 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
                     source_key=f"garmin_auth:{clock.today().isoformat()}",
                 )
             return
+
+        # The website's day view keeps a copy of today for a while; whoever
+        # asked for this sync (the bot, the page, the schedule), it is old now.
+        health_day.forget(user_id)
 
         user = session.get(User, user_id)
         if user is None:

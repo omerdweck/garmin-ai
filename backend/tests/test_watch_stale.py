@@ -10,8 +10,9 @@ from unittest.mock import patch
 import pytest
 from sqlmodel import select
 
+from app.core import clock
 from app.models.garmin_account import GarminAccount
-from app.services.metrics_view import WATCH_STALE_HOURS
+from app.services.metrics_view import WATCH_STALE_HOURS, format_watch_sync_line
 from app.tasks import _warn_if_watch_stale
 
 
@@ -77,3 +78,17 @@ def test_no_upload_time_recorded_sends_nothing(session, make_user, sent):
     _warn_if_watch_stale(session, me)
 
     sent.assert_not_called()
+
+
+def test_sync_reply_names_the_watchs_own_time(session, make_user):
+    me = make_user()
+    stamp = _now() - timedelta(minutes=5)
+    _set_last_upload(session, me, stamp)
+
+    line = format_watch_sync_line(session, me.id)
+    assert "Garmin Connect" in line
+    assert f"{stamp.astimezone(clock.LOCAL_TZ):%H:%M}" in line
+    assert "לא הגיעו" not in line
+
+    # Asked again and the watch sent nothing meanwhile: say what to do.
+    assert "לא הגיעו" in format_watch_sync_line(session, me.id, unchanged_since_last_try=True)

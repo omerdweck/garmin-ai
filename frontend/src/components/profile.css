@@ -241,3 +241,60 @@
   gap: 10px;
   margin-top: 16px;
 }
+
+/* The answer to a sync the member asked for; above the tab bar. */
+.sync-toast {
+  position: fixed;
+  z-index: 1050;
+  bottom: calc(var(--safe-bottom) + var(--tabbar-height) + 24px);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(400px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line), 0 18px 44px -14px rgba(0, 0, 0, 0.35);
+  animation: sync-toast-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sync-toast-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.sync-toast .icon-svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--orange);
+}
+
+.sync-toast > div {
+  flex: 1;
+}
+
+.sync-toast p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.sync-toast button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -10px -4px -10px -12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-toast { animation: none; }
+}

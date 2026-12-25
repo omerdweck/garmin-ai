@@ -144,7 +144,7 @@ def _ask_for_sync_if_old(session: Session, user_id: int, last_sync) -> None:
     if clock.now_local().hour not in AWAKE_HOURS:
         return
     if last_sync is None or clock.now_utc() - last_sync > STALE_AFTER:
-        app_sync.request_sync(session, user_id)  # has its own cooldown, lock and throttle checks
+        app_sync.request_sync(session, user_id)  # checks the lock, the throttle and a sync already queued
 
 
 def data(session: Session, user_id: int) -> dict:

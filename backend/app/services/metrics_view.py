@@ -100,6 +100,17 @@ def _humanize_age(delta: timedelta) -> str:
     return f"לפני {days} ימים"
 
 
+def _clock_time(stamp: datetime) -> str:
+    """'היום ב־11:54' / 'אתמול ב־22:10' / 'ב־23/12 בשעה 17:52', in the member's local time."""
+    local = stamp.astimezone(clock.LOCAL_TZ)
+    days = (clock.today() - local.date()).days
+    if days == 0:
+        return f"היום ב־{local:%H:%M}"
+    if days == 1:
+        return f"אתמול ב־{local:%H:%M}"
+    return f"ב־{local:%d/%m} בשעה {local:%H:%M}"
+
+
 def format_watch_sync_line(session: Session, user_id: int, unchanged_since_last_try: bool = False) -> str:
     """
     The header every sync report opens with: when the *watch* last uploaded
@@ -124,10 +135,17 @@ def format_watch_sync_line(session: Session, user_id: int, unchanged_since_last_
         stamp = stamp.replace(tzinfo=timezone.utc)
 
     age = datetime.now(timezone.utc) - stamp
-    when = _humanize_age(age)
+    when = f"{_humanize_age(age)}, {_clock_time(stamp)}"
 
     if age < timedelta(hours=WATCH_STALE_HOURS):
-        return _rtl(f"⌚ השעון סונכרן {when}") + "\n\n"
+        line = _rtl(f"⌚ השעון הסתנכרן עם Garmin Connect {when}")
+        if unchanged_since_last_try:
+            # The person just asked for fresh numbers and none arrived: name
+            # the one step that brings them, even when the gap is short.
+            line += "\n" + _rtl(
+                "לא הגיעו ממנו נתונים חדשים. אם חסר משהו, צריך לסנכרן את השעון ב־Garmin Connect ואז ללחוץ שוב על סנכרון."
+            )
+        return line + "\n\n"
 
     if unchanged_since_last_try:
         # The user did what the previous message asked and got the identical
@@ -146,7 +164,7 @@ def format_watch_sync_line(session: Session, user_id: int, unchanged_since_last_
         )
 
     return (
-        _rtl(f"⚠️ *השעון סונכרן {when}*")
+        _rtl(f"⚠️ *השעון הסתנכרן עם Garmin Connect {when}*")
         + "\n"
         + _rtl(
             "פתח את אפליקציית Garmin Connect וסנכרן את השעון, המתן דקה, ואז לחץ סנכרון כאן שוב."
