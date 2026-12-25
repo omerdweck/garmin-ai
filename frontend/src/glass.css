@@ -2020,25 +2020,21 @@ button.cell {
 }
 
 /* ---- the keyboard -----------------------------------------------------------
-   src/keyboard.ts sets the class and the lift. The tab bar steps aside, so the
-   conversation gets its room, and what is being typed sits right above the
-   keyboard. iOS keeps reporting the home indicator's safe area although the
-   keyboard covers it, so that is dropped as well. */
+   src/keyboard.ts sets the class and the lift. iOS keeps reporting the home
+   indicator's safe area although the keyboard covers it, which left an empty
+   strip under the tab bar: dropped while typing. In the coach's conversation
+   the tab bar and the input also stay right above the keyboard on scroll. */
 
 @media (max-width: 999px) {
   html.keyboard-open {
     --safe-bottom: 0px;
   }
 
-  html.keyboard-open .tabbar {
-    visibility: hidden;
-  }
-
-  html.keyboard-open .app {
-    padding-bottom: 24px;
+  html.keyboard-open:has(.chat-input) .tabbar {
+    bottom: calc(var(--keyboard-lift, 0px) + 8px);
   }
 
   html.keyboard-open .chat-input {
-    bottom: calc(var(--keyboard-lift, 0px) + 8px);
+    bottom: calc(var(--keyboard-lift, 0px) + var(--tabbar-height) + 16px);
   }
 }
