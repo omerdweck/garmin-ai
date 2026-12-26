@@ -16,3 +16,9 @@ RUN npm run build
 
 FROM caddy:2
 COPY --from=build /app/dist /srv/miniapp
+# Not root. The binary may still open ports 80 and 443 (cap_net_bind_service,
+# kept in docker-compose.prod.yml). A new volume copies this ownership; the
+# volumes made before this was here are handed over by caddy_volumes there.
+RUN addgroup -g 10002 caddy && adduser -D -H -u 10002 -G caddy caddy \
+    && chown -R caddy:caddy /data /config
+USER caddy

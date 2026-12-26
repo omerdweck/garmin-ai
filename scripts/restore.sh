@@ -11,7 +11,7 @@
 # moment you need it is the moment you are least careful.
 #
 # To load it afterwards, on the server:
-#   gunzip -c garmin_ai-<stamp>.sql | docker compose -f docker-compose.prod.yml \
+#   gunzip -c garmin_ai-<stamp>.sql.gz | docker compose -f docker-compose.prod.yml \
 #       exec -T db psql -U garmin_app -d garmin_ai
 
 set -euo pipefail

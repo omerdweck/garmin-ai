@@ -15,6 +15,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -f docker-compose.prod.yml"
 
+echo "==> checking that .env has what the new version needs"
+# Before the pull: a variable missing after it would also break the nightly
+# backup and the health check, which read the same compose file.
+git fetch -q
+git show "@{upstream}:docker-compose.prod.yml" | docker compose -f - --project-directory . config -q
+
 echo "==> pulling"
 git pull --ff-only
 

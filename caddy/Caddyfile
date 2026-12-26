@@ -7,6 +7,20 @@
 # real domain here is what makes Caddy fetch a Let's Encrypt certificate and
 # redirect http to https on its own.
 
+{
+	servers {
+		# A client that sends its request a byte at a time holds a connection
+		# (and, for a body, a place in the app) for as long as it likes. The
+		# largest real body, a profile picture, takes a second or two on a phone.
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+}
+
 {$MINIAPP_DOMAIN} {
 	encode zstd gzip
 
@@ -41,7 +55,19 @@
 	header @page Cache-Control "no-cache"
 
 	handle /api/* {
-		reverse_proxy webapp:8000
+		# The app has the same limit, and says why (app/core/body_limit.py).
+		request_body {
+			max_size 512KiB
+		}
+		# X-Forwarded-For: Caddy drops what the client sent and writes the
+		# address it sees. The app's rate limits rely on that, so never add
+		# trusted_proxies here unless another proxy really is in front.
+		reverse_proxy webapp:8000 {
+			transport http {
+				# Past this, requests wait here, where waiting is cheap.
+				max_conns_per_host 128
+			}
+		}
 	}
 
 	# A file from an older build is gone: 404, so the page knows to reload.
