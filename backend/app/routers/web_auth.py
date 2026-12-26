@@ -18,11 +18,12 @@ process neither waits on SMTP nor needs to import the worker's code.
 """
 
 import logging
-from typing import Optional
+import unicodedata
+from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from sqlmodel import Session, select
 
 from app.celery_app import celery_app
@@ -111,27 +112,47 @@ def _clear_session_cookies(response: Response) -> None:
 
 # --- requests ------------------------------------------------------------------
 
+def _storable(value: Any) -> Any:
+    """
+    JSON may carry half of a surrogate pair. Cleaned before pydantic looks:
+    its refusal would quote the text, which can't be sent back, and that is a 500.
+    """
+    return value.encode("utf-8", "replace").decode() if isinstance(value, str) else value
+
+
+def _clean_name(value: str) -> str:
+    """A name goes to Postgres, emails and Telegram messages: no control characters in it."""
+    name = "".join(c for c in value if unicodedata.category(c) != "Cc").strip()
+    if not name:
+        raise ValueError("a name is needed")
+    return name
+
+
+Text = Annotated[str, BeforeValidator(_storable)]
+DisplayName = Annotated[Text, AfterValidator(_clean_name)]
+
+
 class RegisterRequest(BaseModel):
     email: NormalizedEmail
-    password: str = Field(max_length=200)
-    display_name: str = Field(min_length=1, max_length=60)
+    password: Text = Field(max_length=200)
+    display_name: DisplayName = Field(min_length=1, max_length=60)
     accept_terms: bool
 
 
 class TokenRequest(BaseModel):
-    token: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
 
 
 class LoginRequest(BaseModel):
     email: NormalizedEmail
-    password: str = Field(max_length=200)
+    password: Text = Field(max_length=200)
 
 
 class LinkRequest(BaseModel):
-    token: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
     email: NormalizedEmail
-    password: str = Field(max_length=200)
-    display_name: str = Field(min_length=1, max_length=60)
+    password: Text = Field(max_length=200)
+    display_name: DisplayName = Field(min_length=1, max_length=60)
 
 
 class TelegramLinkResponse(BaseModel):
@@ -143,8 +164,8 @@ class ForgotRequest(BaseModel):
 
 
 class ResetRequest(BaseModel):
-    token: str = Field(max_length=200)
-    password: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
+    password: Text = Field(max_length=200)
 
 
 class StatusResponse(BaseModel):
@@ -374,7 +395,7 @@ def reset_password(body: ResetRequest, request: Request, session: Session = Depe
 
 
 class PasskeyFinish(BaseModel):
-    flow: str = Field(max_length=64)
+    flow: Text = Field(max_length=64)
     # The browser's PublicKeyCredential as JSON; py_webauthn checks every field.
     credential: dict
 
