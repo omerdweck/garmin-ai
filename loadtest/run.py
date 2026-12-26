@@ -4,7 +4,8 @@ The load test, from the host. Needs Docker and Python's standard library.
 
   python3 loadtest/run.py up       [--app PATH]   build, start and fill an isolated copy of production
   python3 loadtest/run.py official [--app PATH]   up, every measurement, down   (the one command)
-  python3 loadtest/run.py ladder | bursts | rate | garmin | failures | flood | connect | soak | isolated
+  python3 loadtest/run.py ladder | crowd | bursts | rate | garmin | failures | flood | connect | soak | isolated
+  python3 loadtest/run.py switch [--app PATH] [--set SERVICE.KEY=VALUE]   other code or settings, same data
   python3 loadtest/run.py down                    remove everything it made
 
 --app is a checkout of the application (default: the one this file is in).
@@ -23,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import threading
@@ -30,7 +32,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from summary import percentile, summarize, table
+from summary import summarize, table
 
 HERE = Path(__file__).resolve().parent
 RUN = HERE / ".run"
@@ -109,7 +111,7 @@ def write_secrets() -> None:
     values = {
         "POSTGRES_USER": "garmin_app", "POSTGRES_PASSWORD": secrets.token_hex(16), "POSTGRES_DB": "garmin_ai", "POSTGRES_HOST": "db",
         "POSTGRES_PORT": "5432", "WEB_DB_PASSWORD": secrets.token_hex(16), "REDIS_HOST": "redis", "REDIS_PORT": "6379",
-        "REDIS_PASSWORD": secrets.token_hex(16), "SECRET_KEY": secrets.token_hex(32),
+        "REDIS_PASSWORD": secrets.token_hex(16), "APP_ENV": "production", "SECRET_KEY": secrets.token_hex(32),
         "FERNET_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         "TELEGRAM_BOT_TOKEN": "1:made-up", "ANTHROPIC_API_KEY": "made-up", "MINIAPP_DOMAIN": "http://caddy", "MAX_USERS": "1000",
         # The budgets would stop the test half way; what they mean for 200 members is arithmetic, in the report.
@@ -122,7 +124,7 @@ def write_secrets() -> None:
     path.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
 
 
-def render(app: Path) -> None:
+def render(app: Path, changes: list = ()) -> None:
     """Production's compose file, closed in and tied to two cores."""
     stack = json.loads(sh("docker", "compose", "-p", PROJECT, "-f", app / "docker-compose.prod.yml", "--env-file", RUN / "app.env",
                           "config", "--no-env-resolution", "--format", "json", quiet=True))
@@ -144,6 +146,10 @@ def render(app: Path) -> None:
         if name in PYTHON:
             service["environment"] = {**(service.get("environment") or {}), **trust}
             service.setdefault("volumes", []).append(certs)
+    for change in changes:
+        where, value = change.split("=", 1)
+        name, key = where.split(".")
+        stack["services"][name][key] = shlex.split(value) if key == "command" else value
     everywhere = {name: {} for name in networks}
     worker = stack["services"]["worker"]
     stack["services"]["probe"] = {
@@ -160,15 +166,28 @@ def render(app: Path) -> None:
     (RUN / "compose.json").write_text(json.dumps(stack, indent=1))
 
 
-def up(app: Path, members: int, days: int) -> None:
+def switch(app: Path, changes: list) -> None:
+    """Other code or other settings on the same, already filled, database. Same schema only."""
+    say(f"switching to {app} {changes}")
+    render(app, changes)
+    compose("build", "-q")
+    compose("up", "-d", quiet=True)
+    wait_until_answers()
+    compose("pause", "beat", check=False, quiet=True)
+
+
+def up(app: Path, members: int, days: int, changes: list = ()) -> None:
     RUN.mkdir(exist_ok=True)
     (RUN / "certs").mkdir(exist_ok=True)
     say(f"building {app}")
     write_secrets()
-    render(app)
+    render(app, changes)
     if (RUN / "compose.json").exists():
         compose("down", "-v", "--remove-orphans", check=False, quiet=True)
     compose("build", "-q")
+    if "HANDOFF" not in (RUN / "app.env").read_text():
+        with open(RUN / "app.env", "a") as env_file:
+            env_file.write(compose("run", "--rm", "--no-deps", "-T", "worker", "python", "-m", "app.core.sealed_keys", quiet=True))
     sh("docker", "run", "--rm", "--network", "none", "-v", f"{HERE}:/loadtest:ro", "-v", f"{RUN}:/run-files", f"{PROJECT}-tools",
        "python", "certs.py", "/run-files/certs", *FAKED)
     say("database and members")
@@ -272,11 +291,13 @@ def process_memory() -> dict:
 
 def clean_slate(**control) -> None:
     """Empty queues and caches, default behaviour outside, nothing left from the last measurement."""
-    # Restarting the workers drops the delayed tasks they hold in memory.
-    compose("stop", "-t", "2", "worker", "worker_coach", quiet=True)
+    # Restarting the workers drops the delayed tasks they hold in memory; the
+    # website may still be stuck on requests from the last measurement.
+    compose("stop", "-t", "2", "worker", "worker_coach", "webapp", quiet=True)
     probe("sql", "UPDATE garmin_account SET last_sync_at = now() - interval '3 hours'")
     compose("exec", "-T", "probe", "python", "-c", "from app.services.sync_lock import _redis; _redis().flushdb()", quiet=True)
-    compose("start", "worker", "worker_coach", quiet=True)
+    compose("start", "worker", "worker_coach", "webapp", quiet=True)
+    wait_until_answers()
     stub("/reset?config=1")
     if control:
         stub("/control", control)
@@ -299,7 +320,18 @@ def ladder(args) -> dict:
     return result
 
 
-def bursts(args) -> dict:
+LOGINS = ("login 50, own addresses", "login 200, own addresses", "login 50, one address")
+
+
+def logins(args) -> dict:
+    return bursts(args, only=LOGINS)
+
+
+def queues(args) -> dict:
+    return bursts(args, but=LOGINS)
+
+
+def bursts(args, only=None, but=()) -> dict:
     out = {}
     plan = [("login 50, own addresses", {}, ("login", "--count", 50)), ("login 200, own addresses", {}, ("login", "--count", 200)),
             ("login 50, one address", {}, ("login", "--count", 50, "--one-address")),
@@ -308,6 +340,8 @@ def bursts(args) -> dict:
             # A tenth of the time, so the shape is measured in minutes; times ten is the real wait.
             ("coach 200, 1.5 s an answer", {"claude_latency": 1.5}, ("chat", "--count", 200, "--limit", 900))]
     for name, control, command in plan:
+        if name in but or (only and name not in only):
+            continue
         say(name)
         clean_slate(**control)
         with Watch() as watch:
@@ -353,6 +387,17 @@ def follow(began: float, query: str, target: int, service: str, limit: float = 3
            "calls": seen["calls"].get(service), "peak_in_flight": seen["peak_in_flight"].get(service)}
     print(json.dumps({k: v for k, v in out.items() if k != "curve"}))
     return out
+
+
+def crowd(args) -> dict:
+    say("requests in the same instant")
+    clean_slate()
+    drive("crowd", "crowd", "--steps", "10")  # the first requests after a restart are slow
+    with Watch() as watch:
+        result = drive("crowd", "crowd", "--steps", "15,30,40,50,60,80,120,200")
+    for step in result["steps"]:
+        step["machine"] = watch.between(step["from"], step["to"])
+    return result
 
 
 def rate(args) -> dict:
@@ -418,7 +463,7 @@ def phases(result: dict, marks: dict) -> dict:
         out[name] = summarize([r for r in result["rows"] if began <= r[0] < ended], ended - began)
     mended = marks.get("after")
     if mended:
-        bad = [r[0] + r[3] / 1000 for r in result["rows"] if (r[2] == 0 or r[2] >= 500) and r[0] + r[3] / 1000 > mended]
+        bad = [r[0] + r[3] / 1000 for r in result["rows"] if (r[2] == 0 or (r[2] >= 400 and r[2] != 429)) and r[0] + r[3] / 1000 > mended]
         out["last_error_after_mending_s"] = round(max(bad) - mended, 1) if bad else 0
     asked = defaultdict(lambda: defaultdict(int))
     for when, kind, outcome, _ in result["waits"]:
@@ -543,14 +588,16 @@ def soak(args) -> dict:
 
 
 def main() -> None:
-    measurements = {"isolated": lambda a: isolated(), "ladder": ladder, "bursts": bursts, "scheduled": scheduled, "rate": rate, "garmin": garmin,
+    measurements = {"isolated": lambda a: isolated(), "ladder": ladder, "bursts": bursts, "logins": logins, "queues": queues, "scheduled": scheduled, "crowd": crowd, "rate": rate, "garmin": garmin,
                     "failures": failures, "refuses": lambda a: garmin_refuses(), "flood": flood, "connect": connect, "soak": soak}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["up", "down", "stop", "official", *measurements])
+    parser.add_argument("command", choices=["up", "switch", "down", "stop", "official", *measurements])
     parser.add_argument("--app", type=Path, default=HERE.parent)
     parser.add_argument("--label", default="", help="folder name for the results; default: the application's commit")
     parser.add_argument("--members", type=int, default=MEMBERS)
     parser.add_argument("--days", type=int, default=DAYS)
+    parser.add_argument("--set", action="append", default=[], metavar="SERVICE.KEY=VALUE",
+                        help="change one setting of the application's compose file, e.g. worker_coach.mem_limit=600m")
     parser.add_argument("--steps", default="10,25,50,100,200")
     parser.add_argument("--hold", type=float, default=40)
     parser.add_argument("--soak", type=float, default=600)
@@ -588,15 +635,17 @@ def main() -> None:
         compose("unpause", "beat", check=False, quiet=True)
         compose("stop", "-t", "2", quiet=True)
     elif args.command == "up":
-        up(app, args.members, args.days)
+        up(app, args.members, args.days, args.set)
+    elif args.command == "switch":
+        switch(app, args.set)
     elif args.command == "official":
-        up(app, args.members, args.days)
-        for name in ("isolated", "ladder", "rate", "bursts", "flood", "connect", "garmin", "failures", "soak"):
+        up(app, args.members, args.days, args.set)
+        for name in ("isolated", "ladder", "crowd", "rate", "bursts", "flood", "connect", "garmin", "failures", "soak"):
             measure(name)
         compose("down", "-v", "--remove-orphans", quiet=True)
     else:
         measure(args.command)
-    if args.command not in ("down", "stop", "up"):
+    if args.command not in ("down", "stop", "up", "switch"):
         print(f"\nsaved in {results}")
 
 

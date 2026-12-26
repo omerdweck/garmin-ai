@@ -70,7 +70,7 @@ def make_users(session: Session) -> None:
     now = datetime.now(timezone.utc)
     for uid in range(1, MEMBERS + 1):
         session.add(User(
-            id=uid, email=f"member{uid}@load.test", hashed_password=hashed, telegram_chat_id=900_000_000 + uid,
+            id=uid, email=f"member{uid}@example.com", hashed_password=hashed, telegram_chat_id=900_000_000 + uid,
             is_active=True, display_name=f"Member {uid}", gender_garmin="male", daily_calorie_target=2400, terms_accepted_at=now,
         ))
     session.commit()
@@ -190,7 +190,7 @@ def make_sessions(session: Session) -> None:
     with open(SESSIONS_FILE, "w") as out:
         json.dump({
             "password": PASSWORD,
-            "members": [{"id": r.user_id, "email": f"member{r.user_id}@load.test", "access": create_web_token(r.user_id, r.id),
+            "members": [{"id": r.user_id, "email": f"member{r.user_id}@example.com", "access": create_web_token(r.user_id, r.id),
                          "activity": activities[r.user_id]} for r in rows],
         }, out)
 

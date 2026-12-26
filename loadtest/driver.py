@@ -7,6 +7,7 @@ AppBar, useSync, useHealthDay and the screens themselves).
   python driver.py login  --count 50 [--one-address]
   python driver.py sync   --count 200
   python driver.py chat   --count 50 --limit 900
+  python driver.py crowd  --steps 20,40,60
   python driver.py rate   --start 20 --stage 10
   python driver.py light  --users 10 --seconds 120 [--actions]
   python driver.py flood  --users 10 --seconds 40 --parallel 50
@@ -228,6 +229,7 @@ async def ladder(members: list, args) -> dict:
                       "slowest": by_name(kept)[:6], "waits": waits_summary([w for w in waits if w[0] >= began - args.warm]),
                       "messages": dict(refusals.most_common(8)), "driver_lag_ms": round(lag * 1000)})
         print(f"{users} users: {steps[-1]['rps']} rps, p95 {steps[-1]['p95']} ms, {steps[-1]['error_pct']}% errors", flush=True)
+        steps[-1]["recovered_after_s"] = await recovered(members)
         await asyncio.sleep(args.rest)
     return {"steps": steps}
 
@@ -278,25 +280,46 @@ async def steady(members: list, rps: float, seconds: float) -> tuple[float, floa
     return began, ended
 
 
+async def recovered(members: list) -> float:
+    """A run that locked the site up must not spoil the next one. How long it took to answer again."""
+    began, good = time.time(), 0
+    while time.time() - began < 180 and good < 5:
+        sent = time.perf_counter()
+        status, _ = await get(members[0], "/api/notifications/unread")
+        good = good + 1 if status == 200 and time.perf_counter() - sent < 0.5 else 0
+        await asyncio.sleep(0.2)
+    return round(time.time() - began, 1)
+
+
+async def crowd(members: list, args) -> dict:
+    """N requests in the same instant, one per member. The interesting number is the N at which it stops being merely slow."""
+    out = []
+    for count in args.steps:
+        rows.clear(), refusals.clear()
+        began = time.time()
+        await asyncio.gather(*(get(members[n % len(members)], "/api/notifications/unread") for n in range(count)))
+        out.append({"at_once": count, "from": began, "to": time.time(), **summarize(rows, time.time() - began), "messages": dict(refusals)})
+        print(f"{count} at once: all answered after {out[-1]['max']} ms, {out[-1]['error_pct']}% errors", flush=True)
+        out[-1]["recovered_after_s"] = await recovered(members)
+    return {"steps": out}
+
+
 async def rate(members: list, args) -> dict:
-    stages, rps, held, failed = [], float(args.start), 0.0, None
+    stages, rps, held = [], float(args.start), 0.0
     while True:
         rows.clear(), refusals.clear()
         began, ended = await steady(members, rps, args.stage)
         finished = max(time.time(), ended)
-        stage = {"asked_rps": round(rps), "from": began, "to": ended, **summarize(rows, finished - began), "slowest": by_name(rows)[:4]}
+        stage = {"asked_rps": round(rps), "from": began, "to": ended, **summarize(rows, finished - began), "slowest": by_name(rows)[:4],
+                 "messages": dict(refusals.most_common(5))}
         stages.append(stage)
-        good = stage["p95"] <= 1000 and stage["error_pct"] <= 1
         print(f"{rps:.0f} rps asked: {stage['rps']} answered, p95 {stage['p95']} ms, {stage['error_pct']}% errors", flush=True)
-        if good:
-            held = rps
-        else:
-            failed = rps
-        if failed and (failed - held <= max(3, 0.1 * failed) or held == 0) or rps > 2000:
+        stage["recovered_after_s"] = await recovered(members)  # up to 180: past that, "not within three minutes"
+        if stage["p95"] > 1000 or stage["error_pct"] > 1 or rps > 1500:
             break
-        rps = (held + failed) / 2 if failed else rps * 1.5
-        await asyncio.sleep(3)
-    return {"stages": stages, "holds_rps": round(held), "breaks_rps": round(failed or 0)}
+        held, rps = rps, rps * (1.5 if rps < 60 else 1.2)
+    print(f"quiet again {stage['recovered_after_s']} s after it stopped")
+    return {"stages": stages, "holds_rps": round(held), "breaks_rps": round(rps), "recovered_after_s": stage["recovered_after_s"]}
 
 
 async def light(members: list, args) -> dict:
@@ -352,7 +375,8 @@ async def flood(members: list, args) -> dict:
 async def connect(members: list, args) -> dict:
     """Members connecting Garmin while its login page hangs: does everybody else still get answers?"""
     async def one(m: dict) -> None:
-        await call("connect", "POST", "/api/garmin/connect", m, {"email": m["email"], "password": "made-up"})
+        await call("connect", "POST", "/api/garmin/connect", m, {"email": m["email"], "password": "made-up"}, base=DIRECT,
+                   headers={"X-Forwarded-For": f"10.8.0.{m['id']}"})
 
     async def reader(m: dict) -> None:
         while True:
@@ -392,7 +416,7 @@ async def soak(members: list, args) -> dict:
 async def main() -> None:
     global http
     parser = argparse.ArgumentParser()
-    parser.add_argument("run", choices=["ladder", "login", "sync", "chat", "rate", "light", "flood", "connect", "soak"])
+    parser.add_argument("run", choices=["ladder", "login", "sync", "chat", "crowd", "rate", "light", "flood", "connect", "soak"])
     parser.add_argument("--steps", type=lambda s: [int(x) for x in s.split(",")], default=[10, 25, 50, 100, 200])
     for name, kind, default in (("warm", float, 10), ("hold", float, 40), ("rest", float, 3), ("count", int, 50), ("limit", float, 300),
                                 ("start", float, 20), ("stage", float, 10), ("users", int, 10), ("seconds", float, 60),
@@ -408,7 +432,7 @@ async def main() -> None:
     async with aiohttp.ClientSession(connector=connector, timeout=TIMEOUT, cookie_jar=aiohttp.DummyCookieJar()) as http:
         async with http.get(SITE + "/") as page:
             assets[:] = re.findall(r'(?:src|href)="(/assets/[^"]+)"', await page.text())
-        runs = {"ladder": ladder, "login": login, "sync": burst, "chat": burst, "rate": rate, "light": light, "flood": flood, "connect": connect, "soak": soak}
+        runs = {"ladder": ladder, "login": login, "sync": burst, "chat": burst, "crowd": crowd, "rate": rate, "light": light, "flood": flood, "connect": connect, "soak": soak}
         result = await runs[args.run](members, args)
     with open(args.out, "w") as out:
         json.dump(result, out, ensure_ascii=False)

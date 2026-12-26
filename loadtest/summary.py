@@ -13,7 +13,7 @@ def percentile(values: list, q: float):
 def summarize(rows: list, seconds: float) -> dict:
     """rows: (when, name, status, ms). Status 0: no answer. -1: still waiting when the run ended. 429 is a refusal, not a failure."""
     ms = [r[3] for r in rows]
-    bad = [r for r in rows if r[2] == 0 or r[2] >= 500]
+    bad = [r for r in rows if r[2] == 0 or (r[2] >= 400 and r[2] != 429)]
     return {
         "requests": len(rows), "rps": round(len(rows) / seconds, 1) if seconds else None,
         "p50": round(percentile(ms, 0.50) or 0), "p95": round(percentile(ms, 0.95) or 0),
