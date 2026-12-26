@@ -27,6 +27,7 @@ from sqlmodel import Session
 
 from app.celery_app import celery_app
 from app.core import clock
+from app.core.clean_input import require_clean_input
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
@@ -36,7 +37,7 @@ from app.services.workout_view import SPORT_LABELS
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(require_same_site)])
+router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
 
 # Who started a job, for as long as anyone could still be waiting on it.
 JOB_TTL_SECONDS = 60 * 60
