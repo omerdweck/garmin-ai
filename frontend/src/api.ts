@@ -56,11 +56,20 @@ export async function authenticate(): Promise<AuthResult> {
   return { first_name: body.first_name, garmin_linked: body.garmin_linked, gender: body.gender };
 }
 
+/**
+ * One tab at a time. Two tabs sending the same refresh token look to the
+ * server like a stolen one, and it ends the session. The next tab waits, and
+ * then sends the new cookie. Old browsers have no locks, and just send.
+ */
+async function takeTurns(send: () => Promise<Response>): Promise<Response> {
+  return navigator.locks ? await navigator.locks.request("web-refresh", send) : send();
+}
+
 /** Several requests can hit a 401 at once: they share one refresh, since each refresh retires the token before it. */
 let refreshing: Promise<boolean> | null = null;
 
 function refreshWebSession(): Promise<boolean> {
-  refreshing ??= fetch("/api/web/auth/refresh", { method: "POST", headers: SAME_SITE })
+  refreshing ??= takeTurns(() => fetch("/api/web/auth/refresh", { method: "POST", headers: SAME_SITE }))
     .then((res) => res.ok)
     .catch(() => false)
     .finally(() => (refreshing = null));
