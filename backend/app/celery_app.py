@@ -17,7 +17,7 @@ from celery.schedules import crontab
 from app.core import clock
 from app.core.config import settings
 
-redis_url = f"redis://{settings.redis_host}:{settings.redis_port}/0"
+redis_url = settings.redis_url
 
 celery_app = Celery(
     "garmin_ai",

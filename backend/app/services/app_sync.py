@@ -38,6 +38,7 @@ import redis
 from sqlmodel import Session, select
 
 from app.core.config import settings
+from app.core.redis_client import connect
 from app.models.garmin_account import GarminAccount
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ MIN_GAP_SECONDS = 30
 
 
 def _redis() -> redis.Redis:
-    return redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0, socket_connect_timeout=2)
+    return connect(socket_connect_timeout=2)
 
 
 def _account(session: Session, user_id: int):
