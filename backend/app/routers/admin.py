@@ -14,7 +14,7 @@ minute at most.
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
@@ -22,14 +22,24 @@ from app.db.session import get_session
 from app.models.user import User
 from app.routers.miniapp import get_miniapp_user_id
 from app.models.feedback import MAX_TEXT
-from app.services import admin_reports, rate_limit
+from app.services import admin_reports, audit, rate_limit
 from app.services.admin_actions import MAX_LIMIT
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
-def require_admin(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> int:
+# The page shows no way here to anyone else, so a refusal is worth a line in
+# the security log - but not a line per request from a script in a loop.
+DENIED_LOGGED_PER_HOUR = 20
+
+
+def require_admin(
+    request: Request, user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)
+) -> int:
     if not session.exec(select(User.is_admin).where(User.id == user_id)).first():
+        if rate_limit.hit(f"admin-denied:{user_id}", DENIED_LOGGED_PER_HOUR, window_seconds=3600):
+            ip = request.client.host if request.client else None
+            audit.record(session, audit.ADMIN_DENIED, user_id=user_id, ip=ip, detail={"path": request.url.path[:80]})
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="admins only")
     return user_id
 
@@ -49,7 +59,7 @@ def report(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד רגע.")
     from app.routers.chat import _start  # the shared job owner check and polling
 
-    return {"job": _start(admin_id, "app.tasks.admin_report_task", [section, days])}
+    return {"job": _start(admin_id, "app.tasks.admin_report_task", [admin_id, section, days])}
 
 
 def _write(admin_id: int, task: str, args: list) -> dict:
@@ -74,13 +84,13 @@ def member(member_id: int, days: int = Query(30), admin_id: int = Depends(requir
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד רגע.")
     from app.routers.chat import _start
 
-    return {"job": _start(admin_id, "app.tasks.admin_report_task", [section, days])}
+    return {"job": _start(admin_id, "app.tasks.admin_report_task", [admin_id, section, days])}
 
 
 @router.post("/incidents/{incident_id}/ack")
 def acknowledge_incident(incident_id: int, admin_id: int = Depends(require_admin)) -> dict:
     """Stop the reminders for one open incident."""
-    return _write(admin_id, "app.tasks.acknowledge_incident_task", [incident_id])
+    return _write(admin_id, "app.tasks.acknowledge_incident_task", [admin_id, incident_id])
 
 
 class StatusRequest(BaseModel):

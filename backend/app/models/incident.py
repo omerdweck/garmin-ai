@@ -1,6 +1,7 @@
 """
-A problem the monitoring found, from the app's own check (services/health.py)
-or the server's (scripts/healthcheck.sh), shown on the owner's dashboard.
+A problem the monitoring found, from the app's own check (services/health.py),
+the security log (incidents.suspicious_activity) or the server's check
+(scripts/healthcheck.sh), shown on the owner's dashboard.
 
 One row per occurrence: opened when the problem first appears, refreshed
 while it lasts, closed when it clears. A partial unique index keeps at most
@@ -18,7 +19,7 @@ from sqlmodel import Field, SQLModel
 
 from app.models.web_auth import naive_now
 
-SOURCES = ("app", "server")
+SOURCES = ("app", "server", "security")
 CRITICAL = "critical"
 WARNING = "warning"
 

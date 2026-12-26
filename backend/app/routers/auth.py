@@ -30,7 +30,7 @@ from app.core import clock
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.email import EmailNotConfiguredError, send_verification_email
-from app.core.security import create_access_token, generate_verification_token, hash_password, verify_password
+from app.core.security import create_access_token, generate_verification_token, hash_password, verify_password_or_dummy
 from app.db.session import get_session
 from app.models.user import User
 from app.schemas.user import Token, UserLogin, UserPublic, UserRegister
@@ -126,7 +126,8 @@ def login(data: UserLogin, session: Session = Depends(get_session)) -> Token:
 
     # Same error for "no such user" and "wrong password" on purpose - not
     # revealing which one it was makes it harder to enumerate valid emails.
-    if user is None or not verify_password(data.password, user.hashed_password):
+    # Nor may the time it takes, or a member who has no password at all.
+    if not verify_password_or_dummy(data.password, user.hashed_password if user else None):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     if not user.is_active:

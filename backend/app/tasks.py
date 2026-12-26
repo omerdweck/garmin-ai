@@ -1073,13 +1073,18 @@ def web_planner_task(user_id: int, action: str, params: dict | None = None) -> d
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def prune_audit_log() -> None:
     """Nightly: the security log keeps RETENTION_DAYS (models/audit_event.py); hourly activity about a
-    year; server samples and closed incidents per services/incidents.py."""
-    from app.services import audit
+    year; server samples and closed incidents per services/incidents.py; dead links and sessions per
+    services/web_auth.prune."""
+    from app.services import audit, web_auth
 
     with Session(engine) as session:
         removed = audit.prune(session)
     if removed:
         logger.info("Pruned %s old audit events", removed)
+    with Session(engine) as session:
+        dead = web_auth.prune(session)
+    if dead:
+        logger.info("Pruned %s dead links, sessions and unverified signups", dead)
     from app.services import activity
 
     from app.services import incidents
@@ -1090,14 +1095,17 @@ def prune_audit_log() -> None:
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
-def admin_report_task(section: str, days: int) -> dict:
+def admin_report_task(admin_id: int, section: str, days: int) -> dict:
     """One screen of the owner's dashboard (services/admin_reports.py), kept a minute for the next look."""
-    from app.services import admin_reports
+    from app.services import admin_actions, admin_reports
     from app.services.sync_lock import _redis
 
     try:
         with Session(engine) as session:
+            admin_actions.require_admin(session, admin_id)
             report = admin_reports.build(session, section, days, redis=_redis())
+    except admin_actions.ActionError as err:
+        return {"ok": False, "message": str(err)}
     except Exception:
         logger.exception("Admin report %s/%s failed", section, days)
         return {"ok": False, "message": "הדוח לא נטען. נסה שוב בעוד רגע."}
@@ -1116,21 +1124,28 @@ def flush_activity_task() -> None:
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def health_check_task() -> None:
-    """Every 15 minutes: the app's own health, as incidents on the owner's dashboard (services/health.py)."""
-    from app.services import admin_reports, health
+    """Every 15 minutes: the app's own health (services/health.py) and suspicious activity
+    (services/incidents.py), as incidents on the owner's dashboard."""
+    from app.services import admin_reports, health, incidents
     from app.services.sync_lock import _redis
 
     with Session(engine) as session:
-        if health.run(session, _redis()):
+        pushed = health.run(session, _redis())
+        pushed += incidents.sync(session, "security", incidents.suspicious_activity(session))
+        if pushed:
             admin_reports.forget("issues")
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
-def acknowledge_incident_task(incident_id: int) -> dict:
+def acknowledge_incident_task(admin_id: int, incident_id: int) -> dict:
     """The owner saw an incident on the dashboard: stop the reminders."""
-    from app.services import admin_reports, incidents
+    from app.services import admin_actions, admin_reports, incidents
 
     with Session(engine) as session:
+        try:
+            admin_actions.require_admin(session, admin_id)
+        except admin_actions.ActionError as err:
+            return {"ok": False, "message": str(err)}
         done = incidents.acknowledge(session, incident_id)
     admin_reports.forget("issues")
     return {"ok": done}
@@ -1166,9 +1181,13 @@ def submit_feedback_task(user_id: int, category: str, text: str, context: Option
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def feedback_status_task(admin_id: int, feedback_id: int, status: str) -> dict:
-    from app.services import admin_reports, feedback
+    from app.services import admin_actions, admin_reports, feedback
 
     with Session(engine) as session:
+        try:
+            admin_actions.require_admin(session, admin_id)
+        except admin_actions.ActionError as err:
+            return {"ok": False, "message": str(err)}
         done = feedback.set_status(session, feedback_id, status)
     admin_reports.forget("feedback")
     return {"ok": done}
@@ -1177,12 +1196,13 @@ def feedback_status_task(admin_id: int, feedback_id: int, status: str) -> dict:
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def feedback_reply_task(admin_id: int, feedback_id: int, text: str) -> dict:
     """The owner's answer: stored, then sent to the member wherever they are, as plain text."""
-    from app.services import admin_reports, audit, delivery, feedback
+    from app.services import admin_actions, admin_reports, audit, delivery, feedback
 
     with Session(engine) as session:
         try:
+            admin_actions.require_admin(session, admin_id)
             item = feedback.reply(session, feedback_id, text)
-        except feedback.FeedbackError as err:
+        except (admin_actions.ActionError, feedback.FeedbackError) as err:
             return {"ok": False, "message": str(err)}
         if item is None:
             return {"ok": False, "message": "המשוב לא נמצא. אולי המשתמש נמחק."}

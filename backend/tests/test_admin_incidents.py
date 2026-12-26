@@ -210,7 +210,7 @@ def test_acknowledge_is_admins_only_and_runs_in_the_worker(client, admin_db, out
     admin_db.commit()
     assert client.post("/api/admin/incidents/5/ack").status_code == 403  # no same-site header
     assert "job" in client.post("/api/admin/incidents/5/ack", headers=CSRF).json()
-    assert [c.kwargs["args"] for c in outbox.call_args_list if c.args[0] == "app.tasks.acknowledge_incident_task"] == [[5]]
+    assert [c.kwargs["args"] for c in outbox.call_args_list if c.args[0] == "app.tasks.acknowledge_incident_task"] == [[me, 5]]
 
 
 def test_the_acknowledge_task_clears_the_cached_screens(admin_db, monkeypatch):
@@ -219,10 +219,13 @@ def test_the_acknowledge_task_clears_the_cached_screens(admin_db, monkeypatch):
     admin_db.add(Incident(source="server", key="site", severity=CRITICAL, text="x", opened_at=NOW, last_seen_at=NOW))
     admin_db.commit()
     row = admin_db.exec(select(Incident)).one()
+    boss = User(is_active=True, is_admin=True)
+    admin_db.add(boss)
+    admin_db.commit()
     admin_reports.keep("issues", 7, {"open": []})
     admin_reports.keep("overview", 7, {"x": 1})
 
-    assert tasks.acknowledge_incident_task(row.id) == {"ok": True}
+    assert tasks.acknowledge_incident_task(boss.id, row.id) == {"ok": True}
     assert admin_reports.cached("issues", 7) is None and admin_reports.cached("overview", 7) is None
 
 

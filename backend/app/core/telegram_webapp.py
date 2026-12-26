@@ -38,6 +38,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int, now
     if not init_data:
         raise InitDataError("missing")
     try:
+        init_data.encode()  # half of a surrogate pair is a ValueError here, not a crash below
         pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
     except ValueError as exc:
         raise InitDataError("malformed") from exc
@@ -57,7 +58,8 @@ def validate_init_data(init_data: str, bot_token: str, max_age_seconds: int, now
     expected = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
     # compare_digest, not ==: == stops at the first differing character, and
     # how long it took leaks how many leading characters were right.
-    if not hmac.compare_digest(expected, received_hash):
+    # As bytes, since it refuses to compare text that isn't ASCII.
+    if not hmac.compare_digest(expected.encode(), received_hash.encode()):
         raise InitDataError("bad signature")
 
     try:

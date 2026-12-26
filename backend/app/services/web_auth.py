@@ -45,7 +45,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Optional
 
-from sqlmodel import Session, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, delete, or_, select, update
 
 from app.core.config import settings
 from app.services import audit
@@ -55,6 +56,7 @@ from app.core.security import (
     new_secret_token,
     verify_password_or_dummy,
 )
+from app.models.garmin_handoff import GarminTokenHandoff
 from app.models.passkey import Passkey
 from app.models.user import User
 from app.models.web_auth import (
@@ -108,10 +110,27 @@ def _issue_token(session: Session, purpose: str, lifetime: timedelta, *, signup_
     return raw
 
 
+def _valid_token(session: Session, purpose: str, raw: str, *, lock: bool = False) -> Optional[AuthToken]:
+    """
+    An unused, unexpired token, or None. `lock` holds the row until the
+    transaction ends: two requests with the same link then take turns, and
+    Postgres checks the conditions again for the second, which finds it used.
+    """
+    query = select(AuthToken).where(
+        AuthToken.token_hash == hash_secret_token(raw),
+        AuthToken.purpose == purpose,
+        AuthToken.used_at.is_(None),
+        AuthToken.expires_at >= naive_now(),
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return session.exec(query).first()
+
+
 def _redeem_token(session: Session, purpose: str, raw: str) -> Optional[AuthToken]:
     """The token, marked used, if it is valid for this purpose; None otherwise."""
-    token = session.exec(select(AuthToken).where(AuthToken.token_hash == hash_secret_token(raw))).first()
-    if token is None or token.purpose != purpose or token.used_at is not None or token.expires_at < naive_now():
+    token = _valid_token(session, purpose, raw, lock=True)
+    if token is None:
         return None
     token.used_at = naive_now()
     session.add(token)
@@ -129,8 +148,19 @@ class RegisterOutcome:
 
 
 def register(session: Session, email: str, password: str, display_name: str) -> RegisterOutcome:
-    email = normalize_email(email)
+    # Hashed before the address is looked up, used or not: it is most of the
+    # time this takes, so skipping it for a member would name the members.
+    password_hash = hash_password(password)
+    try:
+        return _register(session, normalize_email(email), password_hash, display_name)
+    except IntegrityError:
+        # The same form twice at once: the other one has just created the
+        # signup, so this is now "registering again".
+        session.rollback()
+        return _register(session, normalize_email(email), password_hash, display_name)
 
+
+def _register(session: Session, email: str, password_hash: str, display_name: str) -> RegisterOutcome:
     if session.exec(select(User.id).where(User.email == email)).first() is not None:
         return RegisterOutcome(already_known=True)
 
@@ -141,7 +171,7 @@ def register(session: Session, email: str, password: str, display_name: str) -> 
     if signup is None:
         signup = WebSignup(
             email=email,
-            password_hash=hash_password(password),
+            password_hash=password_hash,
             display_name=display_name.strip(),
             terms_accepted_at=naive_now(),
         )
@@ -150,7 +180,7 @@ def register(session: Session, email: str, password: str, display_name: str) -> 
         # link from the earlier one stops working (_issue_token). Someone who
         # typed another person's address can't keep a password in place -
         # whoever opens the newest link from that inbox is the one who set it.
-        signup.password_hash = hash_password(password)
+        signup.password_hash = password_hash
         signup.display_name = display_name.strip()
         signup.terms_accepted_at = naive_now()
     session.add(signup)
@@ -217,7 +247,8 @@ def decide_signup(session: Session, signup_id: int, approved: bool) -> Optional[
     """
     from app.services.signup_control import is_full  # here, to keep this module light for the API
 
-    signup = session.get(WebSignup, signup_id)
+    # Locked: the dashboard and the bot can both answer, and only one may.
+    signup = session.get(WebSignup, signup_id, with_for_update=True, populate_existing=True)
     if signup is None or signup.status != SIGNUP_PENDING:
         return None
 
@@ -380,8 +411,6 @@ def undo_link(session: Session, user_id: int) -> bool:
     website login - address, password, every browser session - and frees
     the address. The Telegram account and all its data are untouched.
     """
-    from sqlmodel import delete  # here: the API process never deletes, and never runs this
-
     user = session.get(User, user_id)
     if user is None or user.hashed_password is None:
         return False
@@ -425,15 +454,10 @@ def telegram_link_token(session: Session, user_id: int) -> str:
     return WEB_LINK_PREFIX + raw
 
 
-def _web_link_token(session: Session, start_param: str) -> Optional[AuthToken]:
+def _web_link_token(session: Session, start_param: str, *, lock: bool = False) -> Optional[AuthToken]:
     if not start_param.startswith(WEB_LINK_PREFIX):
         return None
-    token = session.exec(
-        select(AuthToken).where(AuthToken.token_hash == hash_secret_token(start_param[len(WEB_LINK_PREFIX):]))
-    ).first()
-    if token is None or token.purpose != PURPOSE_LINK_WEB or token.used_at is not None or token.expires_at < naive_now():
-        return None
-    return token
+    return _valid_token(session, PURPOSE_LINK_WEB, start_param[len(WEB_LINK_PREFIX):], lock=lock)
 
 
 def peek_web_link(session: Session, start_param: str) -> Optional[User]:
@@ -446,7 +470,7 @@ def peek_web_link(session: Session, start_param: str) -> Optional[User]:
 
 def accept_web_link(session: Session, start_param: str, chat_id: int) -> tuple[str, Optional[User]]:
     """(bot) The member said yes: this chat becomes the account's Telegram."""
-    token = _web_link_token(session, start_param)
+    token = _web_link_token(session, start_param, lock=True)
     if token is None or token.user_id is None or not _user_still_allowed(session, token.user_id):
         return WEB_LINK_BAD_TOKEN, None
     user = session.get(User, token.user_id)
@@ -533,13 +557,22 @@ def refresh(session: Session, raw: str) -> Optional[tuple[WebSession, str]]:
     in. Either the browser and a thief both hold it, or a request raced -
     and there is no telling which, so the whole session ends. The real user
     logs in again; the thief's copy is dead either way.
+
+    The row is locked while it is traded, so two holders arriving at the same
+    instant are told apart too: one is traded, the other is the replay. The
+    website's own tabs take turns (navigator.locks in frontend/src/api.ts),
+    so an honest browser never looks like that.
     """
     hashed = hash_secret_token(raw)
     now = naive_now()
 
-    web_session = session.exec(select(WebSession).where(WebSession.refresh_hash == hashed)).first()
+    def held(condition) -> Optional[WebSession]:
+        query = select(WebSession).where(condition).with_for_update().execution_options(populate_existing=True)
+        return session.exec(query).first()
+
+    web_session = held(WebSession.refresh_hash == hashed)
     if web_session is None:
-        replayed = session.exec(select(WebSession).where(WebSession.previous_refresh_hash == hashed)).first()
+        replayed = held(WebSession.previous_refresh_hash == hashed)
         if replayed is not None and replayed.revoked_at is None:
             logger.warning("Refresh token reuse on web session %s - revoking it", replayed.id)
             replayed.revoked_at = now
@@ -575,8 +608,10 @@ def session_is_live(session: Session, session_id: int, user_id: int) -> bool:
 
 
 def end_session(session: Session, raw: str) -> None:
+    """Also with the token before the current one: another tab may have refreshed a moment ago."""
+    hashed = hash_secret_token(raw)
     web_session = session.exec(
-        select(WebSession).where(WebSession.refresh_hash == hash_secret_token(raw))
+        select(WebSession).where(or_(WebSession.refresh_hash == hashed, WebSession.previous_refresh_hash == hashed))
     ).first()
     if web_session is not None and web_session.revoked_at is None:
         web_session.revoked_at = naive_now()
@@ -631,6 +666,38 @@ def reset_password(session: Session, raw_token: str, new_password: str) -> Optio
         session.rollback()
         return None
     session.exec(update(User).where(User.id == user_id).values(hashed_password=hash_password(new_password)))
-    session.commit()
-    end_all_sessions(session, user_id)
+    end_all_sessions(session, user_id)  # commits: the link, the password and the sessions, together
     return user_id
+
+
+# --- cleaning up ---------------------------------------------------------------
+
+# How long a dead row is kept: enough to look into something odd that
+# happened last week, and no longer than that is good for.
+KEEP_DEAD = timedelta(days=30)
+
+
+def prune(session: Session) -> int:
+    """
+    (worker, nightly) Deletes links and sessions that stopped working more
+    than KEEP_DEAD ago, and signups whose address was never verified: they
+    hold a stranger's email, and an unfinished link would keep the address
+    from its real owner. Decided and waiting requests stay.
+    """
+    old = naive_now() - KEEP_DEAD
+    waiting_on_a_link = select(AuthToken.signup_id).where(AuthToken.signup_id.is_not(None))
+    removed = 0
+    for statement in (
+        delete(AuthToken).where(AuthToken.expires_at < old),
+        delete(WebSession).where(or_(WebSession.expires_at < old, WebSession.revoked_at < old)),
+        delete(WebSignup).where(
+            WebSignup.status.in_([SIGNUP_UNVERIFIED, SIGNUP_LINKING]),
+            WebSignup.requested_at < old,
+            WebSignup.id.not_in(waiting_on_a_link),
+        ),
+        # A sealed Garmin token the worker never picked up.
+        delete(GarminTokenHandoff).where(GarminTokenHandoff.created_at < old),
+    ):
+        removed += session.exec(statement).rowcount or 0
+    session.commit()
+    return removed

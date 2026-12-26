@@ -541,6 +541,7 @@ ISSUE_LABELS = {
     "stale_sync": "סנכרון Garmin", "queue": "עומס בתור", "ai_budget": "תקציב AI",
     "disk": "דיסק", "memory": "זיכרון", "backup": "גיבוי", "backup_failed": "גיבוי",
     "down": "שירותים", "site": "האתר", "heartbeat": "בדיקת האפליקציה", "errors": "שגיאות בלוגים",
+    "failed_logins": "כניסות כושלות", "admin_denied": "גישה לניהול",
 }
 
 

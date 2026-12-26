@@ -7,10 +7,11 @@ restart, or an attacker just waits for the next deploy.
 
 A fixed window: the first attempt starts a 15-minute clock, and the count
 resets when it runs out. Cruder than a sliding window, but it needs one
-INCR and one EXPIRE, and an attacker gains at most one extra window's worth
+INCR and one EXPIRE (sent as one transaction), and an attacker gains at most one extra window's worth
 at the boundary - five more guesses, which changes nothing.
 """
 
+import ipaddress
 import logging
 
 from app.services.sync_lock import _redis
@@ -30,14 +31,34 @@ def hit(key: str, limit: int, window_seconds: int = WINDOW_SECONDS) -> bool:
     """
     full_key = f"ratelimit:{key}"
     try:
-        client = _redis()
-        count = client.incr(full_key)
-        if count == 1:
-            client.expire(full_key, window_seconds)
+        # Both or neither: a crash between them would leave a count with no
+        # expiry, and whoever it counts refused for ever. NX: only the first
+        # attempt starts the clock.
+        pipe = _redis().pipeline(transaction=True)
+        pipe.incr(full_key)
+        pipe.expire(full_key, window_seconds, nx=True)
+        count, _ = pipe.execute()
         return count <= limit
     except Exception:
         logger.exception("Rate limiter unavailable - allowing %s", key)
         return True
+
+
+def network(ip: str) -> str:
+    """
+    What to count for a visitor's address. An IPv6 connection comes with a
+    whole /64 of addresses to pick from, so the /64 is the visitor; an IPv4
+    address is itself.
+    """
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 4:
+        return ip
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.ip_network((address, 64), strict=False))
 
 
 def clear(key: str) -> None:
