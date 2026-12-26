@@ -56,7 +56,7 @@ services:
     depends_on:
       - db
       - redis
-    command: celery -A app.celery_app beat --loglevel=info
+    command: celery -A app.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
 
   bot:
     restart: unless-stopped
@@ -128,6 +128,7 @@ services:
   tests:
     profiles: ["test"]
     build: ./backend
+    user: root  # to pip install the test tools, in a container thrown away right after
     volumes:
       - ./backend:/code
     environment:

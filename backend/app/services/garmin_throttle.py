@@ -14,7 +14,7 @@ import logging
 
 import redis
 
-from app.core.config import settings
+from app.core.redis_client import connect
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ _client = None
 def _redis():
     global _client
     if _client is None:
-        _client = redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0)
+        _client = connect()
     return _client
 
 

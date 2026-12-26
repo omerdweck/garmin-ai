@@ -6,15 +6,16 @@ More endpoints (auth, garmin, chat...) will be added as separate routers
 in later stages, so this file stays small and clear.
 """
 
-import redis
 from fastapi import FastAPI
 
 from app import models  # noqa: F401 - registers all tables on SQLModel.metadata, e.g. for Alembic autogenerate
-from app.core.config import settings
+from app.core.body_limit import BodyLimitMiddleware
+from app.core.redis_client import connect
 from app.db.session import check_db_connection
 from app.routers import auth, garmin
 
 app = FastAPI(title="Garmin AI - Backend", version="0.1.0")
+app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
 app.include_router(garmin.router)
 
@@ -24,7 +25,7 @@ app.include_router(garmin.router)
 
 def check_redis_connection() -> bool:
     try:
-        client = redis.Redis(host=settings.redis_host, port=settings.redis_port, socket_connect_timeout=2)
+        client = connect(socket_connect_timeout=2)
         return client.ping()
     except Exception:
         return False

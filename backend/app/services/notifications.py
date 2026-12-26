@@ -31,7 +31,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
 from app.core import clock
-from app.core.config import settings
+from app.core.redis_client import connect
 from app.models.chat_message import ChatMessage
 from app.models.coach_event import KIND_ANOMALY, KIND_POST_WORKOUT, STATUS_SENT, CoachEvent
 from app.models.metric_alert import MetricAlert
@@ -226,7 +226,7 @@ def source_key_for_event(event_id: int) -> str:
 
 
 def _redis() -> redis.Redis:
-    return redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0, socket_connect_timeout=2)
+    return connect(socket_connect_timeout=2)
 
 
 def request_backfill(user_id: int) -> bool:

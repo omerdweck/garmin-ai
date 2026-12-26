@@ -13,7 +13,7 @@ import redis
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
-from app.core.config import settings
+from app.core.redis_client import connect
 from app.models.activity import SOURCE_MANUAL, Activity
 from app.services import muscles
 from app.services.activity_detail import is_current
@@ -135,7 +135,7 @@ def page(session: Session, user_id: int, activity_id: int) -> Optional[dict]:
 
 
 def _redis() -> redis.Redis:
-    return redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0, socket_connect_timeout=2)
+    return connect(socket_connect_timeout=2)
 
 
 def request_detail(activity_id: int) -> str:

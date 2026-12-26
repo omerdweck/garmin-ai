@@ -1,4 +1,6 @@
-fastapi==0.115.0
+fastapi==0.136.3
+# FastAPI accepts any recent Starlette; pinned, or a rebuild could change it.
+starlette==1.9.0
 uvicorn[standard]==0.30.6
 sqlmodel==0.0.22
 psycopg2-binary==2.9.9
@@ -6,7 +8,7 @@ redis==5.0.8
 pydantic-settings==2.5.2
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
-PyJWT==2.9.0
+PyJWT==2.15.1
 email-validator==2.2.0
 alembic==1.13.3
 garminconnect==0.3.11

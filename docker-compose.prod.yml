@@ -15,30 +15,52 @@
 #     itself for health checks, and from nowhere else. The website is
 #     paused, so nothing needs it from outside
 #   - db and redis publish nothing at all, same as in development
+#
+# Limits, for a server with 3.8 GB and no swap: without them, one leaking
+# process makes the kernel kill whichever process it likes, the database
+# included. With them only the leaking container is killed, and restarts. The
+# numbers are above what each was seen using in production. They are
+# ceilings, not reservations: together 2.4 GB, against about 1.2 GB in use.
+#
+# Networks: caddy, the one process the internet talks to, shares `edge` with
+# webapp and nothing else, so it can't even open a connection to db or redis.
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-backend: &backend
+  <<: *hardening
+  build: ./backend
+  env_file:
+    - .env
+  depends_on:
+    - db
+    - redis
+
+# APP_ENV makes the app refuse to start on placeholder or weak secrets.
+x-backend-env: &backend-env
+  APP_ENV: production
+  # Named here as well, so a missing password stops `docker compose` itself,
+  # before any running container is touched.
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?add it to .env first - REDIS_PASSWORD=<output of openssl rand -hex 32>}
 
 services:
   api:
-    restart: unless-stopped
-    build: ./backend
+    <<: *backend
+    environment: *backend-env
+    mem_limit: 192m  # room for the second Python that deploy.sh starts in each service to check it
     # 127.0.0.1 prefix is the whole point - "8000:8000" would bind 0.0.0.0
     # and put the API on the public internet.
     ports:
       - "127.0.0.1:8000:8000"
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - redis
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
 
   worker:
-    restart: unless-stopped
-    build: ./backend
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - redis
+    <<: *backend
+    environment: *backend-env
+    mem_limit: 600m
     # Four processes on a 2-vCPU server, on purpose: the work is waiting on
     # Garmin and Claude over the network, not computing, so more processes
     # than cores keeps them busy. Celery's default (one per core) left a
@@ -46,39 +68,30 @@ services:
     # Default queue only: syncs and the hourly dispatchers. Anything that
     # waits on Claude runs in worker_coach below, so it can never hold
     # these up.
-    command: celery -A app.celery_app worker -Q celery --loglevel=info --concurrency=${CELERY_CONCURRENCY:-4}
+    # --max-memory-per-child: a process that has grown past this (KB) is
+    # replaced once its task is done, long before the container's limit.
+    command: celery -A app.celery_app worker -Q celery --loglevel=info --concurrency=${CELERY_CONCURRENCY:-4} --max-memory-per-child=${CELERY_CHILD_MEMORY_KB:-200000}
 
   worker_coach:
-    restart: unless-stopped
-    build: ./backend
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - redis
+    <<: *backend
+    environment: *backend-env
+    mem_limit: 360m
     # The AI queue: summaries and the coach's own messages. Two processes -
     # each call is mostly waiting on Claude, and the monthly budget, not
     # this number, is what limits how much of it happens.
-    command: celery -A app.celery_app worker -Q coach -n coach@%h --loglevel=info --concurrency=${CELERY_COACH_CONCURRENCY:-2}
+    command: celery -A app.celery_app worker -Q coach -n coach@%h --loglevel=info --concurrency=${CELERY_COACH_CONCURRENCY:-2} --max-memory-per-child=${CELERY_CHILD_MEMORY_KB:-200000}
 
   beat:
-    restart: unless-stopped
-    build: ./backend
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - redis
-    command: celery -A app.celery_app beat --loglevel=info
+    <<: *backend
+    environment: *backend-env
+    mem_limit: 160m
+    # The schedule file goes to /tmp: the code's directory isn't writable.
+    command: celery -A app.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
 
   bot:
-    restart: unless-stopped
-    build: ./backend
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - redis
+    <<: *backend
+    environment: *backend-env
+    mem_limit: 256m
     command: python -m app.bot
 
   # The Mini App's API - its own process (app/webapp.py), not the api
@@ -87,15 +100,15 @@ services:
   # can't see passwords, Garmin tokens or coach conversations at all; these
   # two lines override the owner credentials that come in from .env.
   webapp:
-    restart: unless-stopped
-    build: ./backend
-    env_file:
-      - .env
+    <<: *backend
+    mem_limit: 320m
+    networks: [default, edge]
     # web_rw: everything miniapp_ro may read, plus writing the website's
     # login tables and a password hash - and nothing else. It cannot create
     # users, approve anyone, read Garmin tokens or delete rows (see the
     # web_rw_role migration). A break-in here stays a break-in of the login.
     environment:
+      <<: *backend-env
       POSTGRES_USER: web_rw
       POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?set WEB_DB_PASSWORD in .env - see the web_rw_role migration}
       # The coach answers in the worker; the public process never needs the key.
@@ -104,16 +117,26 @@ services:
       # with GARMIN_HANDOFF_PUBLIC_KEY and only the worker can open them.
       FERNET_KEY: ""
       GARMIN_HANDOFF_PRIVATE_KEY: ""
-    depends_on:
-      - db
-      - redis
-    command: uvicorn app.webapp:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="*"
+      # Mail and phone notifications are sent by the worker. The website only
+      # asks whether they are set up, so it gets a stand-in, not the secret -
+      # and nothing if there is no secret.
+      SMTP_APP_PASSWORD: ${SMTP_APP_PASSWORD:+held-by-the-worker}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:+held-by-the-worker}
+    # --forwarded-allow-ips: no port is published, so requests come from Caddy, which always
+    # writes the header itself (caddy/Caddyfile).
+    # --timeout-keep-alive: longer than the two minutes Caddy keeps an idle
+    # connection. The default, 5 seconds, closed connections just as Caddy
+    # sent a request on them, and the visitor got a 502.
+    command: uvicorn app.webapp:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="*" --timeout-keep-alive 150
 
   # The only service listening on the public internet: HTTPS for the Mini
   # App. Gets and renews its own Let's Encrypt certificate, which is why
   # port 80 must be open too (that's where Let's Encrypt checks the domain).
   caddy:
-    restart: unless-stopped
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 96m
+    networks: [edge]
     # Caddy with the built React app inside (frontend/Dockerfile): the
     # deploy's `docker compose build` compiles the Mini App, so the server
     # needs no Node and no build step of its own.
@@ -131,11 +154,30 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - webapp
+      webapp:
+        condition: service_started
+      caddy_volumes:
+        condition: service_completed_successfully
+
+  # Hands the certificate volumes, which an older Caddy filled as root, to the
+  # user Caddy runs as now. Runs for a moment at each start and exits.
+  caddy_volumes:
+    build: ./frontend
+    user: root
+    network_mode: none
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    command: chown -R caddy:caddy /data /config
 
   db:
-    restart: unless-stopped
+    <<: *hardening
     image: postgres:16
+    user: postgres
+    mem_limit: 384m
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -150,11 +192,39 @@ services:
       timeout: 5s
       retries: 5
 
+  # The queue, the locks and the rate limits.
   redis:
-    restart: unless-stopped
+    <<: *hardening
     image: redis:7
+    user: redis
+    mem_limit: 128m
+    environment:
+      # redis-cli reads this name by itself, so `exec redis redis-cli` (the
+      # health check on the server) keeps working without a password.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?add it to .env first - REDIS_PASSWORD=<output of openssl rand -hex 32>}
+    # Named, not the anonymous volume the image makes: `docker compose run`,
+    # which deploy.sh uses for migrations, throws an anonymous one away when
+    # this service's settings changed - and the queue with it.
+    volumes:
+      - redis_data:/data
+    # The password goes in through stdin: as an argument, `ps` on the server
+    # would show it. noeviction: when full, refuse new writes rather than
+    # drop a queued task or a lock.
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server - <<EOF
+        requirepass $$REDISCLI_AUTH
+        maxmemory 64mb
+        maxmemory-policy noeviction
+        EOF
+
+networks:
+  edge:
 
 volumes:
   garmin_ai_pgdata:
+  redis_data:
   caddy_data:
   caddy_config:

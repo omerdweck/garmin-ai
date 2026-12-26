@@ -7,12 +7,20 @@ is missing, instead of a weird failure mid-run).
 """
 
 from typing import Optional
+from urllib.parse import quote
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: pydantic quotes the offending input in its error,
+    # and for a check on the whole object that is every secret, in the log.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # Set to "production" by docker-compose.prod.yml. There, starting with a
+    # placeholder or a weak secret is refused (see _refuse_weak_secrets).
+    app_env: str = "development"
 
     # Set only by preview/docker-compose.yml: a copy of the app with no Garmin
     # connection, which should say so instead of "Garmin is busy".
@@ -28,6 +36,8 @@ class Settings(BaseSettings):
     # Redis
     redis_host: str = "redis"
     redis_port: int = 6379
+    # Empty in development and tests, where Redis asks for none.
+    redis_password: str = ""
 
     # JWT - secret_key has no default on purpose: if it's missing from .env,
     # pydantic must fail loudly at startup instead of silently signing tokens
@@ -291,6 +301,32 @@ class Settings(BaseSettings):
             f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def redis_url(self) -> str:
+        """For Celery. Everything else connects through core/redis_client.py."""
+        login = f":{quote(self.redis_password, safe='')}@" if self.redis_password else ""
+        return f"redis://{login}{self.redis_host}:{self.redis_port}/0"
+
+    @model_validator(mode="after")
+    def _refuse_weak_secrets(self) -> "Settings":
+        """
+        In production only, so a laptop still starts straight from
+        .env.example. Names the variable, never its value. An empty value is
+        allowed where a process is deliberately denied a key (the website has
+        no FERNET_KEY); that code already refuses on first use.
+        """
+        if self.app_env != "production":
+            return self
+        secrets = ("secret_key", "fernet_key", "telegram_bot_token", "postgres_password", "redis_password")
+        wrong = [f"{name.upper()} is still the placeholder" for name in secrets if "change_me" in getattr(self, name)]
+        if len(self.secret_key) < 32:
+            wrong.append("SECRET_KEY is shorter than 32 characters (openssl rand -hex 32)")
+        if not self.redis_password:
+            wrong.append("REDIS_PASSWORD is empty (openssl rand -hex 32)")
+        if wrong:
+            raise ValueError("refusing to start in production: " + "; ".join(wrong))
+        return self
 
 
 # single shared instance for the whole app - import this wherever config is needed

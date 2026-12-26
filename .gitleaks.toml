@@ -1,0 +1,9 @@
+# Secret scanning (.github/workflows/security.yml): gitleaks' own rules, minus
+# the one known dummy.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The test suite's Fernet key: made up, never used by a server"
+regexTarget = "match"
+regexes = ['''-KsPbgqFFBtshsrKRvGker143w1spbSDASFGp0dRV0E=''']

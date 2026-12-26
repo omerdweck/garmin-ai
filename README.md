@@ -338,7 +338,11 @@ Deploy with the script, never with a bare `docker compose up -d`:
 ./scripts/deploy.sh
 ```
 
-It pulls, builds, migrates, **force-recreates**, and then verifies what is
+Containers there run without root, with a memory limit each, and Caddy shares
+a network with the web process only. Redis needs `REDIS_PASSWORD` in `.env`;
+without it the deploy stops before changing anything.
+
+It checks `.env`, pulls, builds, migrates, **force-recreates**, and then verifies what is
 actually running. That last part is not ceremony: plain `up -d` repeatedly
 reported every service as "Started" while the containers kept running the
 previous image, so a deploy that changed nothing looked identical to one that
