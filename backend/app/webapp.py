@@ -12,7 +12,10 @@ the miniapp_readonly migration) that can only read, and cannot read Garmin
 tokens, passwords or coach conversations at all.
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app import models  # noqa: F401 - registers every table, so foreign keys resolve
 from app.core.body_limit import BodyLimitMiddleware
@@ -35,6 +38,16 @@ app.include_router(planner_router.router)
 app.include_router(admin.router)
 app.include_router(feedback.router)
 app.include_router(widget.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def refuse_without_quoting(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """
+    FastAPI's own 422, minus the refused value: on a login form that is the
+    password, and half a surrogate pair quoted back can't be written at all.
+    """
+    errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
 
 
 @app.get("/api/health")
