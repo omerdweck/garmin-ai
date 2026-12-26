@@ -20,6 +20,7 @@
  * logged in.
  */
 
+import { failureText } from "./errors";
 import type { Gender } from "./gender";
 import { tg } from "./telegram";
 
@@ -377,11 +378,14 @@ export const settingsApi = {
     apiPost<{ job: string }>("/api/settings/action", { action, note_id }),
   /** Throws ApiError with "password" or "confirm" when the API refuses. */
   deleteAccount: async (password: string, confirm: string) => {
-    const res = await fetch("/api/settings/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...SAME_SITE },
-      body: JSON.stringify({ password, confirm }),
-    });
+    const send = () =>
+      fetch("/api/settings/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...SAME_SITE },
+        body: JSON.stringify({ password, confirm }),
+      });
+    let res = await send();
+    if (res.status === 401 && (await refreshWebSession())) res = await send();
     if (res.status === 401) throw new LoggedOutError();
     if (!res.ok) {
       const detail = (await res.json().catch(() => ({}))).detail;
@@ -489,7 +493,7 @@ export async function planner(action: PlannerAction, params: Record<string, unkn
     return await waitForJob(job, 90_000);
   } catch (err) {
     if (err instanceof LoggedOutError) throw err;
-    return { ok: false, message: "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב." };
+    return { ok: false, message: failureText(err, "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב.") };
   }
 }
 

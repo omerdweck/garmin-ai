@@ -15,14 +15,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.core.clean_input import require_clean_input
 from app.core.config import settings
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import push
 
-router = APIRouter(prefix="/api/push", tags=["push"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
+router = APIRouter(prefix="/api/push", tags=["push"], dependencies=[Depends(require_same_site)])
 
 # The worker sends an HTTP request to whatever address is stored here, so
 # only the real push services are accepted - otherwise a member could point

@@ -10,13 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.core.clean_input import require_clean_input
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import avatar, rate_limit
 
-router = APIRouter(prefix="/api/avatar", tags=["avatar"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
+router = APIRouter(prefix="/api/avatar", tags=["avatar"], dependencies=[Depends(require_same_site)])
 
 CHANGES_PER_HOUR = 30
 

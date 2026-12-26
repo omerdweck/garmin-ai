@@ -100,11 +100,11 @@ def test_failed_passkey_logins_are_limited(client, admin_db):
 
 
 @pytest.mark.parametrize("password", ["a null \x00 inside it", "\x00" * 12])
-def test_a_null_character_is_a_wrong_password_not_a_crash(client, admin_db, outbox, password):
+def test_a_null_character_is_refused_not_a_crash(client, admin_db, outbox, password):
     _member(client, admin_db, outbox)
     strict = TestClient(app, raise_server_exceptions=False)
-    assert _login(strict, password=password).status_code == 401
-    assert _login(strict, email="nobody@example.com", password=password).status_code == 401
+    assert _login(strict, password=password).status_code == 422
+    assert _login(strict, email="nobody@example.com", password=password).status_code == 422
     assert _register(strict, email="new@example.com", password=password).status_code == 422
 
 

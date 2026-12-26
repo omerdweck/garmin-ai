@@ -197,7 +197,7 @@ NOT_RUN = {"delete_account"}
 # A route outside the routers that carry the check themselves. One line in
 # app/webapp.py covers all of them, and turns these back into real tests:
 #   FastAPI(..., dependencies=[Depends(require_clean_input)])
-NOT_YET = "app/webapp.py does not apply require_clean_input to every route yet"
+NOT_YET = "app/webapp.py does not apply require_clean_input to every route"
 
 
 def _routes() -> dict[str, APIRoute]:
@@ -326,7 +326,7 @@ def test_no_value_in_the_address_gives_a_500(world, outbox, name):  # noqa: F811
 def test_no_body_gives_a_500(world, outbox, name):  # noqa: F811
     route = _routes()[name]
     if route.body_field is not None and not _guarded(name):
-        pytest.xfail(NOT_YET)
+        pytest.fail(NOT_YET)
     # As the real queue does: what can't be written to it fails here too.
     outbox.side_effect = lambda *a, **k: celery_dumps(k)
     url, failures = _plain_url(route), []
@@ -357,7 +357,7 @@ QUEUED = [
 def test_whatever_is_accepted_does_not_crash_the_worker(world, outbox, name, index):  # noqa: F811
     route, request = _routes()[name], _dated(REQUESTS[name][index])
     if route.body_field is not None and not _guarded(name):
-        pytest.xfail(NOT_YET)
+        pytest.fail(NOT_YET)
     failures = []
 
     def run(label: str) -> None:

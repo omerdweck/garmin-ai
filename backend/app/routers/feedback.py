@@ -12,14 +12,13 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.core.clean_input import require_clean_input
 from app.core.web_cookies import require_same_site
 from app.models.feedback import MAX_TEXT
 from app.routers.chat import JobResponse, _start
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import rate_limit
 
-router = APIRouter(prefix="/api/feedback", tags=["feedback"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
+router = APIRouter(prefix="/api/feedback", tags=["feedback"], dependencies=[Depends(require_same_site)])
 
 
 class FeedbackRequest(BaseModel):

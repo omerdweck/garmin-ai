@@ -18,7 +18,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app.core.clean_input import require_clean_input
 from app.core.security import verify_password_or_dummy
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
@@ -30,7 +29,7 @@ from app.services.readiness import MAX_SLEEP_TARGET_MINUTES, MIN_SLEEP_TARGET_MI
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
+router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_same_site)])
 
 ACTIONS_PER_MINUTE = 20
 DELETE_TRIES_PER_HOUR = 5

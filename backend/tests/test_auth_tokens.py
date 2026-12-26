@@ -153,7 +153,6 @@ def test_a_copied_cookie_dies_with_the_session(client, admin_db, outbox, way):
         lambda: sign_init_data(1, user="null"),
         lambda: sign_init_data(1)[: -10] + "\u05d0" * 10,
         lambda: "hash=\u05d0&user=1",
-        lambda: "\x00",
     ],
 )
 def test_a_launch_telegram_did_not_sign_is_401(client, person, made):

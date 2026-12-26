@@ -62,7 +62,6 @@ async def require_clean_input(request: Request) -> None:
         # Already read and parsed by FastAPI for this same request.
         body = await request.json()
     except (ValueError, RecursionError):
-        # FastAPI answers broken JSON itself; what gets here wasn't sent as JSON.
-        body = None if not await request.body() else math.nan
+        return  # not JSON at all: FastAPI refuses it by itself
     if not is_clean(body):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=UNREADABLE)

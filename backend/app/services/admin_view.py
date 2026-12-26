@@ -124,7 +124,7 @@ def format_pending_requests(session: Session) -> str:
     lines = [_rtl("🙋 *בקשות ממתינות*"), ""]
     for r in requests:
         handle = f"@{r.telegram_username}" if r.telegram_username else "אין שם משתמש"
-        lines.append(_rtl(f"*{r.display_name or 'לא צוין'}* · {handle}"))
+        lines.append(_rtl(f"`{_code_safe(r.display_name or 'לא צוין')}` · `{_code_safe(handle)}`"))
         lines.append(_rtl(f"   מזהה: `{r.telegram_chat_id}` · {r.requested_at.strftime('%d/%m %H:%M')}"))
     if requests:
         lines += ["", _rtl("`/admin approve <chat_id>` · `/admin reject <chat_id>`")]
