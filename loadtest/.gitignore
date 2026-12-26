@@ -1,0 +1,2 @@
+# Everything a run creates: dummy secrets, certificates, the rendered compose file, results.
+.run/
