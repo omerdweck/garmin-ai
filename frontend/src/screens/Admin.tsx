@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiPost, LoggedOutError, waitForJob } from "../api";
+import { failureText } from "../errors";
 import { base, Chart, type Palette } from "../charts/Chart";
 import type { ChartOption } from "../charts/echarts";
 import { GlassSegmented } from "../components/GlassSegmented";
@@ -104,7 +105,7 @@ function useAdminJson<T>(url: string, attempt: number): State<T> {
       .then((data) => alive && setState({ status: "ready", data }))
       .catch((err) => {
         if (err instanceof LoggedOutError) window.location.reload();
-        else if (alive) setState({ status: "error", message: err instanceof Error ? err.message : "הדוח לא נטען." });
+        else if (alive) setState({ status: "error", message: failureText(err, "הדוח לא נטען.") });
       });
     return () => {
       alive = false;
@@ -122,7 +123,7 @@ async function adminWrite(path: string, body?: unknown): Promise<WriteResult> {
     return (await waitForJob(job, 60_000)) as WriteResult;
   } catch (err) {
     if (err instanceof LoggedOutError) window.location.reload();
-    return { ok: false, message: err instanceof Error && err.message ? err.message : "הפעולה לא הצליחה. אפשר לנסות שוב." };
+    return { ok: false, message: failureText(err, "הפעולה לא הצליחה. אפשר לנסות שוב.") };
   }
 }
 

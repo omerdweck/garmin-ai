@@ -18,6 +18,7 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { failureText } from "../errors";
 import { AvatarSettings } from "../components/AvatarSettings";
 import { Icon } from "../components/icons";
 import { plain } from "../format";
@@ -74,7 +75,7 @@ export function Settings({ name, email, onLoggedOut, onDeleted, onLogout, onTele
 
   const fail = (err: unknown) => {
     if (err instanceof LoggedOutError) return onLoggedOut();
-    setNotice("לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב.");
+    setNotice(failureText(err, "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב."));
   };
 
   useEffect(() => {

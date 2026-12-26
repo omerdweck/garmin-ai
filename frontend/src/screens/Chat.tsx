@@ -8,6 +8,7 @@ import {
   type ChatMessage,
   type WorkoutCardItem,
 } from "../api";
+import { failureText } from "../errors";
 import "./chat.css";
 import "./onepage.css";
 import { Icon } from "../components/icons";
@@ -183,8 +184,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
       await reload();
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      const busy = err instanceof Error && err.message.endsWith(": 429");
-      setPending({ ...local, failed: busy ? "יותר מדי הודעות ברצף. אפשר לנסות שוב בעוד דקה." : "ההודעה לא נשלחה. אפשר לנסות שוב." });
+      setPending({ ...local, failed: failureText(err, "ההודעה לא נשלחה. אפשר לנסות שוב.") });
     }
   }
 
@@ -350,7 +350,7 @@ function ProposalCard({ card, onDone, onLoggedOut, onOpen, onEdit }: {
       if (res.ok) setTimeout(onDone, 2500);
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setResult({ ok: false, text: "הפעולה לא נשלחה. אפשר לנסות שוב." });
+      setResult({ ok: false, text: failureText(err, "הפעולה לא נשלחה. אפשר לנסות שוב.") });
     } finally {
       setBusy(null);
     }
