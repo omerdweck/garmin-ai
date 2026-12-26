@@ -19,8 +19,8 @@
 # Limits, for a server with 3.8 GB and no swap: without them, one leaking
 # process makes the kernel kill whichever process it likes, the database
 # included. With them only the leaking container is killed, and restarts. The
-# numbers are about half again what each was seen using in production, and
-# together (2.4 GB) leave room for the system and for a preview (1.4 GB).
+# numbers are above what each was seen using in production. They are
+# ceilings, not reservations: together 2.4 GB, against about 1.2 GB in use.
 #
 # Networks: caddy, the one process the internet talks to, shares `edge` with
 # webapp and nothing else, so it can't even open a connection to db or redis.
@@ -50,7 +50,7 @@ services:
   api:
     <<: *backend
     environment: *backend-env
-    mem_limit: 128m
+    mem_limit: 192m  # room for the second Python that deploy.sh starts in each service to check it
     # 127.0.0.1 prefix is the whole point - "8000:8000" would bind 0.0.0.0
     # and put the API on the public internet.
     ports:
@@ -91,7 +91,7 @@ services:
   bot:
     <<: *backend
     environment: *backend-env
-    mem_limit: 224m
+    mem_limit: 256m
     command: python -m app.bot
 
   # The Mini App's API - its own process (app/webapp.py), not the api
