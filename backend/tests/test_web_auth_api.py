@@ -664,6 +664,7 @@ def test_reusing_a_refresh_token_is_logged(client, admin_db, outbox):
     _login(client)
     stolen = client.cookies.get(REFRESH_COOKIE)
     assert client.post("/api/web/auth/refresh", headers=CSRF).status_code == 200
+    client.cookies.clear()  # the thief sends only the old one, not both
     client.cookies.set(REFRESH_COOKIE, stolen, path="/api/web/auth")
     assert client.post("/api/web/auth/refresh", headers=CSRF).status_code == 401
     assert (audit.SESSION_REUSE, user_id) in [(e.event, e.user_id) for e in _audit(admin_db)]
