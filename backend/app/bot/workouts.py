@@ -269,9 +269,8 @@ async def on_workout_action(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if action == "edit":
             context.user_data[EDIT_KEY] = workout_id
             context.user_data[CHAT_MODE_KEY] = True
-            await query.message.reply_text(
-                f"✏️ מה לשנות ב*{row.name}*? למשל: _תקצר ל-40 דקות_ או _תחליף את האינטרוולים בריצה קלה_",
-                parse_mode="Markdown",
+            await _reply(
+                update, f"✏️ מה לשנות ב*{row.name}*? למשל: _תקצר ל-40 דקות_ או _תחליף את האינטרוולים בריצה קלה_"
             )
             return
 
