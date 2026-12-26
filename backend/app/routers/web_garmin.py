@@ -60,7 +60,7 @@ def connect(
 ) -> dict:
     if not garmin_handoff.is_configured():
         raise _refuse(status.HTTP_503_SERVICE_UNAVAILABLE, NOT_AVAILABLE)
-    ip = request.client.host if request.client else "unknown"
+    ip = rate_limit.network(request.client.host) if request.client else "unknown"
     if not rate_limit.hit(f"garmin_connect:user:{user_id}", ATTEMPTS_PER_USER, window_seconds=WINDOW_SECONDS):
         raise _refuse(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY)
     if not rate_limit.hit(f"garmin_connect:ip:{ip}", ATTEMPTS_PER_IP, window_seconds=WINDOW_SECONDS):
@@ -68,6 +68,10 @@ def connect(
     if is_throttled():
         raise _refuse(status.HTTP_429_TOO_MANY_REQUESTS, GARMIN_BUSY)
 
+    # Garmin can take many seconds. The login check above borrowed a database
+    # connection; give it back now, or a few people connecting at once hold
+    # all of them and the site stops. The session borrows again when needed.
+    session.close()
     try:
         # Same normalising as the bot: phone keyboards capitalise the first letter.
         token_bundle = login_to_garmin(body.email.strip().lower(), body.password)

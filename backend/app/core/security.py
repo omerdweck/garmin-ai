@@ -26,6 +26,11 @@ def hash_password(plain_password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
+    if "\x00" in plain_password:
+        # bcrypt refuses these with an exception. No stored password has one
+        # (password_problem), so it is simply wrong - and takes as long.
+        pwd_context.dummy_verify()
+        return False
     return pwd_context.verify(plain_password, hashed_password)
 
 
@@ -104,6 +109,8 @@ def password_problem(password: str) -> Optional[str]:
         return f"הסיסמה צריכה להיות לפחות {PASSWORD_MIN_CHARS} תווים"
     if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:
         return "הסיסמה ארוכה מדי"
+    if "\x00" in password:
+        return "הסיסמה מכילה תו שאי אפשר להשתמש בו"
     return None
 
 
@@ -114,7 +121,7 @@ _DUMMY_HASH = pwd_context.hash("not-a-real-password-just-for-timing")
 
 def verify_password_or_dummy(plain_password: str, hashed_password: Optional[str]) -> bool:
     if hashed_password is None:
-        pwd_context.verify(plain_password, _DUMMY_HASH)
+        verify_password(plain_password, _DUMMY_HASH)
         return False
     return verify_password(plain_password, hashed_password)
 
