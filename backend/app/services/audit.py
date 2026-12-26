@@ -52,6 +52,8 @@ ADMIN_LIMIT = "admin_limit"
 ADMIN_DELETE = "admin_delete"
 ADMIN_APPROVE = "admin_approve"
 ADMIN_REJECT = "admin_reject"
+# Someone who isn't an admin asked for an admin route or task.
+ADMIN_DENIED = "admin_denied"
 
 LABELS = {
     LOGIN_OK: "🔓 כניסה לאתר",
@@ -77,6 +79,7 @@ LABELS = {
     ADMIN_DELETE: "🛠 המנהל מחק משתמש",
     ADMIN_APPROVE: "🛠 המנהל אישר הצטרפות",
     ADMIN_REJECT: "🛠 המנהל דחה הצטרפות",
+    ADMIN_DENIED: "⛔ ניסיון גישה לניהול בלי הרשאה",
 }
 
 

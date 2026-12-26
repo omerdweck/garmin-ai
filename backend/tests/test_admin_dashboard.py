@@ -79,7 +79,7 @@ def test_the_admin_flag_is_read_from_the_database_each_time(client, admin_db, ou
     assert client.get("/api/web/me").json()["is_admin"] is True
     answer = client.get("/api/admin/report?section=ai&days=7").json()
     assert "job" in answer
-    assert _jobs(outbox, "app.tasks.admin_report_task") == [["ai", 7]]
+    assert _jobs(outbox, "app.tasks.admin_report_task") == [[me, "ai", 7]]
 
     # Taken away: the same logged-in session stops at once.
     user.is_admin = False
@@ -264,9 +264,10 @@ def test_activity(admin_db, world):
 def test_the_worker_task_builds_and_keeps_the_report(admin_db, world, monkeypatch):
     from app import tasks
 
-    result = tasks.admin_report_task("overview", 30)
-    assert result["ok"] is True and result["report"]["users"]["total"] == 2
-    assert admin_reports.cached("overview", 30)["users"]["total"] == 2
+    boss = _user(admin_db, is_admin=True)
+    result = tasks.admin_report_task(boss.id, "overview", 30)
+    assert result["ok"] is True and result["report"]["users"]["total"] == 3
+    assert admin_reports.cached("overview", 30)["users"]["total"] == 3
 
 
 # --- names -----------------------------------------------------------------------------
