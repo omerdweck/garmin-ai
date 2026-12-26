@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Icon } from "./icons";
 import { apiPost, LoggedOutError, waitForJob } from "../api";
+import { failureText } from "../errors";
 
 /*
  * "משוב והצעות": a bug or an idea for the owner. The worker stores it and
@@ -37,7 +38,7 @@ export function FeedbackForm({ context, onLoggedOut }: { context: string; onLogg
       }
     } catch (err) {
       if (err instanceof LoggedOutError) onLoggedOut();
-      else setResult({ ok: false, message: err instanceof Error && err.message ? err.message : "לא נשלח. כדאי לבדוק את החיבור ולנסות שוב." });
+      else setResult({ ok: false, message: failureText(err, "לא נשלח. כדאי לבדוק את החיבור ולנסות שוב.") });
     } finally {
       setBusy(false);
     }

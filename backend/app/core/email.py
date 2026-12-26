@@ -13,6 +13,8 @@ from app.core.config import settings
 
 
 SENDER_NAME = "Garmin Assistant"
+# Without one, a mail server that stops answering holds a worker for good.
+SMTP_TIMEOUT_SECONDS = 30
 
 
 def sender_address() -> str:
@@ -40,7 +42,7 @@ def send_email(to: str, subject: str, body: str) -> None:
     message["To"] = to
     message.set_content(body)
 
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=SMTP_TIMEOUT_SECONDS) as server:
         server.starttls()  # upgrade to an encrypted connection before sending the login credentials
         server.login(settings.smtp_username, settings.smtp_app_password)
         server.send_message(message)

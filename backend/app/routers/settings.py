@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.core.clean_input import require_clean_input
 from app.core.security import verify_password_or_dummy
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
@@ -29,7 +30,7 @@ from app.services.readiness import MAX_SLEEP_TARGET_MINUTES, MIN_SLEEP_TARGET_MI
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_same_site)])
+router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
 
 ACTIONS_PER_MINUTE = 20
 DELETE_TRIES_PER_HOUR = 5
@@ -39,8 +40,9 @@ class SettingsUpdate(BaseModel):
     daily_summary_hour: Optional[int] = Field(default=None, ge=0, le=23)
     weekly_summary_day: Optional[int] = Field(default=None, ge=0, le=6)
     weekly_summary_hour: Optional[int] = Field(default=None, ge=0, le=23)
-    notify_post_workout: Optional[bool] = None
-    notify_anomalies: Optional[bool] = None
+    # On or off, never null: the defaults are only "not sent" (see exclude_unset below).
+    notify_post_workout: bool = True
+    notify_anomalies: bool = True
     # Minutes; null resets to the default (8 hours).
     sleep_target_minutes: Optional[int] = Field(
         default=None, ge=MIN_SLEEP_TARGET_MINUTES, le=MAX_SLEEP_TARGET_MINUTES

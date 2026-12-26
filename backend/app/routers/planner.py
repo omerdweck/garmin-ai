@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
 
+from app.core.clean_input import require_clean_input
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.chat import JobResponse, _start
@@ -26,7 +27,7 @@ from app.routers.miniapp import get_miniapp_user_id
 from app.services import goal_race, rate_limit, web_planner
 from app.services.workout_schema import search_exercises
 
-router = APIRouter(tags=["planner"], dependencies=[Depends(require_same_site)])
+router = APIRouter(tags=["planner"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
 
 ACTIONS_PER_MINUTE = 30
 MAX_SPEC_CHARS = 40_000

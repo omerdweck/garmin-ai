@@ -15,13 +15,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
+from app.core.clean_input import require_clean_input
 from app.core.config import settings
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import push
 
-router = APIRouter(prefix="/api/push", tags=["push"], dependencies=[Depends(require_same_site)])
+router = APIRouter(prefix="/api/push", tags=["push"], dependencies=[Depends(require_same_site), Depends(require_clean_input)])
 
 # The worker sends an HTTP request to whatever address is stored here, so
 # only the real push services are accepted - otherwise a member could point
@@ -35,9 +36,13 @@ PUSH_HOSTS = (
 
 
 def allowed_endpoint(endpoint: str) -> bool:
-    parts = urlsplit(endpoint)
+    try:
+        parts = urlsplit(endpoint)
+        port = parts.port
+    except ValueError:  # a broken [address], or a port that is no port
+        return False
     host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or parts.port not in (None, 443) or parts.username or parts.password:
+    if parts.scheme != "https" or port not in (None, 443) or parts.username or parts.password:
         return False
     return any(host == h.lstrip(".") or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
 

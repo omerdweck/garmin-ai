@@ -262,10 +262,9 @@ async def on_join_decision(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             return
         name = request.display_name or str(target)
 
-    await query.edit_message_text(
-        f"{'✅ אושר' if approved else '❌ נדחה'}: {name} (`{target}`)",
-        parse_mode="Markdown",
-    )
+    # Plain text: the name is the requester's own, and as Markdown it could be
+    # a link - or fail to parse, and the person would never hear the answer.
+    await query.edit_message_text(f"{'✅ אושר' if approved else '❌ נדחה'}: {name} ({target})")
 
     try:
         if approved:

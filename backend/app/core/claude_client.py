@@ -1337,6 +1337,9 @@ def chat_with_coach(
             try:
                 result = _execute_tool(session, user, block.name, block.input)
             except Exception:
+                # First: after a database error nothing else in this turn could be
+                # read or stored, and an answer already paid for would be lost.
+                session.rollback()
                 logger.exception("Tool %s failed for user %s", block.name, user.id)
                 result = json.dumps({"error": "tool failed"})
             tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": result})
