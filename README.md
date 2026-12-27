@@ -297,8 +297,9 @@ and disappears with the container. The test services have no `env_file`, so
 they never see a real secret, and `tests/conftest.py` refuses any database
 whose name does not end in `_test` — every test ends by dropping all tables.
 
-The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
-A red X there means: do not deploy that commit.
+On GitHub a pull request runs only the tests its change can affect, and `main`
+runs all of them after the merge (`.github/workflows/ci.yml`; the choice is
+made in `scripts/ci-tests.sh`). A red X means: do not deploy that commit.
 
 What is covered, chosen by what would hurt most if it broke silently:
 

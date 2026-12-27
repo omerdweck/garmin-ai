@@ -1,10 +1,21 @@
-# Runs lint and the test suite on every push and pull request.
-# A red X here means: do not deploy this commit.
+# A pull request runs the tests its change can affect; main runs all of them
+# after the merge, and deploy.yml accepts only a commit that passed there.
+# scripts/ci-tests.sh decides what is affected. A red X means: do not deploy.
+#
+# The job names are required by the ruleset on main. A job with nothing to
+# check still runs and passes: skipped by `if`, it would also pass when the
+# step that decides fails.
 name: CI
 
 on:
   push:
+    branches: [main]  # a branch is tested once, by its pull request
   pull_request:
+
+# A new push to a pull request replaces the run of the previous one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 # Only reads the code: the default token may do more than that.
 permissions:
@@ -51,8 +62,24 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2  # a pull request is checked out merged; its first parent is main
+
+      - name: What changed
+        id: scope
+        working-directory: .
+        shell: bash  # with pipefail, so a failing script fails the job
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            scripts/ci-tests.sh scope HEAD^1 | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'backend=record\nfrontend=yes\n' | tee -a "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.scope.outputs.backend != 'none'
         with:
           python-version: "3.12"  # what the production image runs
           cache: pip
@@ -61,13 +88,43 @@ jobs:
             backend/requirements-dev.txt
 
       - name: Install
+        if: steps.scope.outputs.backend != 'none'
         run: pip install -r requirements-dev.txt
 
       - name: Lint
+        if: steps.scope.outputs.backend != 'none'
         run: ruff check .
 
-      - name: Test
-        run: pytest
+      # Which code each test ran, recorded by the last full run on main.
+      - name: Read the record
+        if: steps.scope.outputs.backend == 'related'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: backend/.testmondata
+          key: testmon-${{ github.sha }}
+          restore-keys: testmon-
+
+      - name: Test what the change affects
+        if: steps.scope.outputs.backend == 'related'
+        working-directory: .
+        run: scripts/ci-tests.sh related
+
+      - name: Test everything
+        if: steps.scope.outputs.backend == 'all'
+        working-directory: .
+        run: scripts/ci-tests.sh all
+
+      - name: Test everything and record it
+        if: steps.scope.outputs.backend == 'record'
+        working-directory: .
+        run: scripts/ci-tests.sh record
+
+      - name: Keep the record
+        if: steps.scope.outputs.backend == 'record'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: backend/.testmondata
+          key: testmon-${{ github.sha }}
 
   # The Mini App and website: types, the build, and the promises the charts make.
   frontend:
@@ -80,18 +137,37 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2  # a pull request is checked out merged; its first parent is main
+
+      - name: What changed
+        id: scope
+        working-directory: .
+        shell: bash  # with pipefail, so a failing script fails the job
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            scripts/ci-tests.sh scope HEAD^1 | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'backend=record\nfrontend=yes\n' | tee -a "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.scope.outputs.frontend == 'yes'
         with:
           node-version: "22"  # what frontend/Dockerfile builds with
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install
+        if: steps.scope.outputs.frontend == 'yes'
         run: npm ci --no-audit --no-fund
 
       - name: Types and build
+        if: steps.scope.outputs.frontend == 'yes'
         run: npm run build
 
       - name: Test
+        if: steps.scope.outputs.frontend == 'yes'
         run: npm test

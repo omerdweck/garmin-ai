@@ -11,5 +11,9 @@ from app.core.config import settings
 
 def connect(**options) -> redis.Redis:
     return redis.Redis(
-        host=settings.redis_host, port=settings.redis_port, db=0, password=settings.redis_password or None, **options
+        host=settings.redis_host,
+        port=settings.redis_port,
+        db=settings.redis_db,
+        password=settings.redis_password or None,
+        **options,
     )

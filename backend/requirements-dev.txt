@@ -2,4 +2,6 @@
 # The production image installs requirements.txt alone.
 -r requirements.txt
 pytest==9.0.3
+pytest-testmon==2.4.2
+pytest-xdist==3.9.0
 ruff==0.6.9
