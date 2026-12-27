@@ -34,7 +34,7 @@ from app.core.garmin_client import GarminAuthError, GarminRateLimitError, Garmin
 from app.models.chat_message import ChatMessage
 from app.models.user import User
 from app.models.workout import STATUS_DRAFT, STATUS_SENT, StoredWorkout
-from app.services import plan_view, program_view, training_program
+from app.services import plan_view, program_review, program_view, training_program
 from app.services import workouts as workout_service
 from app.services.coach_turn import CoachBusy
 from app.services.usage_limits import QuotaExceeded
@@ -189,6 +189,23 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
             }
         )
 
+    review = program_review.waiting(session, user_id)
+    if review is not None:
+        cards.append(
+            {
+                "kind": "plan",
+                "key": f"review:{review.id}",
+                "title": "הצעה לשבוע הקרוב",
+                "text": review.text,
+                "created_at": _utc_iso(review.created_at),
+                "proposal_id": str(review.id),
+                "buttons": [
+                    {"action": "review_accept", "label": "אישור"},
+                    {"action": "review_keep", "label": "להשאיר כמו שהיה"},
+                ],
+            }
+        )
+
     since = clock.now_utc() - timedelta(days=DRAFT_WORKOUT_DAYS)
     drafts = session.exec(
         select(StoredWorkout)
@@ -252,7 +269,7 @@ CARD_ACTIONS = {
     "plan_approve", "plan_discard",
     "workout_save", "workout_send", "workout_discard",
     "week_all", "week_keep", "week_drop",
-    "program_approve", "program_discard",
+    "program_approve", "program_discard", "review_accept", "review_keep",
 }
 # Between two workouts sent to Garmin in a row: one account, one address,
 # spread out like the scheduled sync and the bot's own "send the whole week".
@@ -340,6 +357,17 @@ def act_on_card(
         if plan_view.discard_pending(session, user_id) == 0:
             raise CardError("אין תוכנית שממתינה לאישור.")
         return "🗑 ההצעה נמחקה. התוכנית הקודמת שלך נשארה כמו שהיא."
+
+    if action in ("review_accept", "review_keep"):
+        review_id = int(proposal_id) if (proposal_id or "").isdigit() else 0
+        if action == "review_keep":
+            if not program_review.keep(session, user_id, review_id):
+                raise CardError(program_view.CLOSED_TEXT)
+            return program_view.KEPT_TEXT
+        left = program_review.accept(session, user_id, review_id)
+        if left is None:
+            raise CardError(program_view.CLOSED_TEXT)
+        return program_view.accepted_text(left)
 
     if action in ("program_approve", "program_discard"):
         program_id = int(proposal_id) if (proposal_id or "").isdigit() else 0

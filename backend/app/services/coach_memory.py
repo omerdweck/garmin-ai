@@ -30,7 +30,7 @@ from app.models.user import User
 from app.models.workout import STATUS_DRAFT, StoredWorkout
 from app.models.workout_change import REJECTED, WorkoutChange
 from app.models.workout_result import WorkoutResult
-from app.services import goal_race, readiness, training_program, workout_log, workout_stats
+from app.services import goal_race, program_review, readiness, training_program, workout_log, workout_stats
 from app.services.sync_lock import _redis
 from app.services.workout_changes import APPROVED_STATUSES, difference, origin_of, recent_changes, size_of
 
@@ -55,7 +55,11 @@ HEADER = (
 def _summaries(session: Session, user_id: int) -> dict:
     def last(kind: str, count: int) -> list[dict]:
         rows = session.exec(
-            select(Notification).where(Notification.user_id == user_id, Notification.kind == kind)
+            select(Notification).where(
+                Notification.user_id == user_id, Notification.kind == kind,
+                # Saturday's proposal is under goal, with the answer to it.
+                ~col(Notification.source_key).startswith("program_review:"),
+            )
             .order_by(col(Notification.created_at).desc(), col(Notification.id).desc()).limit(count)
         ).all()
         return [{"on": clock.utc_to_local_date(r.created_at).isoformat(), "text": r.text} for r in reversed(rows)]
@@ -135,6 +139,12 @@ def _goal(session: Session, user_id: int) -> dict:
             "goal": program.goal, "starts_on": program.starts_on.isoformat(), "this_week": week,
             "next_checkpoint": min(upcoming, key=lambda c: c["week"], default=None),
         }
+        review = program_review.latest(session, program)
+        if review is not None:
+            goal["program"]["weekly_review"] = {
+                "for_week_of": review.week_start.isoformat(), "decision": review.decision, "reason": review.reason,
+                "proposal": review.status, "said": review.text,
+            }
     elif not goal and _may_suggest(user_id):
         goal["may_suggest_a_goal"] = True
     return goal

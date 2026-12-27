@@ -312,7 +312,7 @@ def _end(session: Session, program: TrainingProgram) -> None:
         )
     ).all()
     for row in coming:
-        if workouts.workout_changes.origin_of(session, row)["origin"] == [workouts.workout_changes.AS_PROPOSED]:
+        if workouts.workout_changes.CHANGED_BY_ATHLETE not in workouts.workout_changes.origin_of(session, row)["origin"]:
             workouts.remove_from_program(session, row)
 
 
@@ -390,22 +390,27 @@ def saved_week(session: Session, program: TrainingProgram, sunday: date) -> list
     ).all()
 
 
-def save_week(session: Session, program: TrainingProgram, sunday: date, specs: Optional[list[dict]] = None) -> list[StoredWorkout]:
+def save_week(session: Session, program: TrainingProgram, sunday: date) -> list[StoredWorkout]:
     """
-    Puts the regular week (or `specs`) on the calendar, once: a week already
-    saved is returned as it is, with whatever the athlete changed in it. Days
-    that passed are left out, and so is a sport they already have that day.
+    Puts the regular week on the calendar, once: a week already saved is
+    returned as it is, with whatever the athlete changed in it. Days that
+    passed are left out, and so is a sport they already have that day.
     """
-    existing = saved_week(session, program, sunday)
-    if existing:
-        return existing
+    return saved_week(session, program, sunday) or add_to_week(session, program, sunday, regular_week(program, sunday))
+
+
+def add_to_week(session: Session, program: TrainingProgram, sunday: date, items: list[dict]) -> list[StoredWorkout]:
+    """[{"role", "spec"}], dated by the spec or by "day"."""
     today = clock.today()
     taken = {(w.scheduled_for, w.sport) for w in workouts.scheduled_between(session, program.user_id, sunday, sunday + timedelta(days=6))}
-    chosen: list[Workout] = []
-    for spec in specs if specs is not None else [i["spec"] for i in regular_week(program, sunday)]:
+    chosen: list[tuple[str, Workout]] = []
+    for item in items:
+        spec = item["spec"]
+        if "day" in item:
+            spec = {**spec, "date": (sunday + timedelta(days=item["day"])).isoformat()}
         workout, _ = parse_workout(spec)
         if workout and workout.date >= today and (workout.date, workout.sport) not in taken:
-            chosen.append(workout)
+            chosen.append((item["role"], workout))
     return workouts.save_approved_week(session, program.user_id, chosen, _week_key(program, sunday))
 
 

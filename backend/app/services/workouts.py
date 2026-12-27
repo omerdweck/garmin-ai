@@ -274,6 +274,8 @@ def take_over_from_old(session: Session, user_id: int, row: StoredWorkout) -> Op
             session, old, REPLACED, before, actor=BY_COACH, via=VIA_CHAT, reason=reason,
             after={**before, "status": STATUS_REMOVED}, replaced_by=row.id,
         )
+        # A program's key workout is still its key workout in a new version.
+        row.source = old.source
     session.commit()
     if old is None or old.user_id != user_id or old.status == STATUS_REMOVED:
         return None
@@ -371,16 +373,21 @@ def save_week(session: Session, user_id: int, workouts: list[Workout]) -> tuple[
     return proposal_id, rows
 
 
-def save_approved_week(session: Session, user_id: int, week: list[Workout], proposal_id: str) -> list[StoredWorkout]:
+def program_source(role: str) -> str:
+    """workout.source of a program's workout: what it is for in the week, whatever it is later called."""
+    return f"program:{role}"
+
+
+def save_approved_week(session: Session, user_id: int, week: list[tuple[str, Workout]], proposal_id: str) -> list[StoredWorkout]:
     """
     A week the athlete already said yes to: straight on the calendar, not a
     proposal to go over. In the history it was proposed and approved at once,
     so a later change is still seen as one.
     """
     rows = []
-    for workout in sorted(week, key=lambda w: w.date):
+    for role, workout in sorted(week, key=lambda w: w[1].date):
         row = StoredWorkout(
-            user_id=user_id, sport=workout.sport, name=workout.name, proposal_id=proposal_id,
+            user_id=user_id, sport=workout.sport, name=workout.name, proposal_id=proposal_id, source=program_source(role),
             spec=workout.model_dump(mode="json", exclude_none=True), scheduled_for=workout.date, created_at=clock.now_utc(),
         )
         _add_proposed(session, row)

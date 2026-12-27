@@ -258,7 +258,7 @@ export type CardAction =
   | "plan_approve" | "plan_discard"
   | "workout_save" | "workout_send" | "workout_discard"
   | "week_all" | "week_keep" | "week_drop"
-  | "program_approve" | "program_discard";
+  | "program_approve" | "program_discard" | "review_accept" | "review_keep";
 
 export type JobResult = {
   ok: boolean;

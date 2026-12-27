@@ -32,6 +32,7 @@ from app.models.plan_session import PlanSession  # noqa: F401
 from app.models.push_subscription import PushSubscription  # noqa: F401
 from app.models.training_plan import TrainingPlan  # noqa: F401
 from app.models.training_program import TrainingProgram  # noqa: F401
+from app.models.program_review import ProgramReview  # noqa: F401
 from app.models.usage_event import UsageEvent  # noqa: F401
 from app.models.user import User  # noqa: F401
 from app.models.user_avatar import UserAvatar  # noqa: F401

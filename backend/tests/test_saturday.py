@@ -113,3 +113,20 @@ def test_after_the_goals_week_the_program_ends(session, me, sent, at):
     session.refresh(row)
     assert row.status == ENDED and "הסתיימה" in sent.call_args.args[1]
     assert session.exec(select(Notification)).one().kind == "weekly_report"
+
+
+def test_running_past_midnight_still_prepares_the_week_that_starts(session, me, at):
+    at(NEXT + timedelta(weeks=1), hour=0)  # Sunday, 02:25 in Israel
+    tasks.weekly_review.prepare_week(session, me, training_program.active(session, me.id))
+    assert week(session, me, NEXT + timedelta(weeks=1)) == ["Intervals", "Legs", "Long"]
+    assert week(session, me, NEXT + timedelta(weeks=2)) == []
+
+
+def test_a_saturday_that_never_ran_is_made_up_on_sunday_morning(session, me, at):
+    sunday = NEXT + timedelta(weeks=1)
+    with patch.object(tasks.saturday_review_task, "delay") as review:
+        dispatched(at, sunday, hour=5)
+        review.assert_called_once_with(me.id)
+        tasks.weekly_review.prepare_week(session, me, training_program.active(session, me.id))
+        dispatched(at, sunday, hour=5)
+        assert review.call_count == 1

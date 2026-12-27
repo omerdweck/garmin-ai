@@ -35,3 +35,14 @@ def describe(program: TrainingProgram) -> str:
         lines.append(f"   {DAY_NAMES_HE[item['day']]}: {SPORT_LABELS.get(item['spec']['sport'], ('🏅', ''))[0]} {item['spec']['name']}")
     lines += ["", "_אישור אחד לכל התוכנית: הסיכום השבועי יגיע בשבת, ואחריו השבוע הבא נכנס ללוח. שליחה לשעון ושינוי בתוכנית יחכו תמיד לאישור שלך._"]
     return "\n".join(lines)
+
+
+KEPT_TEXT = "👍 השבוע הרגיל נשאר."
+CLOSED_TEXT = "ההצעה הזו כבר לא פתוחה. אפשר לכתוב לי מה לשנות."
+
+
+def accepted_text(left: list[str]) -> str:
+    text = "✅ השבוע עודכן בלו״ז."
+    if left:
+        text += f" לא נגעתי ב: {', '.join(left)}, כי כבר בוצע, נשלח לשעון או שונה ידנית."
+    return text

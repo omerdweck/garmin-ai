@@ -1620,7 +1620,14 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
     return "".join(block.text for block in response.content if block.type == "text").strip() or None
 
 
-def generate_weekly_summary(session: Session, user: User) -> Optional[str]:
+# The week ahead is decided by the code and sent right after the summary: two voices would confuse.
+ON_PROGRAM_NOTE = (
+    "יש לו תוכנית פעילה, והשבוע הבא נשלח בנפרד מיד אחרי הסיכום. סכם רק את מה שהיה: אל תציע אימונים, "
+    "אל תציע לשנות או לעדכן את התוכנית, ואל תציע להשלים אימון שלא בוצע. ההתמקדות לשבוע הבא יכולה להיות שינה, התאוששות או אופן הביצוע.\n"
+)
+
+
+def generate_weekly_summary(session: Session, user: User, on_program: bool = False) -> Optional[str]:
     """
     The weekly message: a computed facts table plus a short read of it.
 
@@ -1663,7 +1670,8 @@ def generate_weekly_summary(session: Session, user: User) -> Optional[str]:
                 "role": "user",
                 "content": (
                     "הנה נתוני השבוע. כתוב את פסקת הסיכום.\n"
-                    f"המטרה של המשתמש: {user.training_goal or 'לא הוגדרה'}\n\n"
+                    f"המטרה של המשתמש: {user.training_goal or 'לא הוגדרה'}\n"
+                    f"{ON_PROGRAM_NOTE if on_program else ''}\n"
                     f"{json.dumps(facts, ensure_ascii=False)}"
                 ),
             }

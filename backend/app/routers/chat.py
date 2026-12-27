@@ -75,7 +75,7 @@ class CardRequest(BaseModel):
         "plan_approve", "plan_discard",
         "workout_save", "workout_send", "workout_discard",
         "week_all", "week_keep", "week_drop",
-        "program_approve", "program_discard",
+        "program_approve", "program_discard", "review_accept", "review_keep",
     ]
     workout_id: Optional[int] = Field(default=None, ge=1)
     day: Optional[str] = Field(default=None, max_length=10)

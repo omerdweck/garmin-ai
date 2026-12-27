@@ -38,6 +38,7 @@ from app.models.garmin_account import GarminAccount
 from app.models import notification as notification_kinds
 from app.models.plan_session import week_index
 from app.models.coach_event import CoachEvent
+from app.models.program_review import WAITING
 from app.models.training_program import ACTIVE, TrainingProgram
 from app.models.user import User
 from app.models.web_auth import SIGNUP_PENDING, WebSignup
@@ -60,7 +61,7 @@ from app.services.post_workout import (
     waits_for_detail,
 )
 from app.services.records import format_broken_records
-from app.services import weekly_review, workout_log
+from app.services import training_program, weekly_review, workout_log
 from app.services.weekly_report import build_weekly_facts, format_weekly_facts
 from app.services import workouts as workout_service
 from app.services.sync_lock import release as release_sync_lock
@@ -122,6 +123,7 @@ SUMMARY_SOFT_LIMIT, SUMMARY_HARD_LIMIT = 150, 180
 SMALL_SOFT_LIMIT, SMALL_HARD_LIMIT = 60, 90
 # A sync, a summary and sometimes a new phase's week, one after the other.
 SATURDAY_SOFT_LIMIT, SATURDAY_HARD_LIMIT = 600, 660
+SATURDAY_CATCH_UP_HOUR = 7  # on Sunday
 
 # The sync lock outlives the hard limit, so it can never expire while the
 # sync holding it is still running.
@@ -664,7 +666,7 @@ def _summary_for_saturday(session: Session, user: User) -> Optional[str]:
     """The weekly summary; without the AI, its numbers alone."""
     if settings.is_claude_configured and not budget_exhausted(session):
         try:
-            return generate_weekly_summary(session, user)
+            return generate_weekly_summary(session, user, on_program=True)
         except Exception:
             session.rollback()
             logger.exception("Weekly summary failed for user %s; sending the numbers", user.id)
@@ -691,11 +693,21 @@ def saturday_review_task(user_id: int) -> None:
         _sync_before_review(session, user_id)
         summary = _summary_for_saturday(session, user)
         week, rows = weekly_review.prepare_week(session, user, program)
-        parts = [summary, weekly_review.week_text(week, rows) if week else weekly_review.FINISHED]
+        review = weekly_review.review_week(session, program, week, rows) if week else None
+        proposal = review if review and review.status == WAITING else None
+        parts = [
+            summary, weekly_review.week_text(week, rows) if week else weekly_review.FINISHED,
+            review.text if review and not proposal else None,
+        ]
         notify(
             session, user, "\n\n".join(p for p in parts if p), kind=notification_kinds.KIND_WEEKLY_REPORT,
             source_key=key, link=notifications.tab_link("workouts"),
         )
+        if proposal:
+            notify(
+                session, user, proposal.text, kind=notification_kinds.KIND_WEEKLY_REPORT,
+                source_key=f"program_review:{proposal.id}", reply_markup=weekly_review.review_keyboard(proposal),
+            )
 
 
 def _sync_before_review(session: Session, user_id: int) -> None:
@@ -747,6 +759,11 @@ def dispatch_weekly_summaries() -> None:
             for index, (user_id, hour) in enumerate(on_program.items()):
                 if now.hour == (weekly_review.DEFAULT_HOUR if hour is None else hour):
                     saturday_review_task.apply_async(args=[user_id], countdown=index * 5)
+
+        elif weekday == 0 and now.hour == SATURDAY_CATCH_UP_HOUR:
+            for user_id in on_program:
+                if weekly_review.was_missed(session, training_program.active(session, user_id)):
+                    saturday_review_task.delay(user_id)
 
         if not settings.is_claude_configured:
             logger.info("Skipping weekly summaries - ANTHROPIC_API_KEY is not configured")

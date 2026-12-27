@@ -22,9 +22,9 @@ PROPOSED, ACTIVE, ENDED, REJECTED = "proposed", "active", "ended", "rejected"
 
 class TrainingProgram(SQLModel, table=True):
     __tablename__ = "training_program"
-    __table_args__ = tuple(
-        Index(f"uq_training_program_{status}", "user_id", unique=True, postgresql_where=text(f"status = '{status}'"))
-        for status in (PROPOSED, ACTIVE)
+    __table_args__ = (
+        Index("uq_training_program_proposed", "user_id", unique=True, postgresql_where=text("status = 'proposed'")),
+        Index("uq_training_program_active", "user_id", unique=True, postgresql_where=text("status = 'active'")),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
