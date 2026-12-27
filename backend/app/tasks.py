@@ -989,22 +989,25 @@ def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False, t
 # website reads it back by task id (see routers/chat.py).
 # --------------------------------------------------------------------------
 
-# A turn that waits out the user's previous one (coach_turn's lock) and
-# then runs a long tool-using answer.
-WEB_TURN_SOFT_LIMIT, WEB_TURN_HARD_LIMIT = 240, 270
 # A whole week sent to Garmin one workout at a time, spaced out.
 WEB_CARD_SOFT_LIMIT, WEB_CARD_HARD_LIMIT = 150, 180
 
 
-@celery_app.task(soft_time_limit=WEB_TURN_SOFT_LIMIT, time_limit=WEB_TURN_HARD_LIMIT)
-def web_coach_turn_task(user_id: int, text: str) -> dict:
+# No time limits: this runs on threads (worker_chat), where Celery can't enforce
+# them. The turn ends itself - TURN_SECONDS in core/claude_client.py.
+@celery_app.task(bind=True)
+def web_coach_turn_task(self, user_id: int, text: str) -> dict:
     from app.models.chat_message import CHANNEL_WEB
     from app.services import coach_turn, web_chat
+    from app.services.live_answer import LiveAnswer
+
+    # No id when it is called directly, as the tests do: nobody is watching.
+    live = LiveAnswer(self.request.id) if self.request.id else None
 
     # Answered here only. The coach remembers one conversation across both
     # channels, but a question asked on the website doesn't buzz in Telegram.
     try:
-        reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WEB)
+        reply, tools_used = coach_turn.run_coach_turn(user_id, text, channel=CHANNEL_WEB, on_text=live)
     except Exception as exc:  # every failure becomes a line in the chat, never a dead spinner
         if not isinstance(exc, (coach_turn.CoachBusy, web_chat.QuotaExceeded)):
             logger.exception("Website coach turn failed for user %s", user_id)

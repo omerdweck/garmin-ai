@@ -280,11 +280,14 @@ export const chat = {
   act: (action: CardAction, extra: { workout_id?: number; day?: string; proposal_id?: string } = {}) =>
     apiPost<{ job: string }>("/api/chat/card", { action, ...extra }),
   job: (id: string) =>
-    apiGet<{ state: "pending" } | { state: "done"; result: JobResult }>(`/api/chat/job/${id}`),
+    apiGet<{ state: "pending"; text?: string } | { state: "done"; result: JobResult }>(`/api/chat/job/${id}`),
 };
 
-/** Asks until the worker answers. Gives up after `timeoutMs` with a line the chat can show. */
-export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<JobResult> {
+/**
+ * Asks until the worker answers. Gives up after `timeoutMs` with a line the chat can show.
+ * `onText` gets the coach's answer so far while it is written (empty: nothing to show yet).
+ */
+export async function waitForJob(id: string, timeoutMs = 5 * 60_000, onText?: (text: string) => void): Promise<JobResult> {
   const until = Date.now() + timeoutMs;
   let delay = 900;
   while (Date.now() < until) {
@@ -293,6 +296,8 @@ export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<Jo
     try {
       const res = await chat.job(id);
       if (res.state === "done") return res.result;
+      onText?.(res.text ?? "");
+      if (res.text) delay = 400; // being written now: keep up with it
     } catch (err) {
       if (err instanceof LoggedOutError) throw err;
       // A blip on the way (the phone changed networks): keep asking.

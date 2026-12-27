@@ -327,6 +327,7 @@ function get(p, q) {
       const act = p.match(/^\/api\/activities\/(\d+)$/);
       if (act) return getActivity(Number(act[1]));
       if (admin && p.startsWith("/api/admin/")) return adminReport(p, q);
+      if (p === "/api/chat/job/coach") return coachWrites();
       if (p.startsWith("/api/chat/job/")) return { state: "done", result: { ok: true, message: "נשמר" } };
       return null;
     }
@@ -356,6 +357,18 @@ function syncStatus() {
     syncEnds = 0;
   }
   return { last_synced_at: lastSync, watch_synced_at: watchSync, syncing, linked: true };
+}
+
+// The coach's sample answer: two seconds of thought, then written over about four.
+const ANSWER = "קיבלתי. זו תשובה לדוגמה משרת הדמה.\n\n*השבוע שלך:*\n• שלוש ריצות, סך הכול 24 ק״מ\n• שינה ממוצעת של 7:20 שעות\n• דופק מנוחה יציב\n\nמחר כדאי לצאת לריצה קלה של 40 דקות, בקצב שמאפשר לדבר. אם הרגליים כבדות, אפשר להחליף בהליכה.";
+let asked = null;
+function coachWrites() {
+  if (!asked) return { state: "done", result: { ok: true } };
+  const written = Math.max(0, Date.now() - asked.at - 2000) / 4000;
+  if (written < 1) return { state: "pending", text: ANSWER.slice(0, Math.floor(ANSWER.length * written)) };
+  messages = [...messages, { id: messages.length + 1, role: "user", content: asked.text, channel: "web", created_at: utc(0) }, { id: messages.length + 2, role: "assistant", content: ANSWER, channel: "web", created_at: utc(0) }];
+  asked = null;
+  return { state: "done", result: { ok: true } };
 }
 
 createServer((req, res) => {
@@ -390,7 +403,7 @@ createServer((req, res) => {
     }
     if (req.method === "PUT" && url.pathname === "/api/settings") { Object.assign(settings, body); return out(get("/api/settings", url.searchParams)); }
     if (url.pathname === "/api/planner/action") planner(body);
-    if (url.pathname === "/api/chat/send") messages = [...messages, { id: messages.length + 1, role: "user", content: body.text, channel: "web", created_at: utc(0) }, { id: messages.length + 2, role: "assistant", content: "קיבלתי. זו תשובה לדוגמה משרת הדמה.", channel: "web", created_at: utc(0) }];
+    if (url.pathname === "/api/chat/send") { asked = { text: body.text, at: Date.now() }; return out({ job: "coach" }); }
     if (url.pathname === "/api/chat/card") cards = [];
     if (url.pathname === "/api/notifications/read") { notes.forEach((n) => (n.read = true)); return out({ unread: 0 }); }
     if (url.pathname === "/api/widget/key") { widgetKey = { active: true, last_used_at: null }; return out({ key: "mock-key" }); }

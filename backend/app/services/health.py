@@ -22,7 +22,7 @@ from typing import Callable, Optional
 
 from sqlmodel import Session, select
 
-from app.celery_app import COACH_QUEUE
+from app.celery_app import CHAT_QUEUE, COACH_QUEUE
 from app.models.garmin_account import GarminAccount
 from app.models.incident import CRITICAL
 from app.models.user import User
@@ -31,7 +31,7 @@ from app.services.incidents import Problem
 logger = logging.getLogger(__name__)
 
 STALE_SYNC_HOURS = 30
-QUEUE_LIMITS = {"celery": 100, COACH_QUEUE: 20}
+QUEUE_LIMITS = {"celery": 100, COACH_QUEUE: 20, CHAT_QUEUE: 20}
 
 HEARTBEAT_KEY = "health:heartbeat"
 HEARTBEAT_TTL = 2 * 3600
