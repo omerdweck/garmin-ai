@@ -38,17 +38,22 @@ celery_app = Celery(
 # sits idle.
 celery_app.conf.worker_prefetch_multiplier = 1
 
-# Two queues, two workers. Anything that waits on Claude (10-30s a call)
-# goes to "coach"; syncs and dispatchers stay on the default queue. Without
+# Three queues, three workers. Summaries and the coach's own messages, which
+# wait on Claude (10-30s a call), go to "coach"; syncs and dispatchers stay on
+# the default queue. Without
 # the split, a burst of summaries occupies every worker process and the
 # syncs - including the one a user just asked for with 🔄 - wait behind it.
 COACH_QUEUE = "coach"
+# A question asked on the website: somebody is looking at the screen. Apart from
+# the summaries, or whoever writes at five past the summary hour waits for all
+# of them. Its worker (worker_chat) runs on threads: a turn is nearly all waiting.
+CHAT_QUEUE = "chat"
 celery_app.conf.task_default_queue = "celery"
 celery_app.conf.task_routes = {
     "app.tasks.send_daily_summary_task": {"queue": COACH_QUEUE},
     "app.tasks.send_weekly_summary_task": {"queue": COACH_QUEUE},
     "app.tasks.deliver_coach_event_task": {"queue": COACH_QUEUE},
-    "app.tasks.web_coach_turn_task": {"queue": COACH_QUEUE},
+    "app.tasks.web_coach_turn_task": {"queue": CHAT_QUEUE},
 }
 
 celery_app.conf.timezone = clock.LOCAL_TZ.key  # "Asia/Jerusalem" - one definition, in clock.py

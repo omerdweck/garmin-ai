@@ -35,7 +35,7 @@ HEARTBEAT_MAX_MINUTES="${HEARTBEAT_MAX_MINUTES:-40}"
 ERRORS_PER_RUN_LIMIT="${ERRORS_PER_RUN_LIMIT:-10}"
 UNREACHABLE_MINUTES="${UNREACHABLE_MINUTES:-15}"
 REPEAT_HOURS="${REPEAT_HOURS:-12}"
-SERVICES="db redis api webapp bot worker worker_coach beat caddy"
+SERVICES="db redis api webapp bot worker worker_coach worker_chat beat caddy"
 
 cd "$PROJECT_DIR" || exit 1
 mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
@@ -74,7 +74,7 @@ site_code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$DOMAIN/")
 site_ok=false
 [ "$site_code" = "200" ] && site_ok=true
 
-errors=$(compose logs --since 10m bot worker worker_coach webapp api </dev/null 2>&1 | grep -c 'Traceback')
+errors=$(compose logs --since 10m bot worker worker_coach worker_chat webapp api </dev/null 2>&1 | grep -c 'Traceback')
 commit=$(git rev-parse --short HEAD 2>/dev/null || echo "")
 
 problems() {

@@ -19,10 +19,12 @@ this safe to run for many users on one bot.
 import json
 import logging
 import threading
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 import anthropic
+import httpx2  # the HTTP library inside the Anthropic SDK
 from sqlmodel import Session, col, delete, select
 
 from app.core import clock
@@ -98,9 +100,17 @@ class ClaudeUnavailableError(RuntimeError):
 
 
 # A ceiling on one API call. The SDK's own default is ten minutes, which is
-# ten minutes of a coach thread (and a database connection) held by a request
-# that is not coming back. A real answer arrives far inside this.
+# ten minutes of a coach thread held by a request that is not coming back. A
+# real answer arrives far inside this.
 CLAUDE_TIMEOUT_SECONDS = 120.0
+
+# A whole chat turn. The website's turns run on threads, where Celery's own
+# time limits do nothing, so the turn watches the clock itself: no new round of
+# tools after the first number, and each call gets what is left of the second
+# (but never less than the last, enough for a short closing answer).
+TURN_ROUNDS_SECONDS = 180.0
+TURN_SECONDS = 240.0
+LAST_CALL_SECONDS = 30.0
 
 _shared_client: Optional[anthropic.Anthropic] = None
 _shared_client_lock = threading.Lock()
@@ -192,6 +202,7 @@ def _call_claude(
     session: Optional[Session] = None,
     user_id: Optional[int] = None,
     kind: str = "chat",
+    on_text: Optional[Callable[[str], None]] = None,
     **kwargs,
 ):
     """
@@ -207,9 +218,17 @@ def _call_claude(
     Being the one choke point, this is also where usage is metered - every
     call is counted exactly once, including the extra rounds of a tool-use
     loop, which a caller-side counter would have missed.
+
+    `on_text` gets the answer's text so far, again and again, as it is written.
     """
+    if session is not None:
+        # Gives the database connection back for the 10-30 seconds of waiting.
+        # Held, it made the size of the connection pool the number of people
+        # the coach could answer at once. The session takes one again by
+        # itself at its next query.
+        session.commit()
     try:
-        response = client.messages.create(**kwargs)
+        response = _streamed(client, on_text, kwargs) if on_text else client.messages.create(**kwargs)
         if session is not None and user_id is not None:
             _record_usage(session, user_id, kind, kwargs.get("model", "unknown"), response.usage)
         return response
@@ -232,6 +251,33 @@ def _call_claude(
         if exc.status_code >= 500:
             raise ClaudeUnavailableError(str(exc)) from exc
         raise
+
+
+def _streamed(client: anthropic.Anthropic, on_text: Callable[[str], None], kwargs: dict):
+    """
+    The same call and the same final message, with the text handed over as it
+    arrives. The SDK retries a request that fails before it starts; one that
+    breaks in the middle is asked again here, once, without streaming.
+    """
+    deadline = time.monotonic() + kwargs.get("timeout", CLAUDE_TIMEOUT_SECONDS)
+    try:
+        with client.messages.stream(**kwargs) as stream:
+            written = ""
+            for piece in stream.text_stream:
+                written += piece
+                on_text(written)
+                # The request's timeout is for each read; a slow trickle would never reach it.
+                if time.monotonic() > deadline:
+                    raise ClaudeUnavailableError("the answer took too long")
+            return stream.get_final_message()
+    except (httpx2.HTTPError, anthropic.APIStatusError) as exc:
+        # A refusal before the first word has its own status, and was already
+        # retried if it was worth it; "overloaded" in mid-answer comes as a 200.
+        if isinstance(exc, anthropic.APIStatusError) and exc.status_code >= 400:
+            raise
+        logger.warning("Claude's stream broke; asking again without it", exc_info=True)
+        on_text("")
+        return client.messages.create(**{**kwargs, "timeout": max(LAST_CALL_SECONDS, deadline - time.monotonic())})
 
 
 # --------------------------------------------------------------------------
@@ -1253,7 +1299,8 @@ def _store_message(
 
 
 def chat_with_coach(
-    session: Session, user: User, user_message: str, channel: str = CHANNEL_TELEGRAM
+    session: Session, user: User, user_message: str, channel: str = CHANNEL_TELEGRAM,
+    on_text: Optional[Callable[[str], None]] = None,
 ) -> tuple[str, set[str]]:
     """
     One conversational turn: replays recent history, lets Claude call data
@@ -1263,7 +1310,11 @@ def chat_with_coach(
     The caller needs the tool names to know a training plan was proposed, so
     it can offer the approve button. Inferring that from the reply text would
     mean pattern-matching prose the model is free to word however it likes.
+
+    `on_text` is given the answer as it is written. Words said on the way to a
+    tool are not the answer: they are taken back with an empty text.
     """
+    started = time.monotonic()
     # When the question arrived. Both sides are stored at the end of the turn,
     # but what the coach builds on the way is stamped as it is built - and the
     # website shows that after the question that asked for it.
@@ -1302,6 +1353,7 @@ def chat_with_coach(
     )})
 
     def ask(**extra):
+        left = TURN_SECONDS - (time.monotonic() - started)
         return _call_claude(
             client,
             session=session,
@@ -1313,18 +1365,22 @@ def chat_with_coach(
             tools=TOOLS,
             messages=messages,
             output_config={"effort": "medium"},
+            timeout=min(CLAUDE_TIMEOUT_SECONDS, max(LAST_CALL_SECONDS, left)),
+            on_text=on_text,
             **extra,
         )
 
     response = None
     rounds_left = MAX_TOOL_ROUNDS
-    while rounds_left:
+    while rounds_left and (response is None or time.monotonic() - started < TURN_ROUNDS_SECONDS):
         rounds_left -= 1
         response = ask()
 
         if response.stop_reason != "tool_use":
             break
 
+        if on_text:
+            on_text("")
         messages.append({"role": "assistant", "content": response.content})
         tool_results = []
         for block in response.content:
@@ -1361,6 +1417,8 @@ def chat_with_coach(
             messages.append({"role": "user", "content": WRAP_UP_REQUEST})
         # After "tool_use" the last message is already the tool results;
         # after "max_tokens" the cut-off answer is dropped and asked again.
+        if on_text:
+            on_text("")
         response = ask(tool_choice={"type": "none"})
         reply = _text_of(response) or reply
     if not reply:

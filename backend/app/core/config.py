@@ -278,12 +278,11 @@ class Settings(BaseSettings):
         return {s.strip() for s in self.workout_upload_sports.split(",") if s.strip()}
 
     # --- Concurrency ------------------------------------------------------
-    # How many coach conversations may run at the same time. Each one holds
-    # a thread and a database connection for as long as Claude takes to
-    # answer (often 10-30s), so this is the real capacity number of the bot.
-    # Must stay below the database pool (5 + 10 overflow per process), or a
-    # burst of questions would starve the buttons of connections.
-    coach_max_concurrent: int = 8
+    # How many coach conversations the bot runs at the same time (the
+    # website's run in worker_chat, CELERY_CHAT_CONCURRENCY). Each holds a
+    # thread for as long as Claude takes to answer, often 10-30s, but a
+    # database connection only between Claude's calls (_call_claude).
+    coach_max_concurrent: int = 16
 
     # Ceiling on updates the bot holds at once, across all users. Updates
     # waiting for the same user's previous one count too, so this is set well

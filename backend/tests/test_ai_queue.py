@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 
 import app.tasks  # noqa: F401  - registers the tasks
-from app.celery_app import COACH_QUEUE, celery_app
+from app.celery_app import CHAT_QUEUE, COACH_QUEUE, celery_app
 from app.models.usage_event import UsageEvent
 from app.tasks import send_daily_summary_task, send_weekly_summary_task
 
@@ -16,7 +16,6 @@ AI_TASKS = {
     "app.tasks.send_daily_summary_task",
     "app.tasks.send_weekly_summary_task",
     "app.tasks.deliver_coach_event_task",
-    "app.tasks.web_coach_turn_task",
 }
 
 
@@ -30,9 +29,13 @@ def test_ai_tasks_go_to_the_coach_queue(task_name):
     assert _queue(task_name) == COACH_QUEUE
 
 
+def test_a_question_from_the_website_does_not_wait_behind_summaries():
+    assert _queue("app.tasks.web_coach_turn_task") == CHAT_QUEUE
+
+
 def test_everything_else_stays_on_the_default_queue():
     # A sync must never wait behind a summary.
-    others = [n for n in celery_app.tasks if n.startswith("app.tasks.") and n not in AI_TASKS]
+    others = [n for n in celery_app.tasks if n.startswith("app.tasks.") and n not in AI_TASKS | {"app.tasks.web_coach_turn_task"}]
     assert others, "expected sync and dispatch tasks"
     assert {_queue(n) for n in others} == {"celery"}
 
