@@ -22,7 +22,8 @@ from sqlmodel import Session
 
 from app.core import clock
 from app.core.config import settings
-from app.services.usage_limits import cost_this_month
+from app.models.user import User
+from app.services.usage_limits import cost_this_month, quota_month
 
 SECTIONS = ("overview", "users", "ai", "activity", "server", "issues", "feedback", "audit")
 RANGES = (7, 30, 90)
@@ -703,6 +704,7 @@ def member(session: Session, now: datetime, days: int, user_id: int) -> dict:
             u=user_id,
         )
     ]
+    row = session.get(User, user_id)
     sent = _one(session, "SELECT count(*) FROM feedback WHERE user_id = :u", u=user_id)[0]
     return {
         "found": True,
@@ -710,7 +712,8 @@ def member(session: Session, now: datetime, days: int, user_id: int) -> dict:
         "user": {**names[user_id], "blocked": names[user_id]["cost_limit"] == 0},
         "default_limit": settings.member_monthly_limit_usd,
         # What the limit is checked against, whatever range the page shows.
-        "month_cost": round(cost_this_month(session, user_id), 4),
+        "month_cost": round(cost_this_month(session, row), 4),
+        "renews": quota_month(row)[1].isoformat(),
         "per_day": [{"date": d.isoformat(), **v} for d, v in per_day.items()],
         "by_kind": by_kind,
         "garmin": {
