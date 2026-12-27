@@ -47,7 +47,7 @@ MEMORY = {"api": "300m", "webapp": "500m", "worker": "800m", "worker_coach": "50
           "caddy": "150m", "db": "750m", "redis": "250m"}
 # Does not advance while the computer sleeps (on Linux CLOCK_MONOTONIC, on macOS CLOCK_UPTIME_RAW).
 AWAKE = getattr(time, "CLOCK_UPTIME_RAW", time.CLOCK_MONOTONIC)
-PYTHON = {"api", "webapp", "worker", "worker_coach", "beat", "bot"}
+PYTHON = {"api", "webapp", "worker", "worker_coach", "worker_chat", "beat", "bot"}
 
 
 # --- small tools ------------------------------------------------------------------
@@ -173,10 +173,11 @@ def switch(app: Path, changes: list) -> None:
     compose("build", "-q", quiet=True)
     compose("unpause", "beat", check=False, quiet=True)
     # Removed first: a recreate that fails half way leaves two websites answering.
-    compose("rm", "-s", "-f", *PYTHON, "caddy", "driver", "stub", "probe", quiet=True)
-    compose("up", "-d", quiet=True)
     wanted = json.loads((RUN / "compose.json").read_text())["services"]
-    for name in PYTHON:
+    python = sorted(PYTHON & wanted.keys())  # older code has no worker_chat
+    compose("rm", "-s", "-f", *python, "caddy", "driver", "stub", "probe", quiet=True)
+    compose("up", "-d", quiet=True)
+    for name in python:
         running = json.loads(sh("docker", "inspect", container(name), "--format", "{{json .Config.Cmd}}", quiet=True))
         assert running == wanted[name]["command"], f"{name} runs {running}"
     wait_until_answers()
@@ -307,14 +308,20 @@ def container_memory() -> dict:
 # --- the measurements ------------------------------------------------------------------
 
 
+def workers_and_site() -> list[str]:
+    """Those the application has: older code has no worker_chat."""
+    services = json.loads((RUN / "compose.json").read_text())["services"]
+    return [name for name in ("worker", "worker_coach", "worker_chat", "webapp") if name in services]
+
+
 def clean_slate(**control) -> None:
     """Empty queues and caches, default behaviour outside, nothing left from the last measurement."""
     # Restarting the workers drops the delayed tasks they hold in memory; the
     # website may still be stuck on requests from the last measurement.
-    compose("stop", "-t", "2", "worker", "worker_coach", "webapp", quiet=True)
+    compose("stop", "-t", "2", *workers_and_site(), quiet=True)
     probe("sql", "UPDATE garmin_account SET last_sync_at = now() - interval '3 hours'")
     compose("exec", "-T", "probe", "python", "-c", "from app.services.sync_lock import _redis; _redis().flushdb()", quiet=True)
-    compose("start", "worker", "worker_coach", "webapp", quiet=True)
+    compose("start", *workers_and_site(), quiet=True)
     wait_until_answers()
     stub("/reset?config=1")
     if control:
@@ -563,7 +570,7 @@ def full(args) -> dict:
         result = drive("full", "light", "--users", 5, "--seconds", 25, "--limit", 20, "--actions")
         out[when] = {**summarize(result["rows"], 25), "messages": result["messages"], "waits": [[w[1], w[2]] for w in result["waits"]]}
         print(when, json.dumps({k: out[when][k] for k in ("statuses", "messages", "waits")}, ensure_ascii=False))
-    out["worker_says"] = [line[-200:] for line in compose("logs", "--since", "80s", "--no-log-prefix", "worker", "worker_coach", check=False, quiet=True).splitlines()
+    out["worker_says"] = [line[-200:] for line in compose("logs", "--since", "80s", "--no-log-prefix", *workers_and_site()[:-1], check=False, quiet=True).splitlines()
                           if "OOM command" in line or "Unrecoverable" in line][:5]
     print(out["worker_says"])
     return out

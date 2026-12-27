@@ -32,7 +32,7 @@ def state(db) -> dict:
         "SELECT usename, count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() GROUP BY 1")).all())
     db.rollback()
     clients, memory = r.info("clients"), r.info("memory")
-    return {"t": time.time(), "queue_sync": r.llen("celery"), "queue_coach": r.llen("coach"), "unacked": r.hlen("unacked"),
+    return {"t": time.time(), "queue_sync": r.llen("celery"), "queue_coach": r.llen("coach") + r.llen("chat"), "unacked": r.hlen("unacked"),
             "db": sum(by_state.values()), "db_active": by_state.get("active", 0), "db_waiting": by_state.get("idle in transaction", 0),
             "db_web": by_user.get("web_rw", 0), "redis_clients": clients["connected_clients"], "redis_mb": round(memory["used_memory"] / 2**20, 1),
             "redis_keys": r.dbsize()}

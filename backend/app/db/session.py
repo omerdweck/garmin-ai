@@ -67,7 +67,9 @@ def release_place(request: Request) -> None:
     closing its session: others may use the database meanwhile. What it
     reads afterwards comes from the pool's few spare connections.
     """
-    from_thread.run_sync(request.state.give_back_place)
+    give_back = getattr(request.state, "give_back_place", None)
+    if give_back is not None:  # None where a test supplies its own session
+        from_thread.run_sync(give_back)
 
 
 def get_session(_place: None = Depends(_place)):

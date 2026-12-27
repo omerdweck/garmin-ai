@@ -168,12 +168,38 @@ async def claude(request: web.Request) -> web.Response:
         return reply({"type": "error", "error": {"type": "rate_limit_error", "message": "made-up"}}, 429)
     if mode == "529":
         return reply({"type": "error", "error": {"type": "overloaded_error", "message": "made-up"}}, 529)
+    if body.get("stream"):
+        return await claude_writes(request, body)
     await pause(config["claude_latency"])
     return reply({
         "id": "msg_load", "type": "message", "role": "assistant", "model": body.get("model", "?"),
         "content": [{"type": "text", "text": ANSWER}], "stop_reason": "end_turn", "stop_sequence": None,
         "usage": {"input_tokens": 1500, "output_tokens": 350, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 9000},
     })
+
+
+async def claude_writes(request: web.Request, body: dict) -> web.StreamResponse:
+    """The same answer in the same time: a third of it thinking, the rest word by word."""
+    answer = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+    await answer.prepare(request)
+
+    async def event(kind: str, **fields) -> None:
+        await answer.write(f"event: {kind}\ndata: {json.dumps({'type': kind, **fields})}\n\n".encode())
+
+    usage = {"input_tokens": 1500, "output_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 9000}
+    await event("message_start", message={
+        "id": "msg_load", "type": "message", "role": "assistant", "model": body.get("model", "?"), "content": [],
+        "stop_reason": None, "stop_sequence": None, "usage": usage})
+    await event("content_block_start", index=0, content_block={"type": "text", "text": ""})
+    await pause(config["claude_latency"] / 3)
+    words = ANSWER.split(" ")
+    for i, word in enumerate(words):
+        await event("content_block_delta", index=0, delta={"type": "text_delta", "text": word if i == 0 else f" {word}"})
+        await asyncio.sleep(config["claude_latency"] * 2 / 3 / len(words))
+    await event("content_block_stop", index=0)
+    await event("message_delta", delta={"stop_reason": "end_turn", "stop_sequence": None}, usage={"output_tokens": 350})
+    await event("message_stop")
+    return answer
 
 
 # --- Telegram -----------------------------------------------------------------------
