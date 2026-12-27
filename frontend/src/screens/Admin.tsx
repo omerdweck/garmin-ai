@@ -508,6 +508,7 @@ type MemberReport =
       user: Pick<UserRow, "id" | "name" | "username" | "email" | "telegram" | "web" | "active" | "admin" | "joined" | "cost_limit" | "custom_limit"> & { blocked: boolean };
       default_limit: number;
       month_cost: number;
+      renews: string;
       per_day: { date: string; requests: number; messages: number; tokens: number; cost: number }[];
       by_kind: { kind: string; tokens: number; cost: number; calls: number }[];
       garmin: { linked: boolean; linked_at: string | null; last_sync: string | null; error: string | null } | null;
@@ -583,7 +584,7 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
           <div className="admin-user">
             {u.admin && <span className="admin-badge">אדמין</span>}
             {u.blocked && <span className="admin-badge warn">חסום</span>}
-            <span className="muted small">שימוש החודש: {usd(r.month_cost)}{u.blocked ? "" : ` מתוך ${usd(u.cost_limit)}${u.custom_limit ? "" : " (ברירת מחדל)"}`}</span>
+            <span className="muted small">שימוש במכסה: {usd(r.month_cost)}{u.blocked ? "" : ` מתוך ${usd(u.cost_limit)}${u.custom_limit ? "" : " (ברירת מחדל)"}, מתאפס ב־${shortDate(r.renews)}`}</span>
             <span className="muted small">· משובים ששלח: {num(r.feedback_sent)}</span>
           </div>
         </Card>

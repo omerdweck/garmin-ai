@@ -4,7 +4,8 @@ Per-user ceilings on Claude usage, and the reporting built on the same data.
 Checked *before* the API call, never after: a limit enforced afterwards has
 already spent the money it exists to protect.
 
-One ceiling: what the user's calls cost this calendar month, in USD. It used
+One ceiling: what the user's calls cost in their own month, in USD.
+The month runs from the day they joined (quota_month). It used
 to sit next to a daily message count, but a count treats a short question and
 a long, tool-heavy conversation as the same thing, and cost is what matters.
 
@@ -17,10 +18,12 @@ call, so throttling them would punish the cheapest thing a user can do.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from calendar import monthrange
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlmodel import Session, func, select
 
+from app.core import clock
 from app.core.config import settings
 from app.models.usage_event import UsageEvent
 from app.models.user import User
@@ -40,21 +43,44 @@ class QuotaExceeded(Exception):
         self.message = message
 
 
-def _month_start(now: datetime) -> datetime:
-    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+def _on_join_day(joined: date, year: int, month: int) -> date:
+    """The join day in that month; its last day where the month is too short (joined on the 31st)."""
+    return date(year, month, min(joined.day, monthrange(year, month)[1]))
 
 
-def cost_this_month(session: Session, user_id: int) -> float:
+def quota_month(user: User) -> tuple[date, date]:
     """
-    Total USD this calendar month, across every kind of call.
+    The user's current quota month: the day it began and the day it renews.
+
+    It runs from the day of the month the user joined, not from the 1st:
+    joined on 20 December, renewed on 20 January, 20 February and so on.
+    created_at is set once, so disconnecting and coming back doesn't move it.
+    Days are Israeli, like every date a member sees.
+    """
+    joined, today = clock.utc_to_local_date(user.created_at), clock.today()
+    this_month = _on_join_day(joined, today.year, today.month)
+    if today >= this_month:
+        following = today.replace(day=1) + timedelta(days=32)
+        return this_month, _on_join_day(joined, following.year, following.month)
+    previous = today.replace(day=1) - timedelta(days=1)
+    return _on_join_day(joined, previous.year, previous.month), this_month
+
+
+def _quota_month_start_utc(user: User) -> datetime:
+    return datetime.combine(quota_month(user)[0], time.min, tzinfo=clock.LOCAL_TZ).astimezone(timezone.utc)
+
+
+def cost_this_month(session: Session, user: User) -> float:
+    """
+    Total USD this quota month, across every kind of call.
 
     This includes the daily summary: the point of a cost ceiling is protecting
     the credit balance, and money spent on a user's behalf is still money spent.
     """
     total = session.exec(
         select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
-            UsageEvent.user_id == user_id,
-            UsageEvent.created_at >= _month_start(datetime.now(timezone.utc)),
+            UsageEvent.user_id == user.id,
+            UsageEvent.created_at >= _quota_month_start_utc(user),
         )
     ).one()
     return float(total or 0.0)
@@ -74,7 +100,7 @@ def limit_reached(session: Session, user: User) -> bool:
     A user blocked from the coach (0) still gets them, up to the default.
     """
     limit = monthly_limit(user) or settings.member_monthly_limit_usd
-    return cost_this_month(session, user.id) >= limit
+    return cost_this_month(session, user) >= limit
 
 
 def check_quota(session: Session, user: User) -> None:
@@ -90,9 +116,10 @@ def check_quota(session: Session, user: User) -> None:
     if user.monthly_cost_limit_usd == 0:
         raise QuotaExceeded("💬 הגישה לשיחה עם המאמן כבויה עבורך כרגע.")
 
-    if cost_this_month(session, user.id) >= monthly_limit(user):
+    if cost_this_month(session, user) >= monthly_limit(user):
+        renews = quota_month(user)[1]
         raise QuotaExceeded(
-            "💬 הגעת למכסת השימוש החודשית בשיחה עם המאמן. היא מתחדשת בתחילת החודש.\n"
+            f"💬 הגעת למכסת השימוש החודשית בשיחה עם המאמן. היא מתחדשת ב־{renews.day}.{renews.month}.\n"
             "גם הסיכומים וההודעות האוטומטיות מושהים עד אז. "
             "כפתורי המדדים המהירים ממשיכים לעבוד כרגיל."
         )
@@ -105,15 +132,13 @@ def usage_in_tokens(session: Session, user: User) -> dict:
     In tokens at settings.tokens_per_usd, both figures from the same cost the
     limit is checked against - so "nothing left" is exactly when it stops.
     """
-    limit, spent = monthly_limit(user), cost_this_month(session, user.id)
-    month = _month_start(datetime.now(timezone.utc))
-    renews = (month + timedelta(days=32)).replace(day=1)
+    limit, spent = monthly_limit(user), cost_this_month(session, user)
     return {
         "blocked": limit == 0,
         "limit": round(limit * settings.tokens_per_usd),
         "used": round(spent * settings.tokens_per_usd),
         "left": max(0, round((limit - spent) * settings.tokens_per_usd)),
-        "renews": renews.date().isoformat(),
+        "renews": quota_month(user)[1].isoformat(),
     }
 
 
@@ -122,7 +147,7 @@ def usage_line(session: Session, user: User) -> str:
     use = usage_in_tokens(session, user)
     if use["blocked"]:
         return "🎟 השיחה עם המאמן כבויה עבורך כרגע."
-    day = datetime.fromisoformat(use["renews"])
+    day = date.fromisoformat(use["renews"])
     return (
         f"🎟 *המכסה החודשית:* השתמשת בכ־{use['used']:,} טוקנים מתוך {use['limit']:,}. "
         f"נשארו {use['left']:,}, והמכסה מתחדשת ב־{day.day}.{day.month}."
@@ -131,38 +156,29 @@ def usage_line(session: Session, user: User) -> str:
 
 def usage_report(session: Session) -> list[dict]:
     """
-    Per-user totals for this month, heaviest first - the data behind /admin.
+    Per-user totals for each one's own quota month, heaviest first - the data
+    behind /admin.
 
-    A left join, so a user who has never chatted still appears with zeros.
-    Someone registered and silent is exactly who an owner wants to see.
+    A user who has never chatted still appears, with zeros. Someone registered
+    and silent is exactly who an owner wants to see.
     """
-    since = _month_start(datetime.now(timezone.utc))
-    rows = session.exec(
-        select(
-            User.id,
-            User.telegram_chat_id,
-            User.monthly_cost_limit_usd,
-            func.count(UsageEvent.id),
-            func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
-            func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0),
-        )
-        .join(
-            UsageEvent,
-            (UsageEvent.user_id == User.id) & (UsageEvent.created_at >= since),
-            isouter=True,
-        )
-        .group_by(User.id, User.telegram_chat_id, User.monthly_cost_limit_usd)
-        .order_by(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0).desc())
-    ).all()
-
-    return [
-        {
-            "user_id": r[0],
-            "telegram_chat_id": r[1],
-            "cost_limit": r[2] if r[2] is not None else settings.member_monthly_limit_usd,
-            "api_calls": r[3],
-            "cost_usd": float(r[4] or 0.0),
-            "tokens": int(r[5] or 0),
-        }
-        for r in rows
-    ]
+    report = []
+    # A query per user: the months start on different days, and there are at
+    # most settings.max_users of them.
+    for user in session.exec(select(User)).all():
+        calls, cost, tokens = session.exec(
+            select(
+                func.count(UsageEvent.id),
+                func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
+                func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0),
+            ).where(UsageEvent.user_id == user.id, UsageEvent.created_at >= _quota_month_start_utc(user))
+        ).one()
+        report.append({
+            "user_id": user.id,
+            "telegram_chat_id": user.telegram_chat_id,
+            "cost_limit": monthly_limit(user),
+            "api_calls": calls,
+            "cost_usd": float(cost or 0.0),
+            "tokens": int(tokens or 0),
+        })
+    return sorted(report, key=lambda r: r["cost_usd"], reverse=True)
