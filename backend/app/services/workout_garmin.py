@@ -12,6 +12,7 @@ manual check on the owner's watch (see WORKOUT_UPLOAD_SPORTS).
 from typing import Optional
 
 from app.services.workout_schema import ExerciseBlock, Repeat, Step, Workout, estimated_seconds, resolve_exercise
+from app.services.workout_view import target_text
 
 SPORT_TYPES = {
     "running": (1, "running"),
@@ -122,10 +123,14 @@ def _executable(workout: Workout, step: Step, counter: _Counter, ftp, child: Opt
         "endCondition": _end(end_key),
         "endConditionValue": value,
         "childStepId": child,
-        **_target_fields(step, ftp),
+        **(_target_fields(step, ftp) if not swimming else {"targetType": _target("no.target")}),
     }
-    if step.note:
-        result["description"] = step.note
+    # A swim pace goes as text: how Garmin wants it as a target has not been
+    # checked on a real watch, and a wrong target is worse than a note.
+    aim = target_text(step, workout.sport) if swimming else ""
+    note = " · ".join(part for part in (aim, step.note) if part)
+    if note:
+        result["description"] = note
     if swimming and step.kind != "rest":
         stroke_id, stroke_key = STROKES[step.stroke or "any"]
         result["strokeType"] = {"strokeTypeId": stroke_id, "strokeTypeKey": stroke_key, "displayOrder": stroke_id}

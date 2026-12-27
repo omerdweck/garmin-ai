@@ -130,6 +130,35 @@ def _plan_adherence(session: Session, user_id: int, activities: list[Activity]) 
     return result
 
 
+def _dated_adherence(session: Session, user_id: int, start: date_type, end: date_type) -> tuple[dict, list[dict]]:
+    """
+    The same for workouts planned on real days, from the workout log: which
+    were done (on any day), and how each one went. Every planned workout is
+    paired with the one that fulfilled it, so an extra run doesn't cover for
+    a skipped one.
+    """
+    from app.models.workout_result import WorkoutResult
+    from app.services.workouts import scheduled_between
+
+    rows = scheduled_between(session, user_id, start, end)
+    results = {
+        r.workout_id: r for r in session.exec(
+            select(WorkoutResult).where(
+                WorkoutResult.user_id == user_id, col(WorkoutResult.workout_id).in_([w.id for w in rows])
+            )
+        ).all()
+    }
+    counts: dict[str, dict] = {}
+    how = []
+    for row in rows:
+        entry = counts.setdefault(row.sport, {"planned": 0, "done": 0})
+        entry["planned"] += 1
+        result = results.get(row.id)
+        entry["done"] += result is not None
+        how.append({"name": row.name, "sport": row.sport, "result": result.verdict if result else "not_done"})
+    return counts, how
+
+
 def build_weekly_facts(session: Session, user_id: int, end: Optional[date_type] = None) -> dict:
     """
     Everything the weekly summary is allowed to state, with last week beside
@@ -186,6 +215,15 @@ def build_weekly_facts(session: Session, user_id: int, end: Optional[date_type] 
                             "last_week": _metric_avg(session, user_id, "vo2_max", prev_start, prev_end)}
 
     adherence = _plan_adherence(session, user_id, this_activities)
+    from app.services.workout_log import checks_open_for, results_for
+
+    if checks_open_for(session, user_id):
+        dated, how = _dated_adherence(session, user_id, this_start, this_end)
+        adherence = {**(adherence or {}), **dated}
+        if how:
+            facts["planned_workouts"] = how
+            results = results_for(session, user_id, [a.id for a in this_activities])
+            facts["extra_workouts"] = sum(r.workout_id is None for r in results.values())
     if adherence:
         facts["plan_adherence"] = adherence
 
@@ -196,7 +234,8 @@ RLM = "‏"
 
 DISCIPLINE_HE = {
     "running": "ריצה", "swimming": "שחייה", "cycling": "אופניים",
-    "strength": "כוח", "general": "כללי",
+    "strength": "כוח", "general": "כללי", "walking": "הליכה", "hiking": "טיול", "hiit": "HIIT",
+    "yoga": "יוגה", "mobility": "מוביליטי", "cardio": "קרדיו",
 }
 
 TYPE_HE = {

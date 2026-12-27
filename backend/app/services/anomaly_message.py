@@ -102,7 +102,22 @@ def upcoming_sessions(session: Session, user_id: int, days: int = 3) -> list[dic
                          "discipline": plan["discipline"], "title": item["title"],
                          "details": item.get("details"), "is_rest": item.get("is_rest")}
                     )
-    return result
+    return result + _dated_sessions(session, user_id, today, today + timedelta(days=days - 1))
+
+
+def _dated_sessions(session: Session, user_id: int, first, last) -> list[dict]:
+    """Workouts approved for a real day, without the ones already done."""
+    from app.services.workout_changes import size_of
+    from app.services.workout_log import checks_open_for, still_to_do
+    from app.services.workouts import scheduled_between
+
+    if not checks_open_for(session, user_id):
+        return []
+    return [
+        {"date": w.scheduled_for.isoformat(), "day_he": DAY_NAMES_HE[week_index(w.scheduled_for)],
+         "discipline": w.sport, "title": w.name, "details": size_of(w.spec), "is_rest": False}
+        for w in still_to_do(session, user_id, scheduled_between(session, user_id, first, last))
+    ]
 
 
 @register_composer(KIND_ANOMALY, uses_ai=True)

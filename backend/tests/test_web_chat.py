@@ -50,7 +50,7 @@ def say(session, user, role, content, channel, minutes_ago=0):
     session.commit()
 
 
-def fake_send(session, user, workout_id, day):
+def fake_send(session, user, workout_id, day, via="bot"):
     row = session.get(StoredWorkout, workout_id)
     row.status = STATUS_SENT
     row.scheduled_for = day
@@ -191,7 +191,7 @@ def test_the_whole_week_to_the_watch(session, make_user, today, sends_everything
     )
     calls = []
 
-    def flaky(session_, user, workout_id, day):
+    def flaky(session_, user, workout_id, day, via="bot"):
         calls.append(workout_id)
         if len(calls) == 2:
             raise GarminRateLimitError("slow")

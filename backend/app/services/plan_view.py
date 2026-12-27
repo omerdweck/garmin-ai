@@ -165,6 +165,7 @@ def format_upcoming_week(session: Session, user_id: int) -> str:
     # Imported here: the workout service reaches Garmin, and reading a plan
     # should not load that unless it is actually used.
     from app.services.workout_view import SPORT_LABELS
+    from app.services.workout_log import still_to_do
     from app.services.workouts import scheduled_between
     from app.models.workout import STATUS_SENT
 
@@ -179,7 +180,7 @@ def format_upcoming_week(session: Session, user_id: int) -> str:
         by_day.setdefault(item.day_of_week, []).append(item)
 
     today = clock.today()
-    saved = scheduled_between(session, user_id, today, today + timedelta(days=6))
+    saved = still_to_do(session, user_id, scheduled_between(session, user_id, today, today + timedelta(days=6)))
     if not sessions and not saved:
         return ""
 

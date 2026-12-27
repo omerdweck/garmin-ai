@@ -96,6 +96,16 @@ def estimated_load(duration_seconds: Optional[float], effort: Optional[int]) -> 
     return duration_seconds / 3600 * intensity**2 * 100
 
 
+def effort_from_heart_rate(avg_hr: Optional[float], max_hr: Optional[float]) -> int:
+    """
+    The 1-10 effort a heart rate stands for: 60% of the maximum is 2 (easy),
+    75% is 5, 90% is 8. Without a heart rate it is the moderate default.
+    """
+    if not avg_hr or not max_hr:
+        return DEFAULT_EFFORT
+    return min(10, max(1, round((avg_hr / max_hr - 0.5) * 20)))
+
+
 def parse_duration(text: str) -> Optional[int]:
     """
     Minutes from whatever the user typed, or None if it is not a usable
@@ -206,6 +216,9 @@ def create_manual_activity(
     session.commit()
     session.refresh(activity)
     logger.info("Manual activity %s created for user %s", activity.id, user_id)
+    from app.services.workout_log import evaluate_safely
+
+    evaluate_safely(session, activity)
     return activity
 
 

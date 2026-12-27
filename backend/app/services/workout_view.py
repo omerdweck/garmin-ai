@@ -39,8 +39,10 @@ def _distance(meters: int, sport: str) -> str:
     return f"{km:g} ק\"מ"
 
 
-def _target(step: Step) -> str:
+def target_text(step: Step, sport: str) -> str:
     t = step.target
+    if t.type == "pace" and sport == "swimming":
+        return f"קצב {clock(t.low / 10)}-{clock(t.high / 10)} ל-100 מ'"
     if t.type == "pace":
         return f"קצב {clock(t.low)}-{clock(t.high)}"
     if t.type == "heart_rate_zone":
@@ -63,7 +65,7 @@ def _step_line(step: Step, sport: str) -> str:
         amount = "עד לחיצה על Lap"
     else:
         amount = clock(step.seconds)
-    parts = [p for p in (KIND_LABELS[step.kind], amount, STROKE_LABELS.get(step.stroke or "any", ""), _target(step)) if p]
+    parts = [p for p in (KIND_LABELS[step.kind], amount, STROKE_LABELS.get(step.stroke or "any", ""), target_text(step, sport)) if p]
     line = " · ".join(parts)
     return f"{line} _({step.note})_" if step.note else line
 

@@ -55,6 +55,7 @@ from app.services.anomalies import health_overview
 from app.services import readiness
 from app.services.workout_schema import parse_workout, search_exercises, tool_input_schema
 from app.services.workout_view import describe as describe_workout
+from app.services import workout_log
 from app.services.schedule import schedule_as_dict
 from app.services.workouts import can_send_to_watch, save_week, save_workout, scheduled_between, user_ftp
 from app.services import gender, goal_race
@@ -293,6 +294,10 @@ def _with_replaces(schema: dict) -> dict:
             "Only when the athlete asked to change an existing workout: its workout_id. The old one "
             "is removed (from the watch too) once they keep the new version."
         ),
+    }
+    schema["properties"]["change_reason"] = {
+        "type": "string",
+        "description": "With replaces_workout_id: why the athlete wanted the change, in their own words. Omit if they didn't say.",
     }
     return schema
 
@@ -603,12 +608,31 @@ TOOLS = [
             "The athlete's training week, Sunday to Saturday: what was actually done each day "
             "(synced or added by hand), what is planned (saved in the bot or on the watch, with "
             "state planned / done / missed), and any old weekly template. week_offset 0 = this "
-            "week, 1 = next week, -1 = last week. Call it before building or changing a schedule "
+            "week, 1 = next week, -1 = last week. A done workout may carry against_plan: what was proposed, "
+            "the verdict (met / more / partial / not_met / unknown) and each comparison, or 'extra' when it was "
+            "not in the plan. A planned one may carry origin: as_proposed, changed_by_athlete, "
+            "changed_with_coach, and what changed. Call it before building or changing a schedule "
             "and whenever the athlete asks what they have (or did) on a day."
         ),
         "input_schema": {
             "type": "object",
             "properties": {"week_offset": {"type": "integer", "minimum": -4, "maximum": 2}},
+        },
+    },
+    {
+        "name": "correct_workout_match",
+        "description": (
+            "Records which planned workout a performed one was, when the athlete says the automatic match "
+            "is wrong. activity_id is in get_training_schedule's done list; workout_id is the planned one, "
+            "or null when it was an extra workout outside the plan. Only on the athlete's own word."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "activity_id": {"type": "integer"},
+                "workout_id": {"type": ["integer", "null"]},
+            },
+            "required": ["activity_id", "workout_id"],
         },
     },
     {
@@ -1162,6 +1186,7 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
     if name == "build_workout":
         tool_input = dict(tool_input or {})
         replaces = tool_input.pop("replaces_workout_id", None)
+        reason = tool_input.pop("change_reason", None)
         workout, errors = parse_workout(tool_input)
         if workout is None:
             return json.dumps(
@@ -1176,7 +1201,10 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
         )
         if uses_ftp and not user_ftp(session, user.id):
             warnings.append("No FTP in the profile: the watch needs watts. Ask for their FTP, or use 'power' in watts.")
-        row = save_workout(session, user.id, workout, replaces=replaces if isinstance(replaces, int) else None)
+        row = save_workout(
+            session, user.id, workout, replaces=replaces if isinstance(replaces, int) else None,
+            reason=reason[:200] if isinstance(reason, str) else None,
+        )
         return json.dumps(
             {
                 "saved": True,
@@ -1195,6 +1223,15 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
         offset = (tool_input or {}).get("week_offset", 0)
         offset = offset if isinstance(offset, int) and -4 <= offset <= 2 else 0
         return json.dumps(schedule_as_dict(session, user.id, offset), ensure_ascii=False, default=str)
+
+    if name == "correct_workout_match":
+        activity_id, workout_id = (tool_input or {}).get("activity_id"), (tool_input or {}).get("workout_id")
+        if not isinstance(activity_id, int) or not isinstance(workout_id, (int, type(None))):
+            return json.dumps({"saved": False, "error": "activity_id and workout_id must be ids from get_training_schedule"})
+        result = workout_log.set_match(session, user.id, activity_id, workout_id)
+        if result is None:
+            return json.dumps({"saved": False, "error": "no such performed workout, or no such approved workout"})
+        return json.dumps({"saved": True, "against_plan": workout_log.comparison(result) or "extra"}, ensure_ascii=False)
 
     if name == "search_exercises":
         return json.dumps({"exercises": search_exercises(str((tool_input or {}).get("query", "")))}, ensure_ascii=False)
@@ -1494,7 +1531,8 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
             # Dated workouts the athlete kept (in the bot or on the watch).
             "workouts": [
                 {"sport": w.sport, "name": w.name, "on_watch": w.status == "sent"}
-                for w in scheduled_between(session, user.id, today_date + timedelta(days=1), today_date + timedelta(days=1))
+                for w in workout_log.still_to_do(session, user.id, scheduled_between(
+                    session, user.id, today_date + timedelta(days=1), today_date + timedelta(days=1)))
             ],
         },
     }

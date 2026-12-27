@@ -23,7 +23,7 @@ from app.models.personal_record import PersonalRecord
 from app.models.training_plan import TrainingPlan
 from app.models.workout import STATUS_PLANNED, STATUS_SENT, StoredWorkout
 from app.services import anomaly_rules as rules
-from app.services import goal_race
+from app.services import goal_race, workout_log
 from app.services.achievements import (
     DISTANCE_MILESTONES_KM,
     STREAK_MIN_WORKOUTS,
@@ -467,9 +467,9 @@ def today(session: Session, user_id: int, today_: date) -> dict:
             "on_watch": w.status == STATUS_SENT,
             "blocks": _workout_blocks(w.spec or {}, w.sport),
         }
-        for w in planned
+        for w in workout_log.still_to_do(session, user_id, planned)
     ]
-    next_planned = session.exec(
+    ahead = session.exec(
         select(StoredWorkout.id, StoredWorkout.name, StoredWorkout.sport, StoredWorkout.scheduled_for, StoredWorkout.status)
         .where(
             StoredWorkout.user_id == user_id,
@@ -477,7 +477,8 @@ def today(session: Session, user_id: int, today_: date) -> dict:
             StoredWorkout.status.in_([STATUS_PLANNED, STATUS_SENT]),
         )
         .order_by(StoredWorkout.scheduled_for)
-    ).first()
+    ).all()
+    next_planned = next(iter(workout_log.still_to_do(session, user_id, ahead)), None)
 
     week, week_done = _week(session, user_id, today_)
     today_done = [

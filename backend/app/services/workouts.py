@@ -5,6 +5,9 @@ send to the watch (upload + put on the calendar), .fit file, remove.
 The Garmin calls run in the worker (tasks.py), never in the bot. Every one
 checks that the workout belongs to the user asking, and every upload is
 gated by `can_send_to_watch` - see WORKOUT_UPLOAD_SPORTS in config.py.
+
+Every change is also written to the workout's history (workout_changes.py),
+in the same commit. `via` says where the athlete did it: the bot or the web.
 """
 
 import logging
@@ -28,6 +31,10 @@ from app.models.athlete_profile import AthleteProfile
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.models.workout import STATUS_DRAFT, STATUS_PLANNED, STATUS_REMOVED, STATUS_SENT, StoredWorkout
+from app.models.workout_change import (
+    APPROVED, BY_COACH, CREATED, DELETED, EDITED, MOVED, REJECTED, REPLACED, SENT, VIA_BOT, VIA_CHAT, WorkoutChange,
+)
+from app.services import workout_changes
 from app.services.workout_garmin import to_garmin
 from app.services.workout_schema import Workout, parse_workout
 
@@ -39,12 +46,13 @@ class WorkoutNotFound(LookupError):
 
 
 def save_workout(
-    session: Session, user_id: int, workout: Workout, source: str = "coach", replaces: Optional[int] = None
+    session: Session, user_id: int, workout: Workout, source: str = "coach", replaces: Optional[int] = None,
+    reason: Optional[str] = None,
 ) -> StoredWorkout:
     """
     A new draft. `replaces` names one of this user's workouts it is a new
     version of; the old one is only removed once this one is kept
-    (see take_over_from_old).
+    (see take_over_from_old). `reason` is why the athlete wanted it changed.
     """
     old = session.get(StoredWorkout, replaces) if replaces else None
     if old is not None and (old.user_id != user_id or old.status == STATUS_REMOVED):
@@ -60,10 +68,16 @@ def save_workout(
         scheduled_for=workout.date,
         replaces_workout_id=old.id if old else None,
     )
-    session.add(row)
+    _add_proposed(session, row, reason if old else None)
     session.commit()
     session.refresh(row)
     return row
+
+
+def _add_proposed(session: Session, row: StoredWorkout, reason: Optional[str] = None) -> None:
+    session.add(row)
+    session.flush()  # its id, for the history
+    workout_changes.record(session, row, CREATED, None, actor=BY_COACH, via=VIA_CHAT, reason=reason)
 
 
 def load_workout(session: Session, user_id: int, workout_id: int) -> tuple[StoredWorkout, Workout]:
@@ -95,7 +109,7 @@ def _garmin(session: Session, user_id: int):
     return open_garmin(account.user_id, account.encrypted_token)
 
 
-def send_to_watch(session: Session, user: User, workout_id: int, day: date) -> StoredWorkout:
+def send_to_watch(session: Session, user: User, workout_id: int, day: date, *, via: str = VIA_BOT) -> StoredWorkout:
     """
     Uploads it (once) and puts it on the Garmin calendar for `day`. Sending
     the same workout again for another day reuses the uploaded copy rather
@@ -104,6 +118,7 @@ def send_to_watch(session: Session, user: User, workout_id: int, day: date) -> S
     row, workout = load_workout(session, user.id, workout_id)
     if not can_send_to_watch(user, workout.sport):
         raise PermissionError(workout.sport)
+    before = workout_changes.snapshot(row)
 
     garmin = _garmin(session, user.id)
     if row.garmin_workout_id is None:
@@ -127,6 +142,11 @@ def send_to_watch(session: Session, user: User, workout_id: int, day: date) -> S
     row.scheduled_for = day
     row.status = STATUS_SENT
     row.sent_at = clock.now_utc()
+    if before["status"] == STATUS_DRAFT:
+        kind = APPROVED
+    else:
+        kind = SENT if before["date"] == day.isoformat() else MOVED
+    workout_changes.record(session, row, kind, before, via=via)
     session.add(row)
     session.commit()
     return row
@@ -154,18 +174,24 @@ def fit_file(session: Session, user: User, workout_id: int) -> tuple[str, bytes]
     return f"{_safe_name(row.name)}.fit", content
 
 
-def remove_from_watch(session: Session, user: User, workout_id: int) -> None:
+def remove_from_watch(session: Session, user: User, workout_id: int, *, via: str = VIA_BOT) -> None:
     row, _ = load_workout(session, user.id, workout_id)
+    before = workout_changes.snapshot(row)
     if row.garmin_workout_id is not None:
         delete_workout(_garmin(session, user.id), row.garmin_workout_id)
     row.status = STATUS_REMOVED
     row.garmin_workout_id = None
     row.garmin_schedule_id = None
+    history = workout_changes.changes_of(session, [row.id])[row.id]
+    if not (history and history[-1].kind == REPLACED):  # its replacement already said it is gone
+        workout_changes.record(session, row, DELETED, before, via=via)
     session.add(row)
     session.commit()
 
 
-def edit_workout(session: Session, user: User, workout_id: int, workout: Workout) -> StoredWorkout:
+def edit_workout(
+    session: Session, user: User, workout_id: int, workout: Workout, *, via: str = VIA_BOT
+) -> StoredWorkout:
     """
     Replaces what a kept or proposed workout contains; its day stays. One on
     the watch is uploaded as a new Garmin workout first and the old copy
@@ -174,6 +200,7 @@ def edit_workout(session: Session, user: User, workout_id: int, workout: Workout
     row = session.get(StoredWorkout, workout_id)
     if row is None or row.user_id != user.id or row.status == STATUS_REMOVED:
         raise WorkoutNotFound(workout_id)
+    before = workout_changes.snapshot(row)
     workout = workout.model_copy(update={"date": row.scheduled_for})
     old_garmin_id = row.garmin_workout_id if row.status == STATUS_SENT else None
     garmin = None
@@ -190,6 +217,7 @@ def edit_workout(session: Session, user: User, workout_id: int, workout: Workout
         row.sent_json, row.sent_at = payload, clock.now_utc()
     row.name = workout.name
     row.spec = workout.model_dump(mode="json", exclude_none=True)
+    workout_changes.record(session, row, EDITED, before, via=via)
     session.add(row)
     session.commit()
     if old_garmin_id is not None:
@@ -201,7 +229,7 @@ def edit_workout(session: Session, user: User, workout_id: int, workout: Workout
     return row
 
 
-def plan_workout(session: Session, user_id: int, workout_id: int, day: date) -> StoredWorkout:
+def plan_workout(session: Session, user_id: int, workout_id: int, day: date, *, via: str = VIA_BOT) -> StoredWorkout:
     """
     Saves it in the bot for `day` - the athlete's week, the morning reminder -
     without touching Garmin. A workout already on the watch is moved through
@@ -210,9 +238,14 @@ def plan_workout(session: Session, user_id: int, workout_id: int, day: date) -> 
     row, _ = load_workout(session, user_id, workout_id)
     if row.status == STATUS_SENT:
         raise ValueError("already on the watch - move it with send_to_watch")
+    before = workout_changes.snapshot(row)
     row.scheduled_for = day
     row.status = STATUS_PLANNED
     row.spec = {**row.spec, "date": day.isoformat()}
+    if before["status"] == STATUS_DRAFT:
+        workout_changes.record(session, row, APPROVED, before, via=via)
+    elif before["date"] != day.isoformat():
+        workout_changes.record(session, row, MOVED, before, via=via)
     session.add(row)
     session.commit()
     return row
@@ -229,6 +262,17 @@ def take_over_from_old(session: Session, user_id: int, row: StoredWorkout) -> Op
     old = session.get(StoredWorkout, row.replaces_workout_id)
     row.replaces_workout_id = None
     session.add(row)
+    if old is not None and old.user_id == user_id and old.status != STATUS_REMOVED:
+        # From now on the new version is the plan, even if taking the old one
+        # off the watch happens a moment later.
+        before = workout_changes.snapshot(old)
+        reason = session.exec(
+            select(WorkoutChange.reason).where(WorkoutChange.workout_id == row.id, WorkoutChange.kind == CREATED)
+        ).first()
+        workout_changes.record(
+            session, old, REPLACED, before, actor=BY_COACH, via=VIA_CHAT, reason=reason,
+            after={**before, "status": STATUS_REMOVED}, replaced_by=row.id,
+        )
     session.commit()
     if old is None or old.user_id != user_id or old.status == STATUS_REMOVED:
         return None
@@ -251,12 +295,14 @@ def retire_old_version_of(session: Session, user_id: int, row: StoredWorkout, ta
         tasks.remove_workout_task.delay(user_id, old_on_watch, True, **({} if tell else {"tell": False}))
 
 
-def discard_draft(session: Session, user_id: int, workout_id: int) -> bool:
+def discard_draft(session: Session, user_id: int, workout_id: int, *, via: str = VIA_BOT) -> bool:
     """Removes a workout that is not on the watch (a draft, or one saved for a day)."""
     row = session.get(StoredWorkout, workout_id)
     if row is None or row.user_id != user_id or row.status not in (STATUS_DRAFT, STATUS_PLANNED):
         return False
+    before = workout_changes.snapshot(row)
     row.status = STATUS_REMOVED
+    workout_changes.record(session, row, REJECTED if before["status"] == STATUS_DRAFT else DELETED, before, via=via)
     session.add(row)
     session.commit()
     return True
@@ -300,7 +346,9 @@ def save_week(session: Session, user_id: int, workouts: list[Workout]) -> tuple[
             StoredWorkout.proposal_id.is_not(None),
         )
     ).all():
+        before = workout_changes.snapshot(old)
         old.status = STATUS_REMOVED
+        workout_changes.record(session, old, REPLACED, before, actor=BY_COACH, via=VIA_CHAT)
         session.add(old)
 
     proposal_id = secrets.token_hex(6)
@@ -314,7 +362,7 @@ def save_week(session: Session, user_id: int, workouts: list[Workout]) -> tuple[
             scheduled_for=workout.date,
             proposal_id=proposal_id,
         )
-        session.add(row)
+        _add_proposed(session, row)
         rows.append(row)
     session.commit()
     for row in rows:

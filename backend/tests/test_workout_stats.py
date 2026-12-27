@@ -150,11 +150,12 @@ def test_month_load_is_just_the_month(client, make_user, make_activity):
     assert days[0]["date"] == "2026-09-01" and days[-1]["date"] == "2026-09-30"
 
 
-def test_manual_workout_without_load_counts_as_zero_load(client, make_user, make_activity):
+def test_a_workout_without_a_load_figure_is_estimated_not_zero(client, make_user, make_activity):
+    # Half an hour with nothing else known: moderate effort, 0.5 h x 0.75^2 x 100.
     user = make_user()
     make_activity(user, start_time=datetime(2026, 10, 26, 7), raw_json=None)
     body = client.get("/api/load?kind=week", headers=headers(user)).json()
-    assert body["days"][-1]["load"] == 0
+    assert body["days"][-1]["load"] == 28
 
 
 def test_no_workouts_at_all(client, make_user):

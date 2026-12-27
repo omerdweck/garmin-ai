@@ -208,6 +208,11 @@ def _laps(laps: dict) -> tuple[list, list]:
             "avg_hr": _r(lap.get("averageHR"), 0),
             "avg_speed": _r(lap.get("averageSpeed"), 3),
             "gain": _r(lap.get("elevationGain"), 0),
+            "power": _r(lap.get("averagePower"), 0),
+            "cadence": _r(lap.get("averageRunCadence") or lap.get("averageBikeCadence"), 0),
+            # Which step of the planned workout the lap belongs to, when the
+            # watch followed one. Kept, not relied on: not verified yet.
+            "step": lap.get("wktStepIndex"),
         })
         for length in lap.get("lengthDTOs") or []:
             if not length.get("duration"):

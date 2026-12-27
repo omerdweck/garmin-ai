@@ -39,6 +39,7 @@ WRITE_CALLS = {
     "build_week": {"workouts": [EXAMPLES["running"]]},
     "update_athlete_profile": {"limitations": "hacked"},
     "remember": {"note": "hacked"},
+    "correct_workout_match": {"activity_id": 1, "workout_id": None},
 }
 READ_ONLY = {
     "get_recent_daily_metrics", "get_recent_activities", "get_training_goal", "get_training_plans",
