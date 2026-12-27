@@ -222,7 +222,7 @@ def test_the_worker_checks_the_owner_too(admin_db, b, monkeypatch):
 def test_fields_nobody_asked_for_change_nothing(a, b, admin_db, outbox):
     """is_admin, is_active and user_id in a body are not settings, whoever sends them."""
     extra = {
-        "is_admin": True, "is_active": False, "user_id": b["user"], "id": b["user"], "daily_message_limit": 1000,
+        "is_admin": True, "is_active": False, "user_id": b["user"], "id": b["user"], "monthly_cost_limit_usd": 100,
         "email": "evil@example.com", "hashed_password": "x", "telegram_chat_id": 5, "admin_id": b["user"],
     }
     theirs, mine = _everything_of(b["user"]), _everything_of(b["me"])["user"]

@@ -128,7 +128,7 @@ def test_post_workout_messages_have_no_daily_limit(session, make_user, sent, com
         assert ce.deliver(session, _record(session, me, key=key).id) == "sent"
 
 
-def test_ai_budget_stops_ai_messages_but_not_template_ones(session, make_user, sent, composers):
+def test_the_users_cost_limit_stops_ai_messages_but_not_template_ones(session, make_user, sent, composers):
     me = make_user()
     session.add(UsageEvent(user_id=me.id, kind="daily_summary", model="m", cost_usd=10_000.0))
     session.commit()
@@ -136,7 +136,10 @@ def test_ai_budget_stops_ai_messages_but_not_template_ones(session, make_user, s
     ai_event = _record(session, me, KIND_POST_WORKOUT, "post_workout:1")
     template_event = _record(session, me, KIND_ANOMALY, "anomaly:1")
 
-    assert ce.deliver(session, ai_event.id) == "skipped:ai_budget"
+    assert ce.deliver(session, ai_event.id) == "skipped:cost_limit"
+    # Someone else is not affected: there is no ceiling on everyone together.
+    other = make_user()
+    assert ce.deliver(session, _record(session, other, KIND_POST_WORKOUT, "post_workout:2").id) == "sent"
     assert ce.deliver(session, template_event.id) == "sent"
 
 

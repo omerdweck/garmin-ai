@@ -27,6 +27,7 @@ from app.services.metrics_view import (
     format_status,
 )
 from app.services.readiness import DEFAULT_SLEEP_TARGET_MINUTES, SLEEP_TARGET_CHOICES
+from app.services.usage_limits import usage_line
 from app.tasks import sync_one_user_task
 from app.bot.common import MAIN_KEYBOARD, _find_user, _reconnect_keyboard, _reply, _settings_keyboard, _summary_hour_keyboard
 
@@ -121,7 +122,7 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if user is None:
             await update.message.reply_text("עדיין לא התחלנו - שלח /start 🔗")
             return
-        text = format_status(session, user)
+        text = f"{format_status(session, user)}\n\n{usage_line(session, user)}"
     await _reply(update, text, reply_markup=_settings_keyboard())
 
 

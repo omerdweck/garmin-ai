@@ -4,14 +4,16 @@ Per-user ceilings on Claude usage, and the reporting built on the same data.
 Checked *before* the API call, never after: a limit enforced afterwards has
 already spent the money it exists to protect.
 
-Two independent ceilings, because they catch different failure modes. A
-message count stops compulsive back-and-forth. A cost cap stops the rarer
-case a message count waves through - a handful of very long, tool-heavy
-conversations that each cost many times a normal turn.
+One ceiling: what the user's calls cost this calendar month, in USD. It used
+to sit next to a daily message count, but a count treats a short question and
+a long, tool-heavy conversation as the same thing, and cost is what matters.
 
-Only the conversational path is limited. The quick-lookup buttons read the
-database and make no API call, so throttling them would punish the cheapest
-thing a user can do.
+Two things stop at it: questions to the coach (check_quota), and the summaries
+and coach messages the scheduler sends (limit_reached) - without the second, a
+bug that fires them in a loop would spend without the user doing anything.
+There is no ceiling on everyone together, so one member's use never stops
+another's messages. The quick-lookup buttons read the database and make no API
+call, so throttling them would punish the cheapest thing a user can do.
 """
 
 import logging
@@ -26,6 +28,10 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 
+# The most the owner can give one user, in USD a month: a guard against a typo.
+MAX_LIMIT_USD = 100.0
+
+
 class QuotaExceeded(Exception):
     """Raised when a user has hit a ceiling. `message` is user-facing Hebrew."""
 
@@ -38,44 +44,12 @@ def _month_start(now: datetime) -> datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def messages_today(session: Session, user_id: int) -> int:
-    """
-    Conversational turns in the last 24 hours.
-
-    A rolling window rather than a calendar day: a midnight reset invites
-    "wait for midnight" behaviour, and a user in another timezone would get
-    an arbitrary partial day.
-
-    Counts `kind='chat'` only - the daily summary is sent by the scheduler,
-    not requested by the user, and must never consume their allowance. Each
-    turn writes several rows (one per tool round), so this counts distinct
-    turns by rounding on the first call of each: turns are what the user
-    perceives, rounds are an implementation detail.
-    """
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
-    # cache_write > 0 marks the first call of a turn - the prefix is written
-    # once and read on the rounds that follow, so counting those rows counts
-    # turns. Falls back to counting rows if caching is ever disabled.
-    turns = session.exec(
-        select(func.count())
-        .select_from(UsageEvent)
-        .where(
-            UsageEvent.user_id == user_id,
-            UsageEvent.kind == "chat",
-            UsageEvent.created_at >= since,
-            UsageEvent.cache_write_tokens > 0,
-        )
-    ).one()
-    return turns
-
-
 def cost_this_month(session: Session, user_id: int) -> float:
     """
     Total USD this calendar month, across every kind of call.
 
-    Unlike the message count this *does* include the daily summary: the point
-    of a cost ceiling is protecting the credit balance, and money spent on a
-    user's behalf is still money spent.
+    This includes the daily summary: the point of a cost ceiling is protecting
+    the credit balance, and money spent on a user's behalf is still money spent.
     """
     total = session.exec(
         select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
@@ -86,36 +60,73 @@ def cost_this_month(session: Session, user_id: int) -> float:
     return float(total or 0.0)
 
 
+def monthly_limit(user: User) -> float:
+    """This user's monthly ceiling in USD: their own if the owner set one, else the default."""
+    if user.monthly_cost_limit_usd is not None:
+        return user.monthly_cost_limit_usd
+    return settings.member_monthly_limit_usd
+
+
+def limit_reached(session: Session, user: User) -> bool:
+    """
+    Whether this user's scheduled and proactive AI messages should stop.
+
+    A user blocked from the coach (0) still gets them, up to the default.
+    """
+    limit = monthly_limit(user) or settings.member_monthly_limit_usd
+    return cost_this_month(session, user.id) >= limit
+
+
 def check_quota(session: Session, user: User) -> None:
     """
     Raise QuotaExceeded if this user may not make another coach request.
 
-    A per-user override on User.daily_message_limit wins over the global
+    A per-user override on User.monthly_cost_limit_usd wins over the global
     default, so one heavy user can be handled without loosening the ceiling
     for everyone.
     """
-    limit = user.daily_message_limit
-    if limit is None:
-        limit = settings.daily_message_limit
-
     # 0 is a real value meaning "no coach access", distinct from None
-    # meaning "use the default" - hence the explicit None check above.
-    if limit == 0:
+    # meaning "use the default".
+    if user.monthly_cost_limit_usd == 0:
         raise QuotaExceeded("💬 הגישה לשיחה עם המאמן כבויה עבורך כרגע.")
 
-    used = messages_today(session, user.id)
-    if used >= limit:
+    if cost_this_month(session, user.id) >= monthly_limit(user):
         raise QuotaExceeded(
-            f"💬 הגעת למכסה היומית ({limit} הודעות).\n"
-            "כפתורי המדדים המהירים ממשיכים לעבוד כרגיל, ונתראה מחר 🙂"
-        )
-
-    spent = cost_this_month(session, user.id)
-    if spent >= settings.monthly_cost_limit_usd:
-        raise QuotaExceeded(
-            "💬 הגעת למכסת השימוש החודשית בשיחה עם המאמן.\n"
+            "💬 הגעת למכסת השימוש החודשית בשיחה עם המאמן. היא מתחדשת בתחילת החודש.\n"
+            "גם הסיכומים וההודעות האוטומטיות מושהים עד אז. "
             "כפתורי המדדים המהירים ממשיכים לעבוד כרגיל."
         )
+
+
+def usage_in_tokens(session: Session, user: User) -> dict:
+    """
+    The member's own quota, as they see it: this month's use and what is left.
+
+    In tokens at settings.tokens_per_usd, both figures from the same cost the
+    limit is checked against - so "nothing left" is exactly when it stops.
+    """
+    limit, spent = monthly_limit(user), cost_this_month(session, user.id)
+    month = _month_start(datetime.now(timezone.utc))
+    renews = (month + timedelta(days=32)).replace(day=1)
+    return {
+        "blocked": limit == 0,
+        "limit": round(limit * settings.tokens_per_usd),
+        "used": round(spent * settings.tokens_per_usd),
+        "left": max(0, round((limit - spent) * settings.tokens_per_usd)),
+        "renews": renews.date().isoformat(),
+    }
+
+
+def usage_line(session: Session, user: User) -> str:
+    """The same, as one line for the bot's settings screen."""
+    use = usage_in_tokens(session, user)
+    if use["blocked"]:
+        return "🎟 השיחה עם המאמן כבויה עבורך כרגע."
+    day = datetime.fromisoformat(use["renews"])
+    return (
+        f"🎟 *המכסה החודשית:* השתמשת בכ־{use['used']:,} טוקנים מתוך {use['limit']:,}. "
+        f"נשארו {use['left']:,}, והמכסה מתחדשת ב־{day.day}.{day.month}."
+    )
 
 
 def usage_report(session: Session) -> list[dict]:
@@ -130,7 +141,7 @@ def usage_report(session: Session) -> list[dict]:
         select(
             User.id,
             User.telegram_chat_id,
-            User.daily_message_limit,
+            User.monthly_cost_limit_usd,
             func.count(UsageEvent.id),
             func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
             func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0),
@@ -140,7 +151,7 @@ def usage_report(session: Session) -> list[dict]:
             (UsageEvent.user_id == User.id) & (UsageEvent.created_at >= since),
             isouter=True,
         )
-        .group_by(User.id, User.telegram_chat_id, User.daily_message_limit)
+        .group_by(User.id, User.telegram_chat_id, User.monthly_cost_limit_usd)
         .order_by(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0).desc())
     ).all()
 
@@ -148,7 +159,7 @@ def usage_report(session: Session) -> list[dict]:
         {
             "user_id": r[0],
             "telegram_chat_id": r[1],
-            "daily_limit": r[2] if r[2] is not None else settings.daily_message_limit,
+            "cost_limit": r[2] if r[2] is not None else settings.member_monthly_limit_usd,
             "api_calls": r[3],
             "cost_usd": float(r[4] or 0.0),
             "tokens": int(r[5] or 0),

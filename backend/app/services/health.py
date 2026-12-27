@@ -6,7 +6,6 @@ only the application can see, kept as incidents for the owner's dashboard
   - Garmin syncs that stopped: a linked, active account not synced for
     STALE_SYNC_HOURS (two scheduled syncs a day, so this is two missed).
   - A backed-up queue: tasks piling up faster than the workers take them.
-  - The monthly AI budget used up: summaries and proactive messages stop.
 
 It also leaves a heartbeat in Redis. The server's own script
 (scripts/healthcheck.sh) watches that heartbeat, so a dead worker or beat -
@@ -24,7 +23,6 @@ from sqlmodel import Session, select
 
 from app.celery_app import CHAT_QUEUE, COACH_QUEUE
 from app.models.garmin_account import GarminAccount
-from app.models.incident import CRITICAL
 from app.models.user import User
 from app.services.incidents import Problem
 
@@ -70,21 +68,6 @@ def backed_up_queues(redis) -> list[Problem]:
     return problems
 
 
-def budget_used_up(session: Session) -> list[Problem]:
-    from app.core.config import settings
-    from app.services.ai_budget import system_cost_this_month
-
-    spent = system_cost_this_month(session)
-    if spent < settings.ai_monthly_budget_usd:
-        return []
-    return [Problem(
-        "ai_budget",
-        f"💸 תקציב ה־AI החודשי נוצל ({spent:.2f}$ מתוך {settings.ai_monthly_budget_usd:.0f}$). "
-        "סיכומים והודעות יזומות נעצרו עד תחילת החודש. להגדלה: AI_MONTHLY_BUDGET_USD ב־.env.",
-        CRITICAL,
-    )]
-
-
 def run(
     session: Session,
     redis,
@@ -97,7 +80,7 @@ def run(
     now_epoch = time.time() if now_epoch is None else now_epoch
     now = datetime.fromtimestamp(now_epoch, timezone.utc)
     redis.set(HEARTBEAT_KEY, int(now_epoch), ex=HEARTBEAT_TTL)
-    problems = stale_syncs(session, now) + backed_up_queues(redis) + budget_used_up(session)
+    problems = stale_syncs(session, now) + backed_up_queues(redis)
     return incidents.sync(session, "app", problems, now=now, notify=notify)
 
 

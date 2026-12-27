@@ -217,7 +217,6 @@ def test_overview(admin_db, world):
     assert report["messages_today"] == 1
     assert report["tokens"] == {"today": 1800, "month": 3800}
     assert report["cost"]["today"] == pytest.approx(0.018) and report["cost"]["month"] == pytest.approx(0.038)
-    assert report["cost"]["budget"] == settings.ai_monthly_budget_usd
     assert len(report["days"]) == 14 and report["days"][-1]["date"] == "2026-12-15"
     assert report["days"][-1]["active"] == 2 and report["days"][-2]["active"] == 1
     assert [u["id"] for u in report["newest"]] == [world[1].id, world[0].id]
@@ -232,7 +231,7 @@ def test_users(admin_db, world):
     # Last week's mini-app visit is outside the 7 days, but still "last active".
     assert rows[b.id]["requests"] == 7 and rows[b.id]["channels_used"] == ["web"]
     assert rows[b.id]["garmin"]["error"] == "login expired"
-    assert rows[a.id]["daily_limit"] == settings.daily_message_limit
+    assert rows[a.id]["cost_limit"] == settings.member_monthly_limit_usd
 
 
 def test_ai(admin_db, world):

@@ -23,7 +23,7 @@ from app.models.user import User
 from app.routers.miniapp import get_miniapp_user_id
 from app.models.feedback import MAX_TEXT
 from app.services import admin_reports, audit, rate_limit
-from app.services.admin_actions import MAX_LIMIT
+from app.services.usage_limits import MAX_LIMIT_USD
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -112,8 +112,9 @@ def feedback_reply(feedback_id: int, body: ReplyRequest, admin_id: int = Depends
 
 
 class LimitRequest(BaseModel):
-    # None: back to the default. 0: blocked from the coach.
-    limit: Optional[int] = Field(default=None, ge=0, le=MAX_LIMIT)
+    # USD a month. None: back to the default. 0: blocked from the coach.
+    # Required, so a page left open from when this was a message count is refused.
+    usd: Optional[float] = Field(ge=0, le=MAX_LIMIT_USD)
 
 
 class DeleteRequest(BaseModel):
@@ -126,7 +127,7 @@ class DecisionRequest(BaseModel):
 
 @router.post("/users/{member_id}/limit")
 def set_limit(member_id: int, body: LimitRequest, admin_id: int = Depends(require_admin)) -> dict:
-    return _write(admin_id, "app.tasks.admin_set_limit_task", [admin_id, member_id, body.limit])
+    return _write(admin_id, "app.tasks.admin_set_limit_task", [admin_id, member_id, body.usd])
 
 
 @router.post("/users/{member_id}/delete")
