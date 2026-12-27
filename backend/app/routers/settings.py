@@ -3,6 +3,7 @@ The website's settings page.
   GET  /api/settings             preferences, Garmin state, linked channels
   PUT  /api/settings             change preferences (only the keys sent)
   GET  /api/settings/profile     what the coach knows and remembers
+  GET  /api/settings/usage       this month's quota, in tokens                  -> {job}
   POST /api/settings/action      delete a note, clear notes, pause/resume Garmin  -> {job}
   POST /api/settings/delete      delete the account (password re-checked)        -> {job}
 
@@ -77,6 +78,13 @@ def put_settings(
 @router.get("/profile")
 def get_profile(user_id: int = Depends(get_miniapp_user_id), session: Session = Depends(get_session)) -> dict:
     return web_settings.profile(session, user_id)
+
+
+@router.get("/usage", response_model=JobResponse)
+def get_usage(user_id: int = Depends(get_miniapp_user_id)) -> JobResponse:
+    if not rate_limit.hit(f"settings:usage:{user_id}", ACTIONS_PER_MINUTE, window_seconds=60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="too many requests")
+    return JobResponse(job=_start(user_id, "app.tasks.member_usage_task", [user_id]))
 
 
 @router.post("/action", response_model=JobResponse)

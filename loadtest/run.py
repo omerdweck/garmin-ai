@@ -115,7 +115,7 @@ def write_secrets() -> None:
         "FERNET_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         "TELEGRAM_BOT_TOKEN": "1:made-up", "ANTHROPIC_API_KEY": "made-up", "MINIAPP_DOMAIN": "http://caddy", "MAX_USERS": "1000",
         # The budgets would stop the test half way; what they mean for 200 members is arithmetic, in the report.
-        "AI_MONTHLY_BUDGET_USD": "1000000", "MONTHLY_COST_LIMIT_USD": "1000000", "DAILY_MESSAGE_LIMIT": "100000",
+        "MEMBER_MONTHLY_LIMIT_USD": "1000000",
         # Seeded sessions must outlive the run.
         "WEB_ACCESS_TOKEN_MINUTES": "1440",
         # Only the counting run imports history, and it does not need the pauses.

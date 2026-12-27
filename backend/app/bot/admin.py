@@ -116,9 +116,9 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         elif args[0] == "limit" and len(args) == 3:
             try:
-                text = set_user_limit(session, int(args[1]), int(args[2]))
+                text = set_user_limit(session, int(args[1]), float(args[2]))
             except ValueError:
-                text = "❌ שימוש: `/admin limit <user_id> <מספר>`"
+                text = "❌ שימוש: `/admin limit <user_id> <דולרים לחודש>`"
 
         elif args[0] == "delete" and len(args) == 2:
             # No confirmation step here on purpose: this is a typed command
@@ -153,7 +153,7 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "`/admin approve <chat_id>` - אישור בקשה\n"
                 "`/admin reject <chat_id>` - דחיית בקשה\n"
                 "`/admin webapprove <id>` / `webreject <id>` - בקשה מהאתר\n"
-                "`/admin limit <id> <n>` - מכסה יומית (0 = חסימה)\n"
+                "`/admin limit <id> <$>` - מכסה חודשית בדולרים (0 = חסימה)\n"
                 "`/admin delete <id>` - מחיקה מלאה"
             )
 

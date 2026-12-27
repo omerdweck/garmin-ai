@@ -396,10 +396,9 @@ your responsibility.
   and `/auth/register` on the paused website is closed outright — an
   anonymous HTTP caller cannot obtain an approval, so leaving it open would
   be a way around the only gate the design has.
-- **Per-user ceilings.** A daily message count and a monthly cost cap,
-  checked *before* the API call. They catch different things: a message count
-  stops compulsive back-and-forth, a cost cap stops the long tool-heavy
-  conversations a message count waves through.
+- **Per-user ceilings.** A monthly cost cap in dollars, checked *before* the
+  API call. The owner can give one user another ceiling, or 0 to block the
+  coach, from the dashboard or with `/admin limit <id> <usd>`.
 - **Cost accounting per API call**, recorded at the one choke point every
   request passes through, so tool-loop rounds are counted rather than missed.
 - **`/admin`** — usage per user, quota changes, and full deletion. Answers
@@ -445,7 +444,7 @@ your responsibility.
   — unique per user and key, so a re-run cannot send it twice — and
   `services/coach_events.deliver` decides whether it is sent: the user's
   switches in Settings, at most one anomaly alert per Israeli day, the
-  monthly AI budget, and whether the account is still connected. Sent
+  user's monthly cost limit, and whether the account is still connected. Sent
   messages carry a "💬 talk about it" button and are filed in the chat
   history, so the coach knows what the user is replying to.
 - **The coach has a long-term memory, and the athlete can see all of it.**
@@ -507,7 +506,7 @@ your responsibility.
   `coach` queue in a separate `worker_coach` container; syncs never wait
   behind them. A question asked on the website goes to a third queue,
   `chat`, whose `worker_chat` container answers many people at once on
-  threads. `AI_MONTHLY_BUDGET_USD` caps that work for the whole system.
+  threads. That work counts toward each user's own monthly cost limit.
 - **Time: Israel for the calendar, UTC for bookkeeping.** "Today", reminder
   and summary hours, and a workout's `start_time` (Garmin's local wall
   clock) are Israel time. `created_at`, `last_sync_at` and every other

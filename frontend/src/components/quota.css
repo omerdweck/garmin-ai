@@ -1,0 +1,91 @@
+/* The quota ring beside the send button, and its details (components/QuotaRing.tsx). */
+.chat-input button.quota-ring {
+  background: transparent;
+  color: var(--text);
+  width: 36px;
+  margin-block: 0;
+  transform: none;
+}
+
+.quota-ring svg {
+  display: block;
+  transform: rotate(-90deg); /* starts at the top */
+}
+
+.quota-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.quota-ring .track {
+  stroke: var(--muted);
+  opacity: 0.35;
+}
+
+.quota-ring .value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.quota-ring .value.warn {
+  stroke: var(--bad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quota-ring .value { transition: none; }
+}
+
+.quota-numbers {
+  display: flex;
+  gap: 12px;
+}
+
+.quota-numbers > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quota-numbers strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-numbers span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.quota-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.quota-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.quota-bar > span.warn {
+  background: var(--bad);
+}
+
+.quota-details p {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+.quota-details .quota-bar {
+  margin-top: 14px;
+}
+
+.quota-details .quota-note {
+  font-size: 13px;
+  color: var(--muted);
+}

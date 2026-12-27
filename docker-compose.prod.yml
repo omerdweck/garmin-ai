@@ -77,8 +77,8 @@ services:
     environment: *backend-env
     mem_limit: 360m
     # The AI queue: summaries and the coach's own messages. Two processes -
-    # each call is mostly waiting on Claude, and the monthly budget, not
-    # this number, is what limits how much of it happens.
+    # each call is mostly waiting on Claude, and the per-user cost limits,
+    # not this number, are what limit how much of it happens.
     command: celery -A app.celery_app worker -Q coach -n coach@%h --loglevel=info --concurrency=${CELERY_COACH_CONCURRENCY:-2} --max-memory-per-child=${CELERY_CHILD_MEMORY_KB:-200000}
 
   worker_chat:

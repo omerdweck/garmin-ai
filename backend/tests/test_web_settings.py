@@ -101,6 +101,12 @@ def test_actions_go_to_the_worker(client, admin_db, outbox):
     assert _jobs(outbox, "app.tasks.web_account_task") == [[me, "delete_note", 5], [me, "pause_garmin", None]]
 
 
+def test_the_quota_is_read_by_the_worker_for_myself_only(client, admin_db, outbox):
+    me = _logged_in(client, admin_db, outbox)
+    assert "job" in client.get("/api/settings/usage?user_id=999").json()
+    assert _jobs(outbox, "app.tasks.member_usage_task") == [[me]]
+
+
 def test_unknown_or_incomplete_actions_are_refused(client, admin_db, outbox):
     _logged_in(client, admin_db, outbox)
     assert client.post("/api/settings/action", json={"action": "delete_account"}, headers=CSRF).status_code == 422

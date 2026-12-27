@@ -46,7 +46,6 @@ from app.services.calorie_tracking import (
     days_since_last_entry,
 )
 from app.services.garmin_sync import sync_user_garmin_data
-from app.services.ai_budget import budget_exhausted
 from app.services import anomalies
 from app.services import anomaly_message  # noqa: F401 - registers the alert composer
 from app.services.coach_events import deliver as deliver_coach_event
@@ -64,6 +63,7 @@ from app.services import workouts as workout_service
 from app.services.sync_lock import release as release_sync_lock
 from app.services.sync_lock import user_sync_lock
 from app.services.sync_lock import named_lock
+from app.services.usage_limits import limit_reached
 from app.services import health_day, history_import
 from app.services import notifications
 from app.services.delivery import notify
@@ -512,8 +512,8 @@ def send_daily_summary_task(self, user_id: int) -> None:
         user = session.get(User, user_id)
         if user is None:
             return
-        if budget_exhausted(session):
-            logger.warning("Daily summary skipped for user %s - monthly AI budget reached", user_id)
+        if limit_reached(session, user):
+            logger.warning("Daily summary skipped for user %s - their monthly limit is reached", user_id)
             return
 
         try:
@@ -633,8 +633,8 @@ def send_weekly_summary_task(self, user_id: int) -> None:
         user = session.get(User, user_id)
         if user is None:
             return
-        if budget_exhausted(session):
-            logger.warning("Weekly summary skipped for user %s - monthly AI budget reached", user_id)
+        if limit_reached(session, user):
+            logger.warning("Weekly summary skipped for user %s - their monthly limit is reached", user_id)
             return
         try:
             summary = generate_weekly_summary(session, user)
@@ -1058,6 +1058,18 @@ def web_account_task(user_id: int, action: str, note_id: int | None = None) -> d
 
 
 @celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
+def member_usage_task(user_id: int) -> dict:
+    """The quota ring in the coach chat: the public process can't read usage or limits."""
+    from app.services.usage_limits import usage_in_tokens
+
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        if user is None:
+            return {"ok": False, "message": "המשתמש לא נמצא."}
+        return {"ok": True, "usage": usage_in_tokens(session, user)}
+
+
+@celery_app.task(soft_time_limit=WEB_CARD_SOFT_LIMIT, time_limit=WEB_CARD_HARD_LIMIT)
 def health_day_task(user_id: int, offset: int) -> dict:
     """The health tab's day view: reads from Garmin whatever the cache lacks."""
     from app.services import health_day
@@ -1254,7 +1266,7 @@ def _admin_action(fn, *args) -> dict:
 
 
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
-def admin_set_limit_task(admin_id: int, user_id: int, limit: Optional[int]) -> dict:
+def admin_set_limit_task(admin_id: int, user_id: int, limit: Optional[float]) -> dict:
     from app.services import admin_actions, admin_reports
 
     result = _admin_action(lambda s: admin_actions.set_limit(s, admin_id, user_id, limit) and None)

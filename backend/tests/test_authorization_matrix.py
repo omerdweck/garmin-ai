@@ -85,6 +85,7 @@ MEMBER = {
     "GET /api/settings",
     "PUT /api/settings",
     "GET /api/settings/profile",
+    "GET /api/settings/usage",
     "POST /api/settings/action",
     "POST /api/settings/delete",
     "GET /api/schedule",

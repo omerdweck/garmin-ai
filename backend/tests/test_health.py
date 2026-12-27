@@ -88,17 +88,3 @@ def test_a_problem_is_one_incident_until_it_clears(session):
     health.run(session, redis, now_epoch=NOW + 3600, notify=pushed.append)
     session.refresh(row)
     assert row.resolved_at is not None and pushed == []
-
-
-def test_a_used_up_ai_budget_is_critical(session, monkeypatch):
-    from app.core.config import settings
-    from app.services import ai_budget
-
-    monkeypatch.setattr(ai_budget, "system_cost_this_month", lambda _s: 31.0)
-    monkeypatch.setattr(settings, "ai_monthly_budget_usd", 30.0)
-    pushed = []
-    health.run(session, FakeRedis(), now_epoch=NOW, notify=pushed.append)
-    [row] = session.exec(select(Incident)).all()
-    assert row.key == "ai_budget" and row.severity == "critical"
-    assert len(pushed) == 1 and "31.00$" in pushed[0]
-    assert ai_budget.budget_exhausted(session)

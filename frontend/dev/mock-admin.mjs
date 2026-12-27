@@ -12,19 +12,19 @@ const between = (seed, low, high) => Math.round(low + rnd(seed) * (high - low));
 const lastDays = (n, fn) => Array.from({ length: n }, (_, i) => ({ date: dayIso(n - 1 - i), ...fn(i) }));
 
 const KINDS = ["anomaly", "chat", "daily_summary", "post_workout", "weekly_summary"];
-const LIMIT = 40;
+const LIMIT = 5; // USD a month
 const person = (id, name, extra = {}) => ({
   id, name, username: null, email: null, telegram: true, web: false, active: true, admin: false, joined: at(24 * (20 + id * 9)),
-  daily_limit: LIMIT, last_active: at(id * 5), requests: 640 - id * 80, channels_used: ["bot", "miniapp"], messages: 120 - id * 15,
+  cost_limit: LIMIT, last_active: at(id * 5), requests: 640 - id * 80, channels_used: ["bot", "miniapp"], messages: 120 - id * 15,
   tokens: 2_400_000 - id * 310_000, cost: 9.4 - id * 1.2, calls: 210 - id * 25,
   garmin: { linked: true, last_sync: at(id), error: null }, blocked: false, custom_limit: false, ...extra,
 });
 const USERS = [
   person(1, "דנה־לי בן־שושן", { admin: true, web: true, email: "demo@example.com", channels_used: ["bot", "miniapp", "web"] }),
   person(2, "יואב", { username: "yoav_demo" }),
-  person(3, "אלכסנדרה קונסטנטינופולסקי", { web: true, telegram: false, email: "a.very.long.address@example.com", channels_used: ["web"], daily_limit: 80, custom_limit: true }),
+  person(3, "אלכסנדרה קונסטנטינופולסקי", { web: true, telegram: false, email: "a.very.long.address@example.com", channels_used: ["web"], cost_limit: 8, custom_limit: true }),
   person(4, "מאיה", { garmin: { linked: true, last_sync: at(52), error: "login expired" } }),
-  person(5, "@runner_demo", { username: "runner_demo", garmin: null, daily_limit: 0, blocked: true, custom_limit: true }),
+  person(5, "@runner_demo", { username: "runner_demo", garmin: null, cost_limit: 0, blocked: true, custom_limit: true }),
 ];
 
 function incident(id, severity, key, label, text, opened, resolved = null, acknowledged = null) {
@@ -55,7 +55,7 @@ const EVENTS = [
   ["login", "כניסה לאתר"], ["login_failed", "כניסה שנכשלה"], ["password_reset", "איפוס סיסמה"], ["limit_changed", "שינוי מכסה"],
 ].flatMap(([event, label], i) => [0, 1].map((n) => ({
   id: i * 2 + n, at: at(i * 14 + n * 5), event, label, user_id: USERS[(i + n) % 4].id, name: USERS[(i + n) % 4].name,
-  by: event === "limit_changed" ? USERS[0].name : null, ip: "203.0.113.7", detail: event === "limit_changed" ? { from: 40, to: 80 } : null,
+  by: event === "limit_changed" ? USERS[0].name : null, ip: "203.0.113.7", detail: event === "limit_changed" ? { from_usd: 5, to_usd: 8 } : null,
 })));
 
 function serverPoints(days) {
@@ -79,7 +79,7 @@ function serverPoints(days) {
 const REPORTS = {
   overview: () => ({
     users: { total: 5, new_7d: 1, telegram: 4, web: 2, garmin: 4 }, active: { today: 3, d7: 4, d30: 5 }, messages_today: 17,
-    tokens: { today: 214_000, month: 6_300_000 }, cost: { today: 0.84, month: 23.6, budget: 50 },
+    tokens: { today: 214_000, month: 6_300_000 }, cost: { today: 0.84, month: 23.6 },
     days: lastDays(14, (i) => ({ active: between(i, 2, 5), messages: between(i + 20, 6, 28), tokens: between(i + 40, 90_000, 420_000), cost: 0.9 })),
     newest: USERS, issues: { open: 2, critical: 1 }, feedback: { new: 1 }, requests: 2,
   }),
@@ -100,7 +100,7 @@ const REPORTS = {
       by_model: [{ model: "example-model-large", tokens: 5_100_000, cost: 21.2, calls: 480 }, { model: "example-model-small", tokens: 1_230_000, cost: 2.4, calls: 160 }],
       by_kind: KINDS.map((kind, i) => ({ kind, tokens: 2_600_000 - i * 500_000, cost: 9 - i * 1.6, calls: 260 - i * 45 })),
       top_users: USERS.map(({ id, name, tokens, cost, calls }) => ({ id, name, tokens, cost, calls })),
-      month: { budget: 50, per_member_limit: 10, days: lastDays(today, (i) => ({ cost: +(running += 0.5 + rnd(i)).toFixed(2) })) },
+      month: { days: lastDays(today, (i) => ({ cost: +(running += 0.5 + rnd(i)).toFixed(2) })) },
     };
   },
   activity: (days) => ({
@@ -130,7 +130,7 @@ export function adminReport(path, query) {
   if (!user) return { report: { found: false } };
   return {
     report: {
-      found: true, user, default_limit: LIMIT, garmin: user.garmin && { ...user.garmin, linked_at: user.joined }, feedback_sent: 1,
+      found: true, user, default_limit: LIMIT, month_cost: 2.41, garmin: user.garmin && { ...user.garmin, linked_at: user.joined }, feedback_sent: 1,
       per_day: lastDays(days, (i) => ({ requests: between(i, 0, 40), messages: between(i + 2, 0, 9), tokens: between(i + 4, 0, 120_000), cost: 0.2 })),
       by_kind: KINDS.slice(0, 3).map((kind, i) => ({ kind, tokens: 500_000 - i * 120_000, cost: 2 - i * 0.5, calls: 60 - i * 12 })),
       events: EVENTS.filter((e) => e.user_id === id),

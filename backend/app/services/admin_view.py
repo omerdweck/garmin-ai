@@ -21,7 +21,7 @@ from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.services import audit
 from app.services.signup_control import pending_requests, signup_status
-from app.services.usage_limits import usage_report
+from app.services.usage_limits import MAX_LIMIT_USD, usage_report
 
 RLM = "‏"
 
@@ -69,12 +69,12 @@ def format_admin_summary(session: Session) -> str:
 
     lines += [
         "",
-        _rtl(f"מכסות: {settings.daily_message_limit} הודעות ליום, ${settings.monthly_cost_limit_usd:.2f} לחודש"),
+        _rtl(f"מכסת ברירת מחדל: ${settings.member_monthly_limit_usd:.2f} לחודש למשתמש"),
     ]
 
     # Only worth naming people when someone is actually approaching a limit -
     # a list of everyone is what /admin users is for.
-    heavy = [r for r in rows if r["cost_usd"] >= settings.monthly_cost_limit_usd * 0.7]
+    heavy = [r for r in rows if r["cost_limit"] and r["cost_usd"] >= r["cost_limit"] * 0.7]
     if heavy:
         lines += ["", _rtl("⚠️ *מתקרבים למכסה:*")]
         for r in heavy:
@@ -92,8 +92,8 @@ def format_admin_users(session: Session) -> str:
 
     lines = [_rtl("👥 *משתמשים* (החודש)"), ""]
     for r in rows:
-        limit = r["daily_limit"]
-        limit_note = " · 🚫 חסום" if limit == 0 else ("" if limit == settings.daily_message_limit else f" · מכסה {limit}")
+        limit = r["cost_limit"]
+        limit_note = " · 🚫 חסום" if limit == 0 else ("" if limit == settings.member_monthly_limit_usd else f" · מכסה ${limit:.2f}")
         lines.append(
             _rtl(f"*#{r['user_id']}* · chat `{r['telegram_chat_id']}`{limit_note}")
         )
@@ -102,7 +102,7 @@ def format_admin_users(session: Session) -> str:
         )
     lines += [
         "",
-        _rtl("`/admin limit <id> <n>` - שינוי מכסה (0 = חסימה)"),
+        _rtl("`/admin limit <id> <$>` - מכסה חודשית בדולרים (0 = חסימה)"),
         _rtl("`/admin delete <id>` - מחיקה מלאה"),
     ]
     return "\n".join(lines)
@@ -147,18 +147,21 @@ def _code_safe(text: str) -> str:
     return text.replace("`", "'")
 
 
-def set_user_limit(session: Session, user_id: int, limit: int) -> str:
+def set_user_limit(session: Session, user_id: int, limit: float) -> str:
+    """The user's monthly ceiling in USD; 0 blocks the coach."""
+    if not 0 <= limit <= MAX_LIMIT_USD:
+        return _rtl(f"❌ מכסה חודשית בין 0 ל־{MAX_LIMIT_USD:g} דולר.")
     user = session.get(User, user_id)
     if user is None:
         return _rtl(f"❌ אין משתמש {user_id}")
 
-    user.daily_message_limit = limit
+    user.monthly_cost_limit_usd = limit
     session.add(user)
     session.commit()
 
     if limit == 0:
         return _rtl(f"🚫 משתמש {user_id} נחסם משיחה עם המאמן (הנתונים נשמרו).")
-    return _rtl(f"✅ מכסת משתמש {user_id} עודכנה ל-{limit} הודעות ליום.")
+    return _rtl(f"✅ מכסת משתמש {user_id} עודכנה ל־${limit:.2f} לחודש.")
 
 
 def new_member_notice(session: Session, user: User) -> str:
