@@ -18,6 +18,7 @@ from app.core import clock
 from app.core.config import settings
 from app.models.audit_event import RETENTION_DAYS
 from app.models.garmin_account import GarminAccount
+from app.models.usage_event import UsageEvent
 from app.models.user import User
 from app.services import audit
 from app.services.signup_control import pending_requests, signup_status
@@ -33,7 +34,13 @@ def _rtl(text: str) -> str:
 def format_admin_summary(session: Session) -> str:
     """Headline numbers: how many people, what they cost, who stands out."""
     rows = usage_report(session)
-    total_cost = sum(r["cost_usd"] for r in rows)
+    # The calendar month, for everyone together; the rows are each user's own quota month.
+    month_start = clock.now_local().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    total_cost = session.exec(
+        select(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).where(
+            UsageEvent.created_at >= month_start.astimezone(timezone.utc)
+        )
+    ).one()
 
     linked = session.exec(
         select(func.count())
@@ -85,12 +92,12 @@ def format_admin_summary(session: Session) -> str:
 
 
 def format_admin_users(session: Session) -> str:
-    """Every registered user with this month's usage, heaviest first."""
+    """Every registered user with the usage of their quota month, heaviest first."""
     rows = usage_report(session)
     if not rows:
         return _rtl("אין משתמשים רשומים.")
 
-    lines = [_rtl("👥 *משתמשים* (החודש)"), ""]
+    lines = [_rtl("👥 *משתמשים* (בחודש המכסה של כל אחד)"), ""]
     for r in rows:
         limit = r["cost_limit"]
         limit_note = " · 🚫 חסום" if limit == 0 else ("" if limit == settings.member_monthly_limit_usd else f" · מכסה ${limit:.2f}")

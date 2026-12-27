@@ -130,7 +130,7 @@ export function adminReport(path, query) {
   if (!user) return { report: { found: false } };
   return {
     report: {
-      found: true, user, default_limit: LIMIT, month_cost: 2.41, garmin: user.garmin && { ...user.garmin, linked_at: user.joined }, feedback_sent: 1,
+      found: true, user, default_limit: LIMIT, month_cost: 2.41, renews: "2027-01-20", garmin: user.garmin && { ...user.garmin, linked_at: user.joined }, feedback_sent: 1,
       per_day: lastDays(days, (i) => ({ requests: between(i, 0, 40), messages: between(i + 2, 0, 9), tokens: between(i + 4, 0, 120_000), cost: 0.2 })),
       by_kind: KINDS.slice(0, 3).map((kind, i) => ({ kind, tokens: 500_000 - i * 120_000, cost: 2 - i * 0.5, calls: 60 - i * 12 })),
       events: EVENTS.filter((e) => e.user_id === id),

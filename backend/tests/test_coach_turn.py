@@ -5,6 +5,7 @@ These use the real Redis, like the sync-lock tests: a lock is only as good
 as the store holding it.
 """
 
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -14,7 +15,7 @@ from app.models.chat_message import CHANNEL_TELEGRAM, CHANNEL_WEB
 from app.models.usage_event import UsageEvent
 from app.services import coach_turn
 from app.services.sync_lock import coach_lock
-from app.services.usage_limits import QuotaExceeded, check_quota, usage_in_tokens, usage_line
+from app.services.usage_limits import QuotaExceeded, check_quota, cost_this_month, quota_month, usage_in_tokens, usage_line, usage_report
 
 
 @pytest.fixture
@@ -121,7 +122,7 @@ def test_a_member_sees_the_quota_in_tokens(session, make_user):
     _spend(session, me, 1.25)
     use = usage_in_tokens(session, me)
     assert (use["limit"], use["used"], use["left"], use["blocked"]) == (5 * rate, 1.25 * rate, 3.75 * rate, False)
-    assert use["renews"].endswith("-01")
+    assert use["renews"] == quota_month(me)[1].isoformat()
     assert f"{int(3.75 * rate):,}" in usage_line(session, me)
 
     # Nothing left exactly when the coach stops answering.
@@ -130,3 +131,54 @@ def test_a_member_sees_the_quota_in_tokens(session, make_user):
     with pytest.raises(QuotaExceeded):
         check_quota(session, me)
     assert usage_in_tokens(session, blocked)["blocked"] is True
+
+
+@pytest.mark.parametrize("joined, now, began, renews", [
+    # The first month, and the ones after it.
+    ((2026, 12, 20), (2026, 12, 27), (2026, 12, 20), (2027, 1, 20)),
+    ((2026, 12, 20), (2027, 1, 19), (2026, 12, 20), (2027, 1, 20)),
+    ((2026, 12, 20), (2027, 1, 20), (2027, 1, 20), (2027, 2, 20)),
+    ((2026, 12, 20), (2027, 3, 5), (2027, 2, 20), (2027, 3, 20)),
+    # Joined today.
+    ((2026, 12, 27), (2026, 12, 27), (2026, 12, 27), (2027, 1, 27)),
+    # The 31st: the last day of a shorter month, and back to the 31st after it.
+    ((2026, 12, 31), (2027, 2, 27), (2027, 1, 31), (2027, 2, 28)),
+    ((2026, 12, 31), (2027, 2, 28), (2027, 2, 28), (2027, 3, 31)),
+    ((2027, 12, 31), (2028, 2, 10), (2028, 1, 31), (2028, 2, 29)),
+])
+def test_the_quota_month_starts_on_the_join_day(make_user, joined, now, began, renews):
+    me = make_user(created_at=datetime(*joined, 12))
+    with patch("app.core.clock._now_utc", return_value=datetime(*now, 12, tzinfo=timezone.utc)):
+        assert quota_month(me) == (date(*began), date(*renews))
+
+
+def test_the_join_day_and_the_renewal_are_israeli_days(make_user):
+    # 23:30 UTC on the 19th is already the 20th in Israel.
+    me = make_user(created_at=datetime(2026, 12, 19, 23, 30))
+    for now, began in ((datetime(2027, 1, 19, 21, 59), date(2026, 12, 20)), (datetime(2027, 1, 19, 22, 0), date(2027, 1, 20))):
+        with patch("app.core.clock._now_utc", return_value=now.replace(tzinfo=timezone.utc)):
+            assert quota_month(me)[0] == began
+
+
+def test_the_use_resets_on_the_join_day_and_not_on_the_1st(session, make_user):
+    me = make_user(created_at=datetime(2026, 12, 20, 12))
+    session.add(UsageEvent(user_id=me.id, kind="chat", model="m", cost_usd=100.0, created_at=datetime(2026, 12, 25, 12)))
+    session.commit()
+
+    def at(*day):
+        return patch("app.core.clock._now_utc", return_value=datetime(*day, 12, tzinfo=timezone.utc))
+
+    with at(2027, 1, 2), pytest.raises(QuotaExceeded, match=r"20\.1"):
+        check_quota(session, me)
+    with at(2027, 1, 20):
+        check_quota(session, me)
+        assert cost_this_month(session, me) == 0
+
+
+def test_the_admin_report_counts_each_users_own_month(session, make_user):
+    now = datetime.now(timezone.utc)
+    new, old = make_user(created_at=now), make_user(created_at=now - timedelta(days=15))
+    for user in (new, old):
+        session.add(UsageEvent(user_id=user.id, kind="chat", model="m", cost_usd=1.0, created_at=now - timedelta(days=10)))
+    session.commit()
+    assert [(r["user_id"], r["cost_usd"]) for r in usage_report(session)] == [(old.id, 1.0), (new.id, 0.0)]

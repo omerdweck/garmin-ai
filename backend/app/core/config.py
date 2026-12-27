@@ -166,7 +166,8 @@ class Settings(BaseSettings):
         return bool(self.anthropic_api_key)
 
     # --- Per-user limits on Claude usage ---------------------------------
-    # What one user's calls may cost in a calendar month, in USD. The owner can
+    # What one user's calls may cost in a month, in USD, counted from the day of
+    # the month they joined (usage_limits.quota_month). The owner can
     # give one user another ceiling (User.monthly_cost_limit_usd). Reaching it
     # stops the chat and the automatic messages of that user only. The
     # quick-lookup buttons make no API call and are deliberately never limited.
