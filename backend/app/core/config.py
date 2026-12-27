@@ -166,17 +166,20 @@ class Settings(BaseSettings):
         return bool(self.anthropic_api_key)
 
     # --- Per-user limits on Claude usage ---------------------------------
-    # Two ceilings rather than one, because they catch different things: a
-    # message cap stops compulsive back-and-forth, a cost cap stops the small
-    # number of very long, tool-heavy conversations that a message count
-    # would wave through. Both are per user; the quick-lookup buttons make no
-    # API call at all and are deliberately never limited.
-    #
-    # 30/day is generous on purpose - measured at ~1.7 cents a turn, a
-    # realistic day is 3-5 messages, so this only bites on genuinely
-    # abnormal use rather than nagging ordinary users.
-    daily_message_limit: int = 30
-    monthly_cost_limit_usd: float = 3.0
+    # What one user's calls may cost in a calendar month, in USD. The owner can
+    # give one user another ceiling (User.monthly_cost_limit_usd). Reaching it
+    # stops the chat and the automatic messages of that user only. The
+    # quick-lookup buttons make no API call and are deliberately never limited.
+    member_monthly_limit_usd: float = 5.0
+
+    # Members see their quota in tokens, not dollars. The kinds of tokens cost
+    # very different amounts (a cache read is 1/50 of an output token), so the
+    # raw count would not add up against a dollar limit; what is shown is the
+    # cost turned into tokens at this one rate. An estimate for a typical coach
+    # question on Sonnet: about 33k tokens (mostly the cached instructions,
+    # read again on every tool round) for about 4 cents. To recalibrate, divide
+    # tokens by cost on the dashboard's AI screen.
+    tokens_per_usd: int = 800_000
 
     # Chat id that receives admin notifications and may run /admin. Optional:
     # without it the bot behaves exactly as before, just with no admin
@@ -202,14 +205,6 @@ class Settings(BaseSettings):
     # Turning it on without building that approval step re-opens the only
     # gate this design has.
     website_registration_enabled: bool = False
-
-    # Ceiling on what the scheduled and proactive AI work may spend per
-    # calendar month, for the whole system: daily and weekly summaries and
-    # the coach's own messages. Separate from the per-user limits above,
-    # which only cover conversations a user starts - nothing else stops a bug
-    # that sends a thousand "workout analysed" messages. Reaching it stops
-    # those messages (never the chat) and tells the owner once.
-    ai_monthly_budget_usd: float = 30.0
 
     # The 30-minute "has the watch uploaded?" check behind the post-workout
     # message. Off means that message waits for the next scheduled sync.

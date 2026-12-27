@@ -99,6 +99,18 @@ def test_a_new_phase_without_the_ai_goes_on_with_the_last_week(session, me, at):
     assert week(session, me, NEXT + timedelta(weeks=3)) == ["Intervals", "Legs", "Long"]
 
 
+def test_at_the_monthly_limit_saturday_goes_on_without_the_ai(session, me, sent, at):
+    at(NEXT + timedelta(days=20))  # a new phase and a summary: both would ask the AI
+    with patch.object(tasks, "limit_reached", return_value=True), \
+            patch.object(program_phase, "limit_reached", return_value=True), \
+            patch.object(tasks.settings, "anthropic_api_key", "k"), \
+            patch.object(claude_client, "_client"), patch.object(claude_client, "_call_claude") as call:
+        tasks.saturday_review_task(me.id)
+    call.assert_not_called()
+    assert week(session, me, NEXT + timedelta(weeks=3)) == ["Intervals", "Legs", "Long"]
+    assert "השבוע הבא מוכן" in sent.call_args_list[0].args[1]
+
+
 def test_within_a_phase_the_ai_is_not_asked(session, me, at):
     at(SAT)
     with patch.object(program_phase, "write_week") as write:

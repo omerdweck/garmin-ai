@@ -34,7 +34,7 @@ if [ ! -f .env ]; then
     echo "WEBAUTHN_ORIGINS=https://$HOST"
     # The bot token only checks Telegram's signature, in webapp. The Claude
     # key lets the coach answer, in worker. No mail, push or Garmin keys.
-    grep -E '^(TELEGRAM_BOT_TOKEN|TELEGRAM_BOT_USERNAME|ANTHROPIC_API_KEY|CLAUDE_MODEL|DAILY_MESSAGE_LIMIT|MONTHLY_COST_LIMIT_USD|WORKOUT_UPLOAD_SPORTS)=' "$PROD_DIR/.env"
+    grep -E '^(TELEGRAM_BOT_TOKEN|TELEGRAM_BOT_USERNAME|ANTHROPIC_API_KEY|CLAUDE_MODEL|MEMBER_MONTHLY_LIMIT_USD|WORKOUT_UPLOAD_SPORTS)=' "$PROD_DIR/.env"
   } > preview.env
 fi
 

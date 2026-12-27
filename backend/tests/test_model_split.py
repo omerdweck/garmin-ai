@@ -3,7 +3,7 @@ Which model writes what, and what it costs.
 
 Short templated messages go to the light model (Haiku 5.5), everything that
 needs judgement to the main one (Sonnet 5.5). A model missing from the price
-table would silently switch off the monthly AI budget, so every model the
+table would silently switch off the cost limits, so every model the
 settings can name must have a price.
 """
 

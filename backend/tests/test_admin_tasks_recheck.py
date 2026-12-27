@@ -82,7 +82,7 @@ def test_a_task_for_someone_who_is_not_an_admin_does_nothing(admin_db, world, ta
     told.assert_not_called()
     mailed.assert_not_called()
     admin_db.expire_all()
-    assert admin_db.get(User, world).daily_message_limit is None
+    assert admin_db.get(User, world).monthly_cost_limit_usd is None
     assert admin_db.exec(select(JoinRequest)).one().status == STATUS_PENDING
     assert admin_db.get(WebSignup, 1).status == SIGNUP_PENDING
     assert admin_db.get(Incident, 1).acknowledged_at is None

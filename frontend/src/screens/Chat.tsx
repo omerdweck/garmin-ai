@@ -18,6 +18,7 @@ import { g } from "../gender";
 import { sportOf } from "../sports";
 import { useWide } from "../hooks/useWide";
 import { onRefresh } from "../hooks/useApi";
+import { QuotaRing } from "../components/QuotaRing";
 import { Rich } from "../components/Rich";
 import { WorkoutSheet } from "../components/WorkoutSheet";
 import { WorkoutBuilder } from "../components/WorkoutBuilder";
@@ -58,6 +59,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   const [side, setSide] = useState<{ key: string; open: boolean } | null>(null);
   const [sheet, setSheet] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [answers, setAnswers] = useState(0); // the quota ring is read again after each
   const about = quote === null ? null : quoted(quote);
   const keepScroll = useRef<number | null>(null);
 
@@ -193,6 +195,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     try {
       const { job } = await start();
       const result = await waitForJob(job, undefined, showLive);
+      setAnswers((n) => n + 1);
       if (!result.ok) {
         setPending({ ...local, failed: result.message ?? "משהו השתבש." });
         return;
@@ -300,6 +303,7 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
           dir={draft ? "auto" : "rtl"} // "auto" reads the empty box as left to right, placeholder included
           aria-label="הודעה למאמן"
         />
+        <QuotaRing answers={answers} onLoggedOut={onLoggedOut} />
         <button type="submit" disabled={!draft.trim() || !!pending} aria-label="שליחה">
           <Icon name="send" size={20} />
         </button>

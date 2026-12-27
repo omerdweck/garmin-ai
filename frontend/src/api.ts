@@ -260,7 +260,12 @@ export type CardAction =
   | "week_all" | "week_keep" | "week_drop"
   | "program_approve" | "program_discard" | "review_accept" | "review_keep";
 
+/** This month's AI quota in tokens, estimated from its cost. `renews` is a date. */
+export type Quota = { blocked: boolean; limit: number; used: number; left: number; renews: string };
+
 export type JobResult = {
+  /** What the ring in the coach chat shows. */
+  usage?: Quota;
   ok: boolean;
   reply?: string;
   message?: string;
@@ -381,6 +386,7 @@ export const settingsApi = {
       body: JSON.stringify(changes),
     }),
   profile: () => apiGet<CoachProfile>("/api/settings/profile"),
+  usage: () => apiGet<{ job: string }>("/api/settings/usage"),
   act: (action: SettingsAction, note_id?: number) =>
     apiPost<{ job: string }>("/api/settings/action", { action, note_id }),
   /** Throws ApiError with "password" or "confirm" when the API refuses. */

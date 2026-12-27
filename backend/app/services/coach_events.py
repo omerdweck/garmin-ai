@@ -9,7 +9,7 @@ The pipeline every unprompted coach message goes through.
 
 Splitting the two is what keeps the rest of the code simple: the sync only
 has to say "this workout is new", and every rule about *whether* the user
-hears about it - their settings, the daily limit, the AI budget, whether
+hears about it - their settings, the daily limit, their monthly cost limit, whether
 they are still connected - lives here, once, with tests.
 
 What a message says is not decided here. Each kind of event registers a
@@ -41,7 +41,7 @@ from app.models.coach_event import (
 from app.models.user import User
 from app.services.account_lifecycle import AccountState, state_of
 from app.services import delivery, notifications, push
-from app.services.ai_budget import budget_exhausted
+from app.services.usage_limits import limit_reached
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ ONE_PER_DAY = {KIND_ANOMALY}
 class Composer:
     write: Callable[[Session, User, CoachEvent], Optional[str]]
     # True if writing the message calls Claude - those are the ones the
-    # monthly AI budget stops. Template-only messages cost nothing.
+    # user's monthly cost limit stops. Template-only messages cost nothing.
     uses_ai: bool
 
 
@@ -189,8 +189,8 @@ def deliver(session: Session, event_id: int) -> str:
         logger.error("No composer registered for coach event kind %r", event.kind)
         return _skip(session, event, "no_composer")
 
-    if composer.uses_ai and budget_exhausted(session):
-        return _skip(session, event, "ai_budget")
+    if composer.uses_ai and limit_reached(session, user):
+        return _skip(session, event, "cost_limit")
 
     text = composer.write(session, user, event)
     if not text:

@@ -88,11 +88,14 @@ class User(SQLModel, table=True):
     # watch_stale_notified_at on GarminAccount.
     calorie_abandon_prompted_at: Optional[datetime] = Field(default=None)
 
-    # Per-user override of settings.daily_message_limit. NULL means "use the
-    # global default" and 0 means "no coach access at all" - two distinct
-    # states that a plain integer with a 0 default could not express, and the
-    # difference matters: revoking one person's access must not look like a
-    # configuration that was never set.
+    # This user's monthly ceiling on Claude cost, in USD. NULL means "use
+    # settings.member_monthly_limit_usd" and 0 means "no coach access at all" -
+    # two distinct states, so that revoking one person's access never looks
+    # like a configuration that was never set.
+    monthly_cost_limit_usd: Optional[float] = Field(default=None)
+
+    # No longer used: the quota was once a number of messages a day. Kept so
+    # the version running while a deploy migrates can still read its column.
     daily_message_limit: Optional[int] = Field(default=None)
 
     # When the user accepted the terms of use. Recorded rather than a plain

@@ -14,6 +14,7 @@ from app.models.training_program import TrainingProgram
 from app.models.user import User
 from app.services import coach_memory, training_program
 from app.services.athlete_profile import profile_prompt_block
+from app.services.usage_limits import limit_reached
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,9 @@ SET_WEEK = {
 
 def write_week(session: Session, user: User, program: TrainingProgram, week: dict) -> bool:
     """Replaces the program's template with one for `week`'s phase. False when it stayed as it was."""
+    if limit_reached(session, user):
+        logger.warning("No new week for program %s - the user's monthly limit is reached", program.id)
+        return False
     facts = {
         "goal": program.goal, "phase": week, "today": clock.today().isoformat(),
         "current_week": [{"day": t["day"], "role": t["role"], "workout": t["spec"]} for t in program.template],

@@ -313,6 +313,8 @@ function get(p, q) {
     case "/api/notifications/unread": return { unread: notes.filter((n) => !n.read).length };
     case "/api/notifications": return { items: state === "empty" ? [] : notes.map((n) => ({ ...n })), unread: notes.filter((n) => !n.read).length, more: false };
     case "/api/settings": return { ...settings, gender_garmin: { m: "male", f: "female", n: null }[sex] };
+    case "/api/settings/usage": return { job: "usage" };
+    case "/api/chat/job/usage": return { state: "done", result: { ok: true, usage: { blocked: false, limit: 4_000_000, used: 1_460_000, left: 2_540_000, renews: "2027-01-01" } } };
     case "/api/settings/profile": return { profile: { "ימי אימון": "ראשון, רביעי, שישי", "מטרה": "מרתון מתחת ל־3:30" }, notes: [{ id: 1, text: "מעדיפים לרוץ בבוקר" }] };
     case "/api/chat/history": return q.get("after") ? { messages: messages.filter((m) => m.id > Number(q.get("after"))), more: false } : { messages: state === "empty" ? [] : messages, more: false };
     case "/api/chat/cards": return { cards: state === "empty" ? [] : cards };

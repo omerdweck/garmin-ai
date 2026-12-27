@@ -1,7 +1,7 @@
 """training_program: a goal and the weeks that lead to it
 
 Revision ID: b4d6f8a0c2e5
-Revises: a1c3e5f7b9d4
+Revises: b2d4f6a8c0e5
 Create Date: 2026-12-27
 
 Written by the worker and the bot. The website reads it, to show the proposal.
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "b4d6f8a0c2e5"
-down_revision = "a1c3e5f7b9d4"
+down_revision = "b2d4f6a8c0e5"
 branch_labels = None
 depends_on = None
 

@@ -1,7 +1,7 @@
 """
 What the owner can do from the dashboard, run by the worker (tasks.admin_*).
 
-The same actions as /admin in the bot - change a daily limit, block, delete,
+The same actions as /admin in the bot - change a monthly limit, block, delete,
 approve or reject a join request - with two differences: every one is
 written to the security log with the admin who did it, and deleting needs
 the member's name typed back, since a tap is easier to misplace than a typed
@@ -23,8 +23,7 @@ from app.models.user import User
 from app.services import audit, signup_control, web_auth
 from app.services.account_lifecycle import delete_user_completely
 from app.services.feedback import who
-
-MAX_LIMIT = 1000
+from app.services.usage_limits import MAX_LIMIT_USD
 
 
 class ActionError(ValueError):
@@ -39,23 +38,23 @@ def require_admin(session: Session, admin_id: int) -> None:
         raise ActionError("הפעולה הזו פתוחה רק למנהל.")
 
 
-def set_limit(session: Session, admin_id: int, user_id: int, limit: Optional[int]) -> User:
-    """limit=None goes back to the default; 0 blocks the coach (the data stays)."""
+def set_limit(session: Session, admin_id: int, user_id: int, limit: Optional[float]) -> User:
+    """The monthly ceiling in USD. limit=None goes back to the default; 0 blocks the coach (the data stays)."""
     require_admin(session, admin_id)
-    if limit is not None and not 0 <= limit <= MAX_LIMIT:
-        raise ActionError(f"מכסה בין 0 ל־{MAX_LIMIT}.")
+    if limit is not None and not 0 <= limit <= MAX_LIMIT_USD:
+        raise ActionError(f"מכסה חודשית בין 0 ל־{MAX_LIMIT_USD:g} דולר.")
     user = session.get(User, user_id)
     if user is None:
         raise ActionError("המשתמש לא נמצא.")
     if limit == 0 and user.is_admin:
         raise ActionError("אי אפשר לחסום מנהל.")
-    before = user.daily_message_limit
-    user.daily_message_limit = limit
+    before = user.monthly_cost_limit_usd
+    user.monthly_cost_limit_usd = limit
     session.add(user)
     session.commit()
     audit.record(
         session, audit.ADMIN_LIMIT, user_id=user.id,
-        detail={"by": admin_id, "from": before, "to": limit, "default": settings.daily_message_limit},
+        detail={"by": admin_id, "from_usd": before, "to_usd": limit, "default_usd": settings.member_monthly_limit_usd},
     )
     return user
 

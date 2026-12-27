@@ -200,7 +200,7 @@ type OverviewReport = {
   active: { today: number; d7: number; d30: number };
   messages_today: number;
   tokens: { today: number; month: number };
-  cost: { today: number; month: number; budget: number };
+  cost: { today: number; month: number };
   days: { date: string; active: number; messages: number; tokens: number; cost: number }[];
   newest: { id: number; name: string; joined: string | null; telegram: boolean; web: boolean }[];
   issues: { open: number; critical: number };
@@ -235,7 +235,6 @@ function Overview({ attempt, retry, open }: { attempt: number; retry(): void; op
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <Failed message={state.message} retry={retry} />;
   const r = state.data;
-  const budgetShare = r.cost.budget ? r.cost.month / r.cost.budget : 0;
   return (
     <div className="admin-grid">
       <Stat icon="heart" tone="var(--accent)" label="משתמשים" value={num(r.users.total)} sub={`${r.users.new_7d} חדשים השבוע · ${r.users.garmin} מחוברים ל־Garmin`} />
@@ -250,10 +249,10 @@ function Overview({ attempt, retry, open }: { attempt: number; retry(): void; op
       />
       <Stat
         icon="gauge"
-        tone={budgetShare > 0.8 ? "var(--warn)" : "var(--sport-walking)"}
+        tone="var(--sport-walking)"
         label="עלות AI החודש"
         value={usd(r.cost.month)}
-        sub={`${Math.round(budgetShare * 100)}% מתקציב של ${usd(r.cost.budget)} · היום ${usd(r.cost.today)}`}
+        sub={`היום ${usd(r.cost.today)}`}
       />
       <Stat
         icon="alert"
@@ -308,7 +307,8 @@ type UserRow = {
   active: boolean;
   admin: boolean;
   joined: string | null;
-  daily_limit: number;
+  // USD a month; 0 is blocked.
+  cost_limit: number;
   last_active: string | null;
   requests: number;
   channels_used: string[];
@@ -410,7 +410,7 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
               {head("messages", "הודעות")}
               {head("tokens", "טוקנים")}
               {head("cost", "עלות")}
-              <th>מכסה יומית</th>
+              <th>מכסה חודשית</th>
               <th>Garmin</th>
             </tr>
           </thead>
@@ -437,7 +437,7 @@ function Users({ days, attempt, retry }: { days: Days; attempt: number; retry():
                 <td className="num">{num(u.messages)}</td>
                 <td className="num">{compact(u.tokens)}</td>
                 <td className="num">{usd(u.cost)}</td>
-                <td className="num">{u.blocked ? "0" : u.daily_limit}{u.custom_limit && !u.blocked ? " (אישי)" : ""}</td>
+                <td className="num">{u.blocked ? "חסום" : usd(u.cost_limit)}{u.custom_limit && !u.blocked ? " (אישי)" : ""}</td>
                 <td>
                   {!u.garmin ? (
                     <span className="muted">לא מחובר</span>
@@ -505,8 +505,9 @@ type MemberReport =
   | { found: false }
   | {
       found: true;
-      user: Pick<UserRow, "id" | "name" | "username" | "email" | "telegram" | "web" | "active" | "admin" | "joined" | "daily_limit"> & { blocked: boolean };
+      user: Pick<UserRow, "id" | "name" | "username" | "email" | "telegram" | "web" | "active" | "admin" | "joined" | "cost_limit" | "custom_limit"> & { blocked: boolean };
       default_limit: number;
+      month_cost: number;
       per_day: { date: string; requests: number; messages: number; tokens: number; cost: number }[];
       by_kind: { kind: string; tokens: number; cost: number; calls: number }[];
       garmin: { linked: boolean; linked_at: string | null; last_sync: string | null; error: string | null } | null;
@@ -582,7 +583,7 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
           <div className="admin-user">
             {u.admin && <span className="admin-badge">אדמין</span>}
             {u.blocked && <span className="admin-badge warn">חסום</span>}
-            <span className="muted small">מכסה יומית: {u.blocked ? "0 (חסום)" : u.daily_limit === r.default_limit ? `${u.daily_limit} (ברירת מחדל)` : u.daily_limit}</span>
+            <span className="muted small">שימוש החודש: {usd(r.month_cost)}{u.blocked ? "" : ` מתוך ${usd(u.cost_limit)}${u.custom_limit ? "" : " (ברירת מחדל)"}`}</span>
             <span className="muted small">· משובים ששלח: {num(r.feedback_sent)}</span>
           </div>
         </Card>
@@ -640,32 +641,32 @@ function Member({ id, days, attempt, retry, back }: { id: number; days: Days; at
             <div className="admin-member-actions">
               <div className="admin-actions">
                 <label className="admin-inline">
-                  מכסת הודעות ביום
-                  <input type="number" min={1} max={1000} inputMode="numeric" placeholder={String(u.daily_limit)} value={limit} onChange={(e) => setLimit(e.target.value)} />
+                  מכסה חודשית בדולרים
+                  <input type="number" min={0.5} max={100} step={0.5} inputMode="decimal" placeholder={String(u.cost_limit)} value={limit} onChange={(e) => setLimit(e.target.value)} />
                 </label>
                 <button
                   className="admin-button"
-                  disabled={busy || !limit || Number(limit) < 1 || Number(limit) > 1000}
-                  onClick={() => run(`/api/admin/users/${u.id}/limit`, { limit: Number(limit) }, `המכסה עודכנה ל־${limit} ביום.`).then(() => setLimit(""))}
+                  disabled={busy || !(Number(limit) > 0 && Number(limit) <= 100)}
+                  onClick={() => run(`/api/admin/users/${u.id}/limit`, { usd: Number(limit) }, `המכסה עודכנה ל־${usd(Number(limit))} לחודש.`).then(() => setLimit(""))}
                 >
                   שמירה
                 </button>
-                {u.daily_limit !== r.default_limit && !u.blocked && (
-                  <button className="admin-button" disabled={busy} onClick={() => run(`/api/admin/users/${u.id}/limit`, { limit: null }, "המכסה חזרה לברירת המחדל.")}>
-                    ברירת מחדל ({r.default_limit})
+                {u.custom_limit && !u.blocked && (
+                  <button className="admin-button" disabled={busy} onClick={() => run(`/api/admin/users/${u.id}/limit`, { usd: null }, "המכסה חזרה לברירת המחדל.")}>
+                    ברירת מחדל ({usd(r.default_limit)})
                   </button>
                 )}
               </div>
               <div className="admin-actions">
                 {u.blocked ? (
-                  <button className="admin-button good" disabled={busy} onClick={() => run(`/api/admin/users/${u.id}/limit`, { limit: null }, "החסימה בוטלה.")}>
+                  <button className="admin-button good" disabled={busy} onClick={() => run(`/api/admin/users/${u.id}/limit`, { usd: null }, "החסימה בוטלה.")}>
                     ביטול חסימה
                   </button>
                 ) : (
                   <button
                     className="admin-button warn"
                     disabled={busy}
-                    onClick={() => window.confirm(`לחסום את ${u.name}? המאמן לא יענה לו עד שתבטל.`) && run(`/api/admin/users/${u.id}/limit`, { limit: 0 }, "המשתמש נחסם.")}
+                    onClick={() => window.confirm(`לחסום את ${u.name}? המאמן לא יענה לו עד שתבטל.`) && run(`/api/admin/users/${u.id}/limit`, { usd: 0 }, "המשתמש נחסם.")}
                   >
                     חסימה
                   </button>
@@ -700,7 +701,7 @@ type AiReport = {
   by_model: { model: string; tokens: number; cost: number; calls: number }[];
   by_kind: { kind: string; tokens: number; cost: number; calls: number }[];
   top_users: { id: number; name: string; tokens: number; cost: number; calls: number }[];
-  month: { budget: number; per_member_limit: number; days: { date: string; cost: number }[] };
+  month: { days: { date: string; cost: number }[] };
 };
 
 function kindColors(p: Palette): string[] {
@@ -753,7 +754,7 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
     (p: Palette): ChartOption => {
       if (state.status !== "ready") return {};
       const m = state.data.month;
-      const scale = roundScale(Math.max(m.budget, ...m.days.map((d) => d.cost)));
+      const scale = roundScale(Math.max(...m.days.map((d) => d.cost)));
       return {
         ...base(p),
         grid: { left: 44, right: 16, top: 20, bottom: 24 },
@@ -773,12 +774,6 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
             lineStyle: { color: p.accent, width: 2 },
             symbol: "none",
             data: m.days.map((d) => d.cost),
-            markLine: {
-              symbol: "none",
-              label: { formatter: "תקציב", color: p.warn, position: "insideStartTop" },
-              lineStyle: { color: p.warn, type: "dashed" },
-              data: [{ yAxis: m.budget }],
-            },
           },
         ],
       };
@@ -813,7 +808,7 @@ function Ai({ days, attempt, retry }: { days: Days; attempt: number; retry(): vo
       <Card className="admin-wide" title="טוקנים ועלות ליום" explain="adminTokens">
         <Chart build={daily} height={260} />
       </Card>
-      <Card title="החודש מול התקציב" explain="adminBudget" caption={`התקציב הכולל ${usd(r.month.budget)}, ולכל משתמש ${usd(r.month.per_member_limit)}.`}>
+      <Card title="העלות החודש" explain="adminBudget" caption="מצטבר, של כל המשתמשים יחד.">
         <Chart build={month} height={220} />
       </Card>
       <Card title="לפי סוג שימוש" caption="על מה הולכים הטוקנים.">

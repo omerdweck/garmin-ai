@@ -22,6 +22,7 @@ from sqlmodel import Session
 
 from app.core import clock
 from app.core.config import settings
+from app.services.usage_limits import cost_this_month
 
 SECTIONS = ("overview", "users", "ai", "activity", "server", "issues", "feedback", "audit")
 RANGES = (7, 30, 90)
@@ -64,7 +65,7 @@ def _names(session: Session) -> dict[int, dict]:
         session,
         """
         SELECT u.id, u.email, u.telegram_chat_id, u.is_active, u.is_admin, u.created_at,
-               u.daily_message_limit, coalesce(u.display_name, s.display_name), u.telegram_username
+               u.monthly_cost_limit_usd, coalesce(u.display_name, s.display_name), u.telegram_username
         FROM "user" u LEFT JOIN web_signup s ON s.user_id = u.id
         """,
     )
@@ -80,7 +81,9 @@ def _names(session: Session) -> dict[int, dict]:
             "active": bool(r[3]),
             "admin": bool(r[4]),
             "joined": r[5].replace(tzinfo=timezone.utc).isoformat() if r[5] else None,
-            "daily_limit": r[6] if r[6] is not None else settings.daily_message_limit,
+            # USD a month; 0 is blocked.
+            "cost_limit": r[6] if r[6] is not None else settings.member_monthly_limit_usd,
+            "custom_limit": r[6] is not None,
         }
         for r in rows
     }
@@ -168,7 +171,7 @@ def overview(session: Session, now: datetime) -> dict:
         "active": {"today": active[0], "d7": active[1], "d30": active[2]},
         "messages_today": messages_today,
         "tokens": {"today": int(ai[0]), "month": int(ai[2])},
-        "cost": {"today": round(float(ai[1]), 4), "month": round(float(ai[3]), 4), "budget": settings.ai_monthly_budget_usd},
+        "cost": {"today": round(float(ai[1]), 4), "month": round(float(ai[3]), 4)},
         "days": [{"date": d.isoformat(), **v} for d, v in per_day.items()],
         "newest": newest,
         "issues": _open_issue_counts(session),
@@ -258,8 +261,7 @@ def users(session: Session, now: datetime, days: int) -> dict:
             }
 
     for u in stats.values():
-        u["blocked"] = u["daily_limit"] == 0
-        u["custom_limit"] = u["daily_limit"] != settings.daily_message_limit
+        u["blocked"] = u["cost_limit"] == 0
     rows = sorted(stats.values(), key=lambda u: (u["cost"], u["requests"]), reverse=True)
     requests = {
         "telegram": [
@@ -281,7 +283,7 @@ def users(session: Session, now: datetime, days: int) -> dict:
     }
     return {
         "days": days, "users": rows, "requests": requests,
-        "default_limit": settings.daily_message_limit, "max_users": settings.max_users,
+        "default_limit": settings.member_monthly_limit_usd, "max_users": settings.max_users,
     }
 
 
@@ -347,7 +349,7 @@ def ai(session: Session, now: datetime, days: int) -> dict:
         )
     ]
 
-    # This calendar month, day by day and added up, against the budget.
+    # This calendar month, day by day and added up.
     month_first = today.replace(day=1)
     month_cost = dict(
         _rows(
@@ -379,7 +381,7 @@ def ai(session: Session, now: datetime, days: int) -> dict:
         "by_model": by_model,
         "by_kind": by_kind,
         "top_users": top,
-        "month": {"budget": settings.ai_monthly_budget_usd, "per_member_limit": settings.monthly_cost_limit_usd, "days": month},
+        "month": {"days": month},
     }
 
 
@@ -705,8 +707,10 @@ def member(session: Session, now: datetime, days: int, user_id: int) -> dict:
     return {
         "found": True,
         "days": days,
-        "user": {**names[user_id], "blocked": names[user_id]["daily_limit"] == 0},
-        "default_limit": settings.daily_message_limit,
+        "user": {**names[user_id], "blocked": names[user_id]["cost_limit"] == 0},
+        "default_limit": settings.member_monthly_limit_usd,
+        # What the limit is checked against, whatever range the page shows.
+        "month_cost": round(cost_this_month(session, user_id), 4),
         "per_day": [{"date": d.isoformat(), **v} for d, v in per_day.items()],
         "by_kind": by_kind,
         "garmin": {
