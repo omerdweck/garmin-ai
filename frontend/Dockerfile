@@ -5,7 +5,7 @@
 # the server's running container - and the server itself needs no Node at
 # all, since `docker compose build` does this as part of every deploy.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # npm ci, not npm install: installs exactly what package-lock.json says, so
