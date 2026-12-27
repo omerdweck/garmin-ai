@@ -476,6 +476,17 @@ your responsibility.
   `tools/capture_workout_fixtures.py` saves Garmin's own JSON for workouts
   made in Garmin Connect, and the tests then check that ours has the same
   shape.
+- **What was done is the truth; the plan is kept beside it.** Every performed
+  workout gets one `workout_result` row: the approved workout it fulfilled
+  (Garmin's own workout id, then the same day, then up to two days away) or
+  none, the plan as it stood *when the workout started*, and a verdict.
+  `workout_match.py` and `workout_check.py` are pure functions, so the same
+  numbers always give the same answer and the AI only explains it. Load and
+  volume are computed from `activity` alone. A missing measurement is
+  *unknown*, never *not met*. Every change to a planned workout, from the
+  bot, the website or the coach, is a row in `workout_change`. Results are
+  recorded for everyone and shown to the owner only until
+  `WORKOUT_CHECKS_OPEN=true`.
 - **Anomaly rules are pure functions.** `services/anomaly_rules.py` takes
   numbers and returns *firing*, *clear* or *unknown* — no database, no
   clock — and every threshold is in `config.py`. *Unknown* is not *clear*:

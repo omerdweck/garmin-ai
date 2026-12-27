@@ -37,6 +37,7 @@ from app.db.session import engine
 from app.models.garmin_account import GarminAccount
 from app.models import notification as notification_kinds
 from app.models.plan_session import week_index
+from app.models.coach_event import CoachEvent
 from app.models.user import User
 from app.models.web_auth import SIGNUP_PENDING, WebSignup
 from app.services.calorie_tracking import (
@@ -55,8 +56,10 @@ from app.services.post_workout import (
     fresh_activities_since,
     latest_garmin_activity_id,
     record_post_workout_events,
+    waits_for_detail,
 )
 from app.services.records import format_broken_records
+from app.services import workout_log
 from app.services import workouts as workout_service
 from app.services.sync_lock import release as release_sync_lock
 from app.services.sync_lock import user_sync_lock
@@ -224,6 +227,7 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
         # A fresh workout gets its own message - and new records go inside
         # it rather than as a second message right next to it.
         new_workouts = fresh_activities_since(session, user_id, last_activity_before)
+        workout_log.evaluate_pending(session, user_id)
         # The workout page's data, fetched now rather than when the workout is
         # first opened - the most likely moment to open it is right after the
         # post-workout message arrives.
@@ -290,6 +294,9 @@ def _sync_one_user(self, user_id: int, notify_on_success: bool = False) -> None:
 
 
 SYNC_STAGGER_SECONDS = 8
+
+# How often a post-workout message looks again for the laps it waits for.
+DETAIL_CHECK_SECONDS = 45
 
 # How much history to pull when a user first links. A month gives the AI
 # coach real trends to reason about ("compared to last week...") instead of
@@ -383,6 +390,7 @@ def fetch_activity_detail_task(activity_id: int) -> None:
             try:
                 garmin = open_garmin(account.user_id, account.encrypted_token)
                 fetch_activity_detail(session, activity, garmin)
+                workout_log.evaluate_safely(session, activity)  # now with its laps
             except (GarminRateLimitError, GarminConnectTooManyRequestsError):
                 mark_garmin_throttled()
             except (GarminAuthError, GarminConnectAuthenticationError):
@@ -723,6 +731,10 @@ def deliver_coach_event_task(self, event_id: int) -> None:
     leaves the event pending, so the retry picks it up where it stopped.
     """
     with Session(engine) as session:
+        if waits_for_detail(session, session.get(CoachEvent, event_id)):
+            # A new task, not a retry: waiting is not one of the failures counted.
+            deliver_coach_event_task.apply_async(args=[event_id], countdown=DETAIL_CHECK_SECONDS)
+            return
         try:
             outcome = deliver_coach_event(session, event_id)
         except (ClaudeNotConfiguredError, ClaudeAuthError, ClaudeOutOfCreditError) as exc:
@@ -970,7 +982,7 @@ def remove_workout_task(user_id: int, workout_id: int, replaced: bool = False, t
             # Edited on the website, or no Telegram at all: nobody to tell
             # there, but the old version must still come off the watch.
             try:
-                workout_service.remove_from_watch(session, user, workout_id)
+                workout_service.remove_from_watch(session, user, workout_id, via="web")
             except Exception:
                 logger.exception("Removing workout %s for user %s failed", workout_id, user_id)
             return

@@ -10,7 +10,6 @@ same week.
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Optional
 
 from sqlmodel import Session, col, select
 
@@ -18,31 +17,14 @@ from app.core import clock
 from app.models.activity import Activity
 from app.models.plan_session import DAY_NAMES_HE, PlanSession, week_index
 from app.models.workout import STATUS_SENT, StoredWorkout
-from app.services.achievements import sport_family
+from app.models.workout_result import WorkoutResult
+from app.services import workout_log
 from app.services.plan_view import active_plans, discipline_label
+from app.services.workout_changes import difference, origin_of, recent_changes, size_of
+from app.services.workout_match import activity_family
 from app.services.workouts import scheduled_between
 
-# Garmin activity types for sports sport_family() does not group.
-OTHER_FAMILIES = {
-    "walking": {"walking", "casual_walking", "speed_walking"},
-    "hiking": {"hiking"},
-    "yoga": {"yoga"},
-    "hiit": {"hiit"},
-    "mobility": {"mobility", "stretching"},
-    "cardio": {"indoor_cardio", "elliptical", "stair_climbing", "indoor_rowing", "rowing"},
-}
-
 PLANNED, DONE, MISSED = "planned", "done", "missed"
-
-
-def activity_family(activity_type: Optional[str]) -> Optional[str]:
-    family = sport_family(activity_type)
-    if family:
-        return family
-    for name, types in OTHER_FAMILIES.items():
-        if activity_type in types:
-            return name
-    return activity_type
 
 
 def week_start(day: date) -> date:
@@ -56,6 +38,30 @@ class DayPlan:
     done: list[Activity] = field(default_factory=list)
     planned: list[tuple[StoredWorkout, str]] = field(default_factory=list)  # (workout, planned/done/missed)
     template: list[tuple[PlanSession, str]] = field(default_factory=list)  # (session, discipline)
+    # The workout log's answer, by planned workout: what fulfilled it, on any
+    # day. None while the log is closed for this athlete.
+    fulfilled: dict[int, Activity] | None = None
+
+    def fulfilled_by(self, workout: StoredWorkout, unmatched: list[Activity]) -> Activity | None:
+        """The activity to show for a done workout, taken off `unmatched` when it is this day's."""
+        if self.fulfilled is not None:
+            match = self.fulfilled.get(workout.id)
+        else:
+            match = next((a for a in unmatched if activity_family(a.activity_type) == workout.sport), None)
+        if match in unmatched:
+            unmatched.remove(match)
+        return match
+
+
+def _fulfilled(session: Session, user_id: int, planned: list[StoredWorkout]) -> dict[int, Activity] | None:
+    if not workout_log.checks_open_for(session, user_id):
+        return None
+    rows = session.exec(
+        select(WorkoutResult.workout_id, Activity)
+        .join(Activity, col(Activity.id) == col(WorkoutResult.activity_id))
+        .where(WorkoutResult.user_id == user_id, col(WorkoutResult.workout_id).in_([w.id for w in planned]))
+    ).all()
+    return dict(rows)
 
 
 def week_schedule(session: Session, user_id: int, week_offset: int = 0) -> list[DayPlan]:
@@ -76,8 +82,16 @@ def week_schedule(session: Session, user_id: int, week_offset: int = 0) -> list[
     for activity in activities:
         days[activity.start_time.date()].done.append(activity)
 
-    for workout in scheduled_between(session, user_id, first, last):
+    planned = scheduled_between(session, user_id, first, last)
+    fulfilled = _fulfilled(session, user_id, planned)
+    for workout in planned:
         day = days[workout.scheduled_for]
+        day.fulfilled = fulfilled
+        if fulfilled is not None:
+            # Until the week is over there is still time to do it.
+            state = DONE if workout.id in fulfilled else MISSED if last < today else PLANNED
+            day.planned.append((workout, state))
+            continue
         families_done = {activity_family(a.activity_type) for a in day.done}
         if workout.sport in families_done:
             state = DONE
@@ -100,7 +114,29 @@ def week_schedule(session: Session, user_id: int, week_offset: int = 0) -> list[
 def schedule_as_dict(session: Session, user_id: int, week_offset: int = 0) -> dict:
     """The same week, for the coach."""
     week = week_schedule(session, user_id, week_offset)
+    detailed = workout_log.checks_open_for(session, user_id)
+    results = workout_log.results_for(session, user_id, [a.id for d in week for a in d.done]) if detailed else {}
+
+    def log(activity: Activity) -> dict:
+        """Planned and performed side by side; "extra" is a workout that wasn't in the plan."""
+        if not detailed:
+            return {}
+        told = workout_log.comparison(results.get(activity.id))
+        return {"activity_id": activity.id, "against_plan": told or "extra"}
+
+    def plan(workout: StoredWorkout) -> dict:
+        return {"proposed_size": size_of(workout.spec), **origin_of(session, workout)} if detailed else {}
+
+    changes = {"changes_last_14_days": [
+        {
+            "workout_id": c.workout_id, "name": c.before["name"], "what": c.kind, "by": c.actor,
+            "on": clock.utc_to_local_date(c.at).isoformat(), "replaced_by": c.replaced_by, "reason": c.reason,
+            "changed": difference(c.before, c.after) if c.kind in ("edited", "moved") else [],
+        }
+        for c in recent_changes(session, user_id, clock.now_utc() - timedelta(days=14))
+    ]} if detailed else {}
     return {
+        **changes,
         "week_starts": week[0].day.isoformat(),
         "days": [
             {
@@ -112,6 +148,7 @@ def schedule_as_dict(session: Session, user_id: int, week_offset: int = 0) -> di
                         "name": a.activity_name,
                         "minutes": round((a.duration_seconds or 0) / 60),
                         "km": round((a.distance_meters or 0) / 1000, 2) or None,
+                        **log(a),
                     }
                     for a in d.done
                 ],
@@ -122,6 +159,7 @@ def schedule_as_dict(session: Session, user_id: int, week_offset: int = 0) -> di
                         "name": w.name,
                         "on_watch": w.status == STATUS_SENT,
                         "state": state,
+                        **plan(w),
                     }
                     for w, state in d.planned
                 ],

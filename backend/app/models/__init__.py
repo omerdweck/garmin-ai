@@ -37,3 +37,5 @@ from app.models.user_avatar import UserAvatar  # noqa: F401
 from app.models.web_auth import AuthToken, WebSession, WebSignup  # noqa: F401
 from app.models.widget_key import WidgetKey  # noqa: F401
 from app.models.workout import StoredWorkout  # noqa: F401
+from app.models.workout_change import WorkoutChange  # noqa: F401
+from app.models.workout_result import WorkoutResult  # noqa: F401

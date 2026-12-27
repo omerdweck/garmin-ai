@@ -13,6 +13,9 @@ const TARGET_START: Record<string, WorkoutTarget> = {
   power_ftp_pct: { type: "power_ftp_pct", low: 70, high: 80 }, cadence: { type: "cadence", low: 80, high: 90 },
 };
 
+// Pace is stored per km in every sport; swimmers think in 100 m.
+const SWIM_PACE_START: WorkoutTarget = { type: "pace", low: 1050, high: 1150 };
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** "5:30" or "5" (minutes). NaN when it is neither. */
 function seconds(text: string): number {
@@ -54,6 +57,10 @@ function Timed({ step, detail, onChange }: { step: TimedStep; detail: WorkoutDet
   const target = step.target ?? { type: "none" };
   const aim = (changes: Partial<WorkoutTarget>) => onChange({ ...step, target: { ...target, ...changes } });
   const pace = target.type === "pace";
+  const swim = detail.sport === "swimming";
+  const per = pace && swim ? 10 : 1;
+  const shown = (v: number | null | undefined) => (v == null ? v : v / per);
+  const stored = (v: number | null) => (v == null ? v : v * per);
   return (
     <>
       <Pick label="סוג" value={step.kind} options={Object.entries(KINDS)} onChange={(kind) => onChange({ ...step, kind: kind as TimedStep["kind"] })} />
@@ -63,12 +70,12 @@ function Timed({ step, detail, onChange }: { step: TimedStep; detail: WorkoutDet
       />
       {step.end === "time" && <Value key="s" time label="דקות" value={step.seconds} onChange={(v) => onChange({ ...step, seconds: v })} />}
       {step.end === "distance" && <Value key="m" label="מטרים" value={step.meters} onChange={(v) => onChange({ ...step, meters: v })} />}
-      {detail.targets.length > 1 && <Pick label="יעד" value={target.type} options={detail.targets.map((t) => [t, TARGETS[t] ?? t])} onChange={(t) => onChange({ ...step, target: TARGET_START[t] ?? { type: t } })} />}
+      {detail.targets.length > 1 && <Pick label="יעד" value={target.type} options={detail.targets.map((t) => [t, swim && t === "pace" ? "קצב ל־100 מ׳" : TARGETS[t] ?? t])} onChange={(t) => onChange({ ...step, target: swim && t === "pace" ? SWIM_PACE_START : TARGET_START[t] ?? { type: t } })} />}
       {target.type === "heart_rate_zone" && <Pick label="אזור" value={String(target.zone ?? 2)} options={[1, 2, 3, 4, 5].map((z) => [String(z), String(z)])} onChange={(z) => aim({ zone: Number(z) })} />}
       {target.type !== "none" && target.type !== "heart_rate_zone" && (
         <>
-          <Value key={`l${target.type}`} time={pace} label={pace ? "מהיר" : "מ־"} value={target.low} onChange={(low) => aim({ low })} />
-          <Value key={`h${target.type}`} time={pace} label={pace ? "איטי" : "עד"} value={target.high} onChange={(high) => aim({ high })} />
+          <Value key={`l${target.type}`} time={pace} label={pace ? "מהיר" : "מ־"} value={shown(target.low)} onChange={(low) => aim({ low: stored(low) })} />
+          <Value key={`h${target.type}`} time={pace} label={pace ? "איטי" : "עד"} value={shown(target.high)} onChange={(high) => aim({ high: stored(high) })} />
         </>
       )}
     </>

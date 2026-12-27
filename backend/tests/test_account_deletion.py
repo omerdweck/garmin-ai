@@ -14,6 +14,8 @@ from app.models.feedback import Feedback
 from app.models.metric_alert import MetricAlert, MetricBaseline
 from app.models.widget_key import WidgetKey
 from app.models.workout import StoredWorkout
+from app.models.workout_change import WorkoutChange
+from app.models.workout_result import WorkoutResult
 from app.models.athlete_profile import AthleteProfile, CoachNote
 from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry
 from app.models.chat_message import ChatMessage
@@ -41,7 +43,7 @@ from app.services.signup_control import is_approved
 
 def _fill_every_table(session, make_activity, user):
     """One row in every user-owned table, including the child tables."""
-    make_activity(user)
+    activity = make_activity(user)
     session.add(DailyMetric(user_id=user.id, date=date.today()))
     session.add(ChatMessage(user_id=user.id, role="user", content="hi"))
     session.add(CoachEvent(user_id=user.id, kind="post_workout", key="post_workout:1"))
@@ -50,7 +52,13 @@ def _fill_every_table(session, make_activity, user):
     session.add(CoachNote(user_id=user.id, text="מעדיף בוקר"))
     session.add(Achievement(user_id=user.id, key="first:running"))
     session.add(MetricAlert(user_id=user.id, rule="rhr_high", started_on=date.today(), last_seen_on=date.today()))
-    session.add(StoredWorkout(user_id=user.id, sport="yoga", name="Flow", spec={"sport": "yoga"}))
+    workout = StoredWorkout(user_id=user.id, sport="yoga", name="Flow", spec={"sport": "yoga"})
+    session.add(workout)
+    session.flush()
+    session.add(WorkoutChange(user_id=user.id, workout_id=workout.id, kind="created", actor="coach", via="chat"))
+    session.add(WorkoutResult(
+        user_id=user.id, activity_id=activity.id, workout_id=workout.id, method="same_day", rules_version=1,
+    ))
     session.add(MetricBaseline(
         user_id=user.id, metric="avg_hrv", mean=50, std=4, samples=28,
         window_start=date.today(), window_end=date.today(),

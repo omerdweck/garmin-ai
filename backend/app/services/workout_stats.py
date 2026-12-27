@@ -14,7 +14,8 @@ including the year the history import brought in, so Fitness/Fatigue can
 be drawn without a single extra request. Manually entered workouts have no
 Garmin load; they get an estimate from duration and how hard they felt
 (manual_activity.estimated_load), flagged on the row so it is never shown
-as a measurement.
+as a measurement. So do workouts the watch recorded without a load figure,
+from duration and heart rate: counted as zero they would read as rest.
 """
 
 from collections import defaultdict
@@ -22,11 +23,11 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.models.activity import SOURCE_MANUAL, Activity
 from app.services.achievements import SPORT_FAMILIES
-from app.services.manual_activity import estimated_load
+from app.services.manual_activity import effort_from_heart_rate, estimated_load
 
 # The tab's sports. Achievements know four families; the dashboard also
 # separates walking from everything else, as in the video.
@@ -79,7 +80,7 @@ class Row:
     distance_m: float
     elevation_m: float
     load: float
-    # True when `load` is our estimate for a manual workout, not Garmin's figure.
+    # True when `load` is our estimate, not Garmin's figure.
     estimated: bool = False
 
 
@@ -87,11 +88,16 @@ def _num(value) -> float:
     return float(value) if isinstance(value, (int, float)) else 0.0
 
 
+def _highest_heart_rate(session: Session, user_id: int) -> Optional[float]:
+    return session.exec(select(func.max(Activity.max_heart_rate)).where(Activity.user_id == user_id)).one()
+
+
 def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
     """Every workout between start and end, inclusive, as plain numbers."""
     activities = session.exec(
         select(Activity.start_time, Activity.activity_type, Activity.duration_seconds,
-               Activity.distance_meters, Activity.raw_json, Activity.source, Activity.perceived_effort)
+               Activity.distance_meters, Activity.raw_json, Activity.source, Activity.perceived_effort,
+               Activity.avg_heart_rate)
         .where(
             Activity.user_id == user_id,
             Activity.start_time >= start,
@@ -99,10 +105,15 @@ def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
         )
     ).all()
     rows = []
-    for start_time, activity_type, duration, distance, raw, source, effort in activities:
+    max_hr = None
+    for start_time, activity_type, duration, distance, raw, source, effort, avg_hr in activities:
         raw = raw or {}
         seconds = _num(duration)
-        estimated = source == SOURCE_MANUAL
+        measured = raw.get("activityTrainingLoad")
+        estimated = source == SOURCE_MANUAL or not isinstance(measured, (int, float))
+        if estimated and source != SOURCE_MANUAL and avg_hr:
+            max_hr = max_hr or _highest_heart_rate(session, user_id)
+            effort = effort_from_heart_rate(avg_hr, max_hr)
         rows.append(Row(
             day=start_time.date(),
             sport=dashboard_sport(activity_type),
@@ -110,7 +121,7 @@ def _rows(session: Session, user_id: int, start: date, end: date) -> list[Row]:
             seconds=seconds,
             distance_m=_num(distance),
             elevation_m=_num(raw.get("elevationGain")),
-            load=estimated_load(seconds, effort) if estimated else _num(raw.get("activityTrainingLoad")),
+            load=estimated_load(seconds, effort) if estimated else _num(measured),
             estimated=estimated,
         ))
     return rows

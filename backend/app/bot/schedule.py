@@ -25,7 +25,7 @@ from app.models.plan_session import DAY_NAMES_HE, week_index
 from app.models.workout import STATUS_DRAFT, STATUS_PLANNED, STATUS_REMOVED, STATUS_SENT
 from app.services.activity_view import type_label
 from app.services.plan_view import active_plans, day_label, discipline_label
-from app.services.schedule import DONE, MISSED, activity_family, week_schedule
+from app.services.schedule import DONE, MISSED, week_schedule
 from app.services.workout_schema import estimated_seconds, parse_workout
 from app.services.workout_view import SPORT_LABELS, describe
 from app.services.workouts import (
@@ -76,10 +76,10 @@ def format_schedule(week) -> str:
         unmatched = list(day.done)
         for workout, state in day.planned:
             if state == DONE:
-                match = next((a for a in unmatched if activity_family(a.activity_type) == workout.sport), None)
-                if match is not None:
-                    unmatched.remove(match)
-                done_count += 1
+                match = day.fulfilled_by(workout, unmatched)
+                # One done on another day is counted there, as the activity it is.
+                if match is None or match.start_time.date() == day.day:
+                    done_count += 1
             elif state != MISSED:
                 planned_count += 1
             items.append(_planned_line(workout, state))

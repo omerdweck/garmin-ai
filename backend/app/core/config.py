@@ -277,6 +277,11 @@ class Settings(BaseSettings):
     def workout_upload_sport_set(self) -> set[str]:
         return {s.strip() for s in self.workout_upload_sports.split(",") if s.strip()}
 
+    # Workout checks: "you planned 5 km and ran 6". Every workout is matched
+    # and checked for everyone; this decides who sees the result. Closed by
+    # default: the owner (admin_chat_id) sees it first, on real workouts.
+    workout_checks_open: bool = False
+
     # --- Concurrency ------------------------------------------------------
     # How many coach conversations the bot runs at the same time (the
     # website's run in worker_chat, CELERY_CHAT_CONCURRENCY). Each holds a

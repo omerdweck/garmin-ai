@@ -1,12 +1,13 @@
 """
 The message after a workout.
 
-Three parts, each from the cheapest source that can produce it:
+Four parts, each from the cheapest source that can produce it:
   1. the workout's numbers      - format_activity_detail, Python, exact
-  2. a short coaching paragraph - Claude, given facts and told not to repeat them
-  3. rewards and new records    - Python templates (achievements.py, records.py)
+  2. how it went against the plan - workout_check's verdict, in Python templates
+  3. a short coaching paragraph - Claude, given facts and told not to repeat them
+  4. rewards and new records    - Python templates (achievements.py, records.py)
 
-If Claude is unavailable, parts 1 and 3 still go out: a finished workout
+If Claude is unavailable, the others still go out: a finished workout
 deserves an answer even when the AI does not have one.
 """
 
@@ -27,13 +28,18 @@ from app.core.claude_client import (
     generate_post_workout_note,
 )
 from app.models.activity import SOURCE_GARMIN, Activity
-from app.models.coach_event import KIND_POST_WORKOUT, CoachEvent
+from app.models.coach_event import KIND_POST_WORKOUT, STATUS_PENDING, CoachEvent
 from app.models.plan_session import DAY_KEYS, week_index
 from app.models.user import User
 from app.services.achievements import award_for_activity, format_achievements, sport_family
 from app.services.activity_view import format_activity_detail
 from app.services.coach_events import record_event, register_composer
 from app.services.records import format_broken_records
+from app.services import readiness, workout_log
+from app.services.activity_detail import is_current
+from app.services.workout_result_text import format_next, format_result
+from app.services.workout_schema import parse_workout
+from app.services.workout_view import describe
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +47,10 @@ logger = logging.getLogger(__name__)
 # the first sync after linking pulls the last twenty - and "great run!" about
 # a run from two weeks ago is noise, not coaching.
 FRESH_FOR = timedelta(hours=36)
+
+# How long the message waits for the laps, which come from Garmin separately.
+# Without them there is no saying how each repetition went.
+DETAIL_WAIT = timedelta(minutes=10)
 
 # Plan disciplines, matched to the sport family of the workout.
 FAMILY_TO_DISCIPLINE = {"running": "running", "cycling": "cycling", "swimming": "swimming", "strength": "strength"}
@@ -154,6 +164,19 @@ def workout_facts(session: Session, activity: Activity, earned: list[dict]) -> d
     }
 
 
+def waits_for_detail(session: Session, event: Optional[CoachEvent]) -> bool:
+    """True while a planned workout's laps are still on their way and worth waiting for."""
+    if event is None or event.kind != KIND_POST_WORKOUT or event.status != STATUS_PENDING:
+        return False
+    if clock.now_utc() - clock.utc_to_local(event.created_at) > DETAIL_WAIT:
+        return False
+    activity = session.get(Activity, (event.payload or {}).get("activity_id"))
+    if activity is None or is_current(activity.detail) or not workout_log.checks_open_for(session, event.user_id):
+        return False
+    result = workout_log.results_for(session, event.user_id, [activity.id]).get(activity.id)
+    return result is not None and result.workout_id is not None
+
+
 @register_composer(KIND_POST_WORKOUT, uses_ai=True)
 def compose_post_workout(session: Session, user: User, event: CoachEvent) -> Optional[str]:
     activity = session.get(Activity, (event.payload or {}).get("activity_id"))
@@ -162,14 +185,34 @@ def compose_post_workout(session: Session, user: User, event: CoachEvent) -> Opt
 
     earned = (event.payload or {}).get("achievements") or []
     parts = [format_activity_detail(activity)]
+    facts = workout_facts(session, activity, earned)
+
+    upcoming = None
+    if workout_log.checks_open(user.telegram_chat_id):
+        # Again, now that the laps are here.
+        result = workout_log.evaluate_safely(session, activity)
+        upcoming = workout_log.next_approved(session, user.id, activity.start_time)
+        verdict = format_result(result, activity, has_plan=upcoming is not None)
+        if verdict:
+            parts.append(verdict)
+        facts["against_plan"] = workout_log.comparison(result) or "extra"
+        if upcoming is not None:
+            workout = parse_workout(upcoming.spec)[0]
+            facts["next_workout"] = {
+                **clock.describe_day(upcoming.scheduled_for), "name": upcoming.name,
+                "content": describe(workout) if workout else None,
+            }
+            facts["readiness_today"] = readiness.snapshot(session, user.id, clock.today())
 
     try:
-        note = generate_post_workout_note(session, user, workout_facts(session, activity, earned))
+        note = generate_post_workout_note(session, user, facts)
     except (ClaudeNotConfiguredError, ClaudeAuthError, ClaudeOutOfCreditError, ClaudeUnavailableError) as exc:
         logger.warning("Post-workout note without AI for user %s - %s", user.id, type(exc).__name__)
         note = None
     if note:
         parts.append(note)
+    if upcoming is not None:
+        parts.append(format_next(upcoming))
 
     rewards = format_achievements(earned)
     if rewards:

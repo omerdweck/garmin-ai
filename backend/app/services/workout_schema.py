@@ -9,7 +9,8 @@ rejected here with a message the coach can act on, so nothing broken is
 ever stored - let alone sent to someone's watch.
 
 Units, everywhere:
-    pace    seconds per km ("low" is the faster end)
+    pace    seconds per km ("low" is the faster end) - swimming too, though it
+            is shown per 100 m: 1:45/100 m is 1050
     power   watts, or percent of FTP for power_ftp_pct
     time    seconds;  distance  metres;  weight  kilograms
 """
@@ -34,7 +35,7 @@ ALLOWED_TARGETS = {
     "walking": {"none", "pace", "heart_rate_zone", "heart_rate", "cadence"},
     "hiking": {"none", "pace", "heart_rate_zone", "heart_rate"},
     "cycling": {"none", "power", "power_ftp_pct", "heart_rate_zone", "heart_rate", "cadence"},
-    "swimming": {"none"},
+    "swimming": {"none", "pace"},
     "strength": {"none"},
     "hiit": {"none", "heart_rate_zone"},
     "yoga": {"none"},
@@ -45,7 +46,7 @@ ALLOWED_ENDS = {
     **{s: {"time", "distance", "lap_button"} for s in ("running", "walking", "hiking", "cycling", "swimming")},
     **{s: {"time", "lap_button"} for s in ("strength", "hiit", "yoga", "mobility", "cardio")},
 }
-PACE_RANGE = {"running": (150, 900), "walking": (300, 1500), "hiking": (300, 1800)}
+PACE_RANGE = {"running": (150, 900), "walking": (300, 1500), "hiking": (300, 1800), "swimming": (600, 2400)}
 CADENCE_RANGE = {"running": (120, 230), "walking": (60, 160), "cycling": (40, 140)}
 
 MAX_STEP_SECONDS = 4 * 3600
@@ -60,7 +61,7 @@ class Target(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["none", "pace", "heart_rate_zone", "heart_rate", "power", "power_ftp_pct", "cadence"] = "none"
-    low: Optional[float] = Field(default=None, description="Lower bound (for pace: the FASTER end, s/km)")
+    low: Optional[float] = Field(default=None, description="Lower bound (for pace: the FASTER end, s/km; swimming too: 1:45/100m = 1050)")
     high: Optional[float] = Field(default=None, description="Upper bound (for pace: the SLOWER end, s/km)")
     zone: Optional[int] = Field(default=None, description="Heart-rate zone 1-5, for heart_rate_zone only")
 

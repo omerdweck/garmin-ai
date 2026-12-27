@@ -32,7 +32,7 @@ from app.services import manual_activity as manual
 from app.services import workouts as workout_service
 from app.services.activity_view import type_label
 from app.services.plan_view import day_label, discipline_label
-from app.services.schedule import DONE, MISSED, activity_family, week_schedule
+from app.services.schedule import DONE, MISSED, week_schedule
 from app.services.workout_files import FORMATS, FileError, available_formats
 from app.services.workout_schema import ALLOWED_ENDS, ALLOWED_TARGETS, estimated_seconds, parse_workout
 from app.services.workout_stats import dashboard_sport
@@ -97,9 +97,7 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
         for workout, state in day.planned:
             match = None
             if state == DONE:
-                match = next((a for a in unmatched if activity_family(a.activity_type) == workout.sport), None)
-                if match is not None:
-                    unmatched.remove(match)
+                match = day.fulfilled_by(workout, unmatched)
             emoji = SPORT_LABELS.get(workout.sport, ("🏅", ""))[0]
             planned.append({
                 "id": workout.id,
@@ -108,7 +106,8 @@ def schedule(session: Session, user_id: int, offset: int) -> dict:
                 "emoji": emoji,
                 "state": state,
                 # The activity that fulfilled it: what a tap on a done workout opens.
-                "activity": _done(match) if match is not None else None,
+                # Done on another day, it is listed there.
+                "activity": _done(match) if match is not None and match.start_time.date() == day.day else None,
                 "on_watch": workout.status == STATUS_SENT,
                 "can_send": (
                     state not in (DONE, MISSED)
@@ -344,7 +343,7 @@ def _kept_workout(session: Session, user_id: int, workout_id) -> StoredWorkout:
 
 def _to_watch(session: Session, user: User, row: StoredWorkout, day: date) -> str:
     try:
-        sent = workout_service.send_to_watch(session, user, row.id, day)
+        sent = workout_service.send_to_watch(session, user, row.id, day, via="web")
     except GarminRateLimitError:
         raise PlannerError("⏳ גרמין מגבילים כרגע את הבקשות. נסה שוב בעוד כמה דקות.")
     except GarminAuthError:
@@ -402,7 +401,7 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
         day = _pickable(p.get("date"))
         if row.status == STATUS_SENT:
             return _to_watch(session, user, row, day)  # moves the Garmin calendar entry too
-        workout_service.plan_workout(session, uid, row.id, day)
+        workout_service.plan_workout(session, uid, row.id, day, via="web")
         return f"📅 {row.name} עבר ל{day_label(day)}."
 
     if action == "workout_send":
@@ -429,7 +428,7 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
             raise PlannerError("היום של האימון הזה כבר עבר, ולכן אי אפשר לערוך אותו.")
         workout = _edited(row, p.get("spec"))
         try:
-            workout_service.edit_workout(session, user, row.id, workout)
+            workout_service.edit_workout(session, user, row.id, workout, via="web")
         except GarminRateLimitError:
             raise PlannerError("גרמין מגבילים כרגע את הבקשות, והאימון נשאר כמו שהיה. אפשר לנסות שוב בעוד כמה דקות.")
         except GarminAuthError:
@@ -443,12 +442,12 @@ def _act(session: Session, user: User, action: str, p: dict) -> str:
         row = _kept_workout(session, uid, p.get("workout_id"))
         if row.status == STATUS_SENT:
             try:
-                workout_service.remove_from_watch(session, user, row.id)
+                workout_service.remove_from_watch(session, user, row.id, via="web")
             except (GarminRateLimitError, GarminAuthError, GarminRequestError, workout_service.WorkoutNotFound):
                 logger.exception("Could not remove workout %s from Garmin", row.id)
                 raise PlannerError("לא הצלחתי להסיר את האימון מהלוח של Garmin. נסה שוב בעוד כמה דקות.")
             return "🗑 נמחק, גם מהשעון."
-        workout_service.discard_draft(session, uid, row.id)
+        workout_service.discard_draft(session, uid, row.id, via="web")
         return "🗑 נמחק."
 
     # Calories

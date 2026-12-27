@@ -37,7 +37,7 @@ WRITES = {
 # Tables it may not read at all, and columns it may not read in the others.
 UNREADABLE = {
     "activity_hour", "audit_event", "feedback", "garmin_token_handoff", "incident", "join_request",
-    "server_sample", "usage_event", "alembic_version",
+    "server_sample", "usage_event", "alembic_version", "workout_change",
 }
 UNREADABLE_COLUMNS = {
     ("garmin_account", "encrypted_token"),
