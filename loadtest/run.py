@@ -170,8 +170,15 @@ def switch(app: Path, changes: list) -> None:
     """Other code or other settings on the same, already filled, database. Same schema only."""
     say(f"switching to {app} {changes}")
     render(app, changes)
-    compose("build", "-q")
+    compose("build", "-q", quiet=True)
+    compose("unpause", "beat", check=False, quiet=True)
+    # Removed first: a recreate that fails half way leaves two websites answering.
+    compose("rm", "-s", "-f", *PYTHON, "caddy", "driver", "stub", "probe", quiet=True)
     compose("up", "-d", quiet=True)
+    wanted = json.loads((RUN / "compose.json").read_text())["services"]
+    for name in PYTHON:
+        running = json.loads(sh("docker", "inspect", container(name), "--format", "{{json .Config.Cmd}}", quiet=True))
+        assert running == wanted[name]["command"], f"{name} runs {running}"
     wait_until_answers()
     compose("pause", "beat", check=False, quiet=True)
 
@@ -286,6 +293,17 @@ def process_memory() -> dict:
     return out
 
 
+def container_memory() -> dict:
+    """The most each container ever used, against its limit, and how often the kernel had to kill."""
+    out = {}
+    for service in json.loads((RUN / "compose.json").read_text())["services"]:
+        lines = sh("docker", "exec", container(service), "sh", "-c", "cd /sys/fs/cgroup; cat memory.peak memory.max; grep '^oom_kill ' memory.events",
+                   check=False, quiet=True).split()
+        if len(lines) == 4 and lines[1] != "max":
+            out[service] = {"peak_mb": round(int(lines[0]) / 2**20), "limit_mb": round(int(lines[1]) / 2**20), "killed": int(lines[3])}
+    return out
+
+
 # --- the measurements ------------------------------------------------------------------
 
 
@@ -340,7 +358,7 @@ def bursts(args, only=None, but=()) -> dict:
             # A tenth of the time, so the shape is measured in minutes; times ten is the real wait.
             ("coach 200, 1.5 s an answer", {"claude_latency": 1.5}, ("chat", "--count", 200, "--limit", 900))]
     for name, control, command in plan:
-        if name in but or (only and name not in only):
+        if name in but or (only and name not in only) or args.only not in name:
             continue
         say(name)
         clean_slate(**control)
@@ -354,20 +372,28 @@ def bursts(args, only=None, but=()) -> dict:
 
 
 def scheduled(args) -> dict:
-    """The 08:00 sync and an hour in which everybody wants a summary, as the schedule itself starts them. Real time: about 27 minutes each."""
-    out = {}
-    say("08:00: every member's sync")
+    """A morning: everybody's sync at 08:00 and, five minutes later, everybody's summary. Real time: about half an hour."""
+    say("08:00 sync of every member, 08:05 summary for every member")
     clean_slate(new_workout=True)
-    began = time.time()
+    before = sql("SELECT coalesce(max(id), 0) AS n FROM usage_event")[0]["n"]
+    out, marks = {}, {"sync": time.time()}
+
+    def summaries() -> None:
+        time.sleep(300)
+        marks["summaries"] = time.time()
+        sql("UPDATE \"user\" SET daily_summary_hour = extract(hour FROM now() AT TIME ZONE 'Asia/Jerusalem')")
+        probe("run", "dispatch_daily_summaries")
+        out["summaries"] = follow(marks["summaries"], f"SELECT count(*) AS n FROM usage_event WHERE kind = 'daily_summary' AND id > {before}", args.members, "claude")
+
+    second = threading.Thread(target=summaries)
+    second.start()
     probe("run", "sync_all_linked_accounts")
-    out["morning sync"] = follow(began, "SELECT count(*) AS n FROM garmin_account WHERE last_sync_at > now() - interval '1 hour'", args.members, "garmin")
-    say("every member's daily summary in one hour")
-    clean_slate()
-    sql("UPDATE \"user\" SET daily_summary_hour = extract(hour FROM now() AT TIME ZONE 'Asia/Jerusalem')")
-    before = sql("SELECT count(*) AS n FROM usage_event WHERE kind = 'daily_summary'")[0]["n"]
-    began = time.time()
-    probe("run", "dispatch_daily_summaries")
-    out["summaries"] = follow(began, f"SELECT count(*) - {before} AS n FROM usage_event WHERE kind = 'daily_summary'", args.members, "claude")
+    out["morning sync"] = follow(marks["sync"], "SELECT count(*) AS n FROM garmin_account WHERE last_sync_at > now() - interval '2 hours'", args.members, "garmin")
+    second.join()
+    out["summaries written before that member's sync"] = sql(
+        "SELECT count(*) AS n FROM usage_event e JOIN garmin_account g USING (user_id) "
+        f"WHERE e.kind = 'daily_summary' AND e.id > {before} AND e.created_at < g.last_sync_at")[0]["n"]
+    print("summaries written before that member's sync:", out["summaries written before that member's sync"])
     sql('UPDATE "user" SET daily_summary_hour = NULL')
     return out
 
@@ -512,10 +538,40 @@ def failures(args) -> dict:
     return out
 
 
+def full(args) -> dict:
+    """Redis at its memory limit: what still works for a member, and does it mend itself?"""
+    say("Redis is full")
+    clean_slate(claude_latency=2)
+    limit = int(compose("exec", "-T", "probe", "python", "-c",
+                        "from app.services.sync_lock import _redis; print(_redis().config_get('maxmemory')['maxmemory'])", quiet=True))
+    if not limit:
+        print("this version sets no limit")
+        return {"limit": 0}
+    fill = ("from app.services.sync_lock import _redis\nr=_redis(); n=0\n"
+            "for size in (100000, 1000, 50):\n"
+            "    try:\n        while True: r.set(f'ballast:{n}', 'x'*size); n+=1\n    except Exception as e: print(size, n, e)")
+    out = {"limit_mb": limit / 2**20, "one_health_day_kb": None}
+    for when in ("before", "full", "emptied"):
+        if when == "full":
+            print(compose("exec", "-T", "probe", "python", "-c", fill, quiet=True))
+        if when == "emptied":
+            compose("exec", "-T", "probe", "python", "-c",
+                    "from app.services.sync_lock import _redis; r=_redis(); [r.delete(k) for k in r.scan_iter('ballast:*')]", quiet=True)
+            wait_until_answers()
+            time.sleep(10)
+        result = drive("full", "light", "--users", 5, "--seconds", 25, "--limit", 20, "--actions")
+        out[when] = {**summarize(result["rows"], 25), "messages": result["messages"], "waits": [[w[1], w[2]] for w in result["waits"]]}
+        print(when, json.dumps({k: out[when][k] for k in ("statuses", "messages", "waits")}, ensure_ascii=False))
+    out["worker_says"] = [line[-200:] for line in compose("logs", "--since", "80s", "--no-log-prefix", "worker", "worker_coach", check=False, quiet=True).splitlines()
+                          if "OOM command" in line or "Unrecoverable" in line][:5]
+    print(out["worker_says"])
+    return out
+
+
 def garmin_refuses() -> dict:
     """What one scheduled sync does to an account when Garmin answers with an error, before any retry."""
     out = {}
-    for mode in ("429", "data-429", "500", "hang"):
+    for mode in ("429", "data-429", "500", "401", "hang"):
         say(f"Garmin answers {mode} to a scheduled sync")
         clean_slate(garmin_mode=mode, garmin_latency=0.05)
         members = [11, 12, 13]
@@ -547,12 +603,18 @@ def garmin_refuses() -> dict:
 
 
 def flood(args) -> dict:
-    say("one member sends 50 requests at a time, without stopping")
-    clean_slate()
-    result = drive("flood", "flood", "--users", 10, "--seconds", 20, "--parallel", 50)
+    out = {}
+    for parallel in (50, 100):
+        say(f"one member sends {parallel} requests at a time, without stopping")
+        clean_slate()
+        out[parallel] = drive("flood", "flood", "--users", 10, "--seconds", 20, "--parallel", parallel)
+        flood_table(out[parallel])
+    return out
+
+
+def flood_table(result: dict) -> None:
     print(table(["", "others p50", "others p95", "others errors %", "flooder req/s", "flooder 429"], [
         [k, v["others"]["p50"], v["others"]["p95"], v["others"]["error_pct"], v["flooder"]["rps"], v["flooder"]["refused_429"]] for k, v in result.items()]))
-    return result
 
 
 def connect(args) -> dict:
@@ -589,7 +651,7 @@ def soak(args) -> dict:
 
 def main() -> None:
     measurements = {"isolated": lambda a: isolated(), "ladder": ladder, "bursts": bursts, "logins": logins, "queues": queues, "scheduled": scheduled, "crowd": crowd, "rate": rate, "garmin": garmin,
-                    "failures": failures, "refuses": lambda a: garmin_refuses(), "flood": flood, "connect": connect, "soak": soak}
+                    "failures": failures, "full": full, "refuses": lambda a: garmin_refuses(), "flood": flood, "connect": connect, "soak": soak}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["up", "switch", "down", "stop", "official", *measurements])
     parser.add_argument("--app", type=Path, default=HERE.parent)
@@ -599,6 +661,7 @@ def main() -> None:
     parser.add_argument("--set", action="append", default=[], metavar="SERVICE.KEY=VALUE",
                         help="change one setting of the application's compose file, e.g. worker_coach.mem_limit=600m")
     parser.add_argument("--steps", default="10,25,50,100,200")
+    parser.add_argument("--only", default="", help="for queues and logins: just the ones whose name contains this, e.g. 'sync'")
     parser.add_argument("--hold", type=float, default=40)
     parser.add_argument("--soak", type=float, default=600)
     parser.add_argument("--soak-rps", type=float, default=15)
@@ -615,7 +678,7 @@ def main() -> None:
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
         if "Battery Power" in sh("pmset", "-g", "batt", check=False, quiet=True):
             print("WARNING: on battery. The processor is slower and closing the lid stops everything: not for official numbers.")
-    label = args.label or sh("git", "-C", app, "rev-parse", "--short", "HEAD").strip()
+    label = args.label or sh("git", "-C", app, "rev-parse", "--short", "HEAD", check=False, quiet=True).strip() or "unnamed"
     results = RUN / "results" / label
     results.mkdir(parents=True, exist_ok=True)
 
@@ -626,7 +689,7 @@ def main() -> None:
         slept = round(time.time() - clock - (time.clock_gettime(AWAKE) - awake), 1)
         if slept > 1:
             print(f"\nVOID: the computer slept for {slept} seconds during {name}. Run it again.")
-        result = {"slept_seconds": slept, "load_average": os.getloadavg(), "result": result}
+        result = {"slept_seconds": slept, "load_average": os.getloadavg(), "memory": container_memory(), "result": result}
         (results / f"{name}.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
 
     if args.command == "down":
