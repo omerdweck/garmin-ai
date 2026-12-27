@@ -82,6 +82,7 @@ ALLOWED = [
     "SELECT * FROM goal_race",
     # Which planned workouts were done. Read only: the worker writes them.
     "SELECT workout_id, activity_id FROM workout_result",
+    "SELECT * FROM training_program",
     "INSERT INTO user_avatar (user_id, initials, updated_at) VALUES (1, 'OD', now())",
     "UPDATE user_avatar SET initials = 'AB' WHERE user_id = 1",
     # Connecting Garmin: drop a sealed token in for the worker.
@@ -97,6 +98,7 @@ ALLOWED = [
 
 FORBIDDEN = [
     "DELETE FROM workout_result",
+    "UPDATE training_program SET status = 'active'",
     "SELECT * FROM workout_change",
     """UPDATE "user" SET gender_garmin = 'male'""",
     "INSERT INTO goal_race (user_id, name, race_date, distance_m, updated_at) VALUES (1, 'x', now(), 5000, now())",

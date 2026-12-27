@@ -34,7 +34,7 @@ from app.core.garmin_client import GarminAuthError, GarminRateLimitError, Garmin
 from app.models.chat_message import ChatMessage
 from app.models.user import User
 from app.models.workout import STATUS_DRAFT, STATUS_SENT, StoredWorkout
-from app.services import plan_view
+from app.services import plan_view, program_view, training_program
 from app.services import workouts as workout_service
 from app.services.coach_turn import CoachBusy
 from app.services.usage_limits import QuotaExceeded
@@ -172,6 +172,23 @@ def pending_cards(session: Session, user_id: int) -> list[dict]:
             }
         )
 
+    program = training_program.proposed(session, user_id)
+    if program is not None:
+        cards.append(
+            {
+                "kind": "plan",
+                "key": f"program:{program.id}",
+                "title": "תוכנית לפי מטרה שממתינה לאישור",
+                "text": program_view.describe(program),
+                "created_at": _utc_iso(program.created_at),
+                "proposal_id": str(program.id),
+                "buttons": [
+                    {"action": "program_approve", "label": "אישור"},
+                    {"action": "program_discard", "label": "ביטול"},
+                ],
+            }
+        )
+
     since = clock.now_utc() - timedelta(days=DRAFT_WORKOUT_DAYS)
     drafts = session.exec(
         select(StoredWorkout)
@@ -235,6 +252,7 @@ CARD_ACTIONS = {
     "plan_approve", "plan_discard",
     "workout_save", "workout_send", "workout_discard",
     "week_all", "week_keep", "week_drop",
+    "program_approve", "program_discard",
 }
 # Between two workouts sent to Garmin in a row: one account, one address,
 # spread out like the scheduled sync and the bot's own "send the whole week".
@@ -322,6 +340,16 @@ def act_on_card(
         if plan_view.discard_pending(session, user_id) == 0:
             raise CardError("אין תוכנית שממתינה לאישור.")
         return "🗑 ההצעה נמחקה. התוכנית הקודמת שלך נשארה כמו שהיא."
+
+    if action in ("program_approve", "program_discard"):
+        program_id = int(proposal_id) if (proposal_id or "").isdigit() else 0
+        if action == "program_discard":
+            if not training_program.reject(session, user_id, program_id):
+                raise CardError("ההצעה הזו כבר טופלה - אולי בטלגרם.")
+            return "🗑 ההצעה בוטלה. אפשר לכתוב למאמן מה לשנות."
+        if training_program.approve(session, user_id, program_id) is None:
+            raise CardError("ההצעה הזו כבר טופלה - אולי בטלגרם.")
+        return "✅ יוצאים לדרך. השבוע הראשון כבר בלו״ז."
 
     if action in ("week_all", "week_keep", "week_drop"):
         rows = [

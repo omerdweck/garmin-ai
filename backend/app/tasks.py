@@ -38,6 +38,7 @@ from app.models.garmin_account import GarminAccount
 from app.models import notification as notification_kinds
 from app.models.plan_session import week_index
 from app.models.coach_event import CoachEvent
+from app.models.training_program import ACTIVE, TrainingProgram
 from app.models.user import User
 from app.models.web_auth import SIGNUP_PENDING, WebSignup
 from app.services.calorie_tracking import (
@@ -59,7 +60,8 @@ from app.services.post_workout import (
     waits_for_detail,
 )
 from app.services.records import format_broken_records
-from app.services import workout_log
+from app.services import weekly_review, workout_log
+from app.services.weekly_report import build_weekly_facts, format_weekly_facts
 from app.services import workouts as workout_service
 from app.services.sync_lock import release as release_sync_lock
 from app.services.sync_lock import user_sync_lock
@@ -118,6 +120,8 @@ SYNC_SOFT_LIMIT, SYNC_HARD_LIMIT = 240, 300
 BACKFILL_SOFT_LIMIT, BACKFILL_HARD_LIMIT = 900, 960
 SUMMARY_SOFT_LIMIT, SUMMARY_HARD_LIMIT = 150, 180
 SMALL_SOFT_LIMIT, SMALL_HARD_LIMIT = 60, 90
+# A sync, a summary and sometimes a new phase's week, one after the other.
+SATURDAY_SOFT_LIMIT, SATURDAY_HARD_LIMIT = 600, 660
 
 # The sync lock outlives the hard limit, so it can never expire while the
 # sync holding it is still running.
@@ -656,6 +660,65 @@ def send_weekly_summary_task(self, user_id: int) -> None:
             )
 
 
+def _summary_for_saturday(session: Session, user: User) -> Optional[str]:
+    """The weekly summary; without the AI, its numbers alone."""
+    if settings.is_claude_configured and not budget_exhausted(session):
+        try:
+            return generate_weekly_summary(session, user)
+        except Exception:
+            session.rollback()
+            logger.exception("Weekly summary failed for user %s; sending the numbers", user.id)
+    facts = build_weekly_facts(session, user.id)
+    return format_weekly_facts(facts) if facts["workouts"]["this_week"]["count"] else None
+
+
+@celery_app.task(soft_time_limit=SATURDAY_SOFT_LIMIT, time_limit=SATURDAY_HARD_LIMIT)
+def saturday_review_task(user_id: int) -> None:
+    """
+    For an athlete with a program: a sync, the week's summary, and next week.
+    Never retried as a whole: a second run would send the summary again. Each
+    part has its own way of going on without the AI or without Garmin.
+    """
+    today = clock.today()
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        program = weekly_review.program_of(session, user) if user else None
+        if program is None:
+            return
+        key = f"weekly_report:{today.isoformat()}"
+        if notifications.was_recorded(session, user_id, key):
+            return  # delivered already: the queue handed it over twice
+        _sync_before_review(session, user_id)
+        summary = _summary_for_saturday(session, user)
+        week, rows = weekly_review.prepare_week(session, user, program)
+        parts = [summary, weekly_review.week_text(week, rows) if week else weekly_review.FINISHED]
+        notify(
+            session, user, "\n\n".join(p for p in parts if p), kind=notification_kinds.KIND_WEEKLY_REPORT,
+            source_key=key, link=notifications.tab_link("workouts"),
+        )
+
+
+def _sync_before_review(session: Session, user_id: int) -> None:
+    """Today's workout counts too. Skipped when a sync just ran, and never in the way of the review."""
+    account = session.exec(select(GarminAccount).where(GarminAccount.user_id == user_id)).first()
+    if account is None or garmin_is_throttled():
+        return
+    synced = account.last_sync_at
+    if synced and clock.now_utc() - synced.replace(tzinfo=timezone.utc) < timedelta(hours=1):
+        return
+    lock = user_sync_lock(user_id, SYNC_LOCK_SECONDS)
+    if not lock.acquire(blocking=False):
+        return
+    try:
+        sync_user_garmin_data(session=session, user_id=user_id)
+        workout_log.evaluate_pending(session, user_id)
+    except Exception:
+        session.rollback()
+        logger.warning("No sync before the weekly review of user %s", user_id, exc_info=True)
+    finally:
+        release_sync_lock(lock)
+
+
 @celery_app.task(soft_time_limit=SMALL_SOFT_LIMIT, time_limit=SMALL_HARD_LIMIT)
 def dispatch_weekly_summaries() -> None:
     """
@@ -665,23 +728,40 @@ def dispatch_weekly_summaries() -> None:
     regardless of when individual users choose, because Beat wakes hourly
     anyway and a per-user schedule would have to be rebuilt on every change.
     """
-    if not settings.is_claude_configured:
-        logger.info("Skipping weekly summaries - ANTHROPIC_API_KEY is not configured")
-        return
-
     now = clock.now_local()
     weekday = week_index(now)
 
     with Session(engine) as session:
-        user_ids = session.exec(
-            select(User.id)
-            .join(GarminAccount, GarminAccount.user_id == User.id)
-            .where(
-                User.weekly_summary_day == weekday,
-                User.weekly_summary_hour == now.hour,
-                GarminAccount.disconnected_at.is_(None),
-            )
-        ).all()
+        # A program's week turns on Saturday, whatever day was chosen for the
+        # summary - and next week is prepared even with no AI.
+        on_program = {
+            u.id: u.weekly_summary_hour
+            for u in session.exec(
+                select(User).join(GarminAccount, GarminAccount.user_id == User.id)
+                .join(TrainingProgram, TrainingProgram.user_id == User.id)
+                .where(TrainingProgram.status == ACTIVE, GarminAccount.disconnected_at.is_(None))
+            ).all()
+            if workout_log.checks_open(u.telegram_chat_id)
+        }
+        if weekday == weekly_review.SATURDAY:
+            for index, (user_id, hour) in enumerate(on_program.items()):
+                if now.hour == (weekly_review.DEFAULT_HOUR if hour is None else hour):
+                    saturday_review_task.apply_async(args=[user_id], countdown=index * 5)
+
+        if not settings.is_claude_configured:
+            logger.info("Skipping weekly summaries - ANTHROPIC_API_KEY is not configured")
+            return
+        user_ids = [
+            user_id for user_id in session.exec(
+                select(User.id)
+                .join(GarminAccount, GarminAccount.user_id == User.id)
+                .where(
+                    User.weekly_summary_day == weekday,
+                    User.weekly_summary_hour == now.hour,
+                    GarminAccount.disconnected_at.is_(None),
+                )
+            ).all() if user_id not in on_program
+        ]
 
     for index, user_id in enumerate(user_ids):
         send_weekly_summary_task.apply_async(args=[user_id], countdown=index * 5)

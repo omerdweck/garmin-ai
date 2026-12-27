@@ -14,7 +14,7 @@ from app.tasks import send_daily_summary_task, send_weekly_summary_task
 
 AI_TASKS = {
     "app.tasks.send_daily_summary_task",
-    "app.tasks.send_weekly_summary_task",
+    "app.tasks.send_weekly_summary_task", "app.tasks.saturday_review_task",
     "app.tasks.deliver_coach_event_task",
 }
 

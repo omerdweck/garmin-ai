@@ -55,7 +55,8 @@ from app.services.anomalies import health_overview
 from app.services import readiness
 from app.services.workout_schema import parse_workout, search_exercises, tool_input_schema
 from app.services.workout_view import describe as describe_workout
-from app.services import coach_memory, workout_log
+from app.core.program_tools import PROGRAM_PROMPT, PROGRAM_TOOLS
+from app.services import coach_memory, training_history, training_program, workout_log
 from app.services.schedule import schedule_as_dict
 from app.services.workouts import can_send_to_watch, save_week, save_workout, scheduled_between, user_ftp
 from app.services import gender, goal_race
@@ -1244,6 +1245,9 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
     if name == "search_exercises":
         return json.dumps({"exercises": search_exercises(str((tool_input or {}).get("query", "")))}, ensure_ascii=False)
 
+    if name in {t["name"] for t in PROGRAM_TOOLS}:
+        return json.dumps(_program_tool(session, user, name, tool_input), ensure_ascii=False, default=str)
+
     if name == "get_waiting_proposals":
         return json.dumps(coach_memory.waiting_proposals(session, user.id), ensure_ascii=False, default=str)
 
@@ -1290,6 +1294,29 @@ def _load_history(session: Session, user_id: int) -> list[dict]:
     while history and history[0]["role"] == "assistant":
         history.pop(0)
     return history
+
+
+def _program_tool(session: Session, user: User, name: str, tool_input: dict) -> dict:
+    if not workout_log.checks_open(user.telegram_chat_id):
+        return {"error": "programs are not open to this athlete yet"}
+    if name == "get_training_history":
+        return training_history.history(
+            session, user.id, tool_input.get("by", "month"), tool_input.get("periods"), clock.today()
+        )
+    if name == "propose_training_program":
+        # Injected fields and the like are refused by the schema, not dropped.
+        try:
+            row = training_program.propose(session, user.id, tool_input)
+        except training_program.ProgramError as exc:
+            return {"saved": False, "errors": exc.errors[:20], "hint": "Nothing was saved. Fix these and call it again."}
+        return {
+            "saved": True, "status": "waiting_for_approval", "weeks": row.weeks, "starting_point": row.starting_point,
+            "athlete_sees": "The program below your reply, with one approval button.",
+        }
+    if name == "end_training_program":
+        return {"ended": training_program.end(session, user.id)}
+    found = {"active": training_program.active(session, user.id), "proposed": training_program.proposed(session, user.id)}
+    return {k: training_program.as_dict(v, clock.today()) if v else None for k, v in found.items()}
 
 
 MAX_DAYS_IN_WEEK_PROPOSAL = 13
@@ -1382,10 +1409,12 @@ def chat_with_coach(
     dated_message = f"[היום: {clock.day_name(now)}, {now.isoformat()}]\n{user_message}"
     messages: list[dict] = history + [{"role": "user", "content": dated_message}]
 
+    # Programs are open to some athletes first; the rest are sent what they always were.
+    programs = workout_log.checks_open(user.telegram_chat_id)
     system = [
         {
             "type": "text",
-            "text": COACH_SYSTEM_PROMPT,
+            "text": COACH_SYSTEM_PROMPT + (PROGRAM_PROMPT if programs else ""),
             # The system prompt + tool definitions are identical on every
             # request, so caching them turns the largest fixed part of the
             # input into a ~90% cheaper cache read.
@@ -1415,7 +1444,7 @@ def chat_with_coach(
             model=model_for("chat"),
             max_tokens=CHAT_MAX_TOKENS,
             system=system,
-            tools=TOOLS,
+            tools=TOOLS + PROGRAM_TOOLS if programs else TOOLS,
             messages=messages,
             output_config={"effort": "medium"},
             timeout=min(CLAUDE_TIMEOUT_SECONDS, max(LAST_CALL_SECONDS, left)),

@@ -348,6 +348,11 @@ function Bubble({ message }: { message: ChatMessage }) {
 
 // --- proposal cards ------------------------------------------------------------
 
+const PLAN_BUTTONS: { action: CardAction; label: string }[] = [
+  { action: "plan_approve", label: "אישור" },
+  { action: "plan_discard", label: "ביטול" },
+];
+
 function ProposalCard({ card, onDone, onLoggedOut, onOpen, onEdit }: {
   card: ChatCard; onDone(): void; onLoggedOut(): void;
   /** Shows the workout in full: beside the conversation, or in its sheet on a phone. */
@@ -388,8 +393,11 @@ function ProposalCard({ card, onDone, onLoggedOut, onOpen, onEdit }: {
           <h3 className="ct"><Icon name="bars" size={20} />{plain(card.title)}</h3>
           <div className="proposal-body"><Rich text={card.text} /></div>
           <div className="proposal-actions">
-            {button("plan_approve", "אישור", {}, "primary")}
-            {button("plan_discard", "ביטול")}
+            {(card.buttons ?? PLAN_BUTTONS).map(({ action, label }, i) => (
+              <Fragment key={action}>
+                {button(action, label, card.proposal_id ? { proposal_id: card.proposal_id } : {}, i === 0 ? "primary" : "")}
+              </Fragment>
+            ))}
           </div>
         </>
       )}

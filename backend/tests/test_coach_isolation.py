@@ -14,12 +14,15 @@ import pytest
 from sqlmodel import select
 
 from app.core.claude_client import TOOLS, _execute_tool
+from app.core.config import settings
+from app.core.program_tools import PROGRAM_TOOLS
 from app.models.athlete_profile import AthleteProfile, CoachNote
 from app.models.daily_metric import DailyMetric
 from app.models.meal_plan import MealPlan
 from app.models.metric_alert import MetricAlert, MetricBaseline
 from app.models.personal_record import PersonalRecord
 from app.models.training_plan import TrainingPlan
+from app.models.training_program import TrainingProgram
 from app.models.workout import STATUS_PLANNED, StoredWorkout
 
 SECRET = "OTHER-USERS-SECRET"
@@ -37,12 +40,15 @@ READ_TOOLS = {
     "get_readiness_today": {},
     "get_training_schedule": {},
     "get_waiting_proposals": {},
+    "get_training_history": {"by": "month", "periods": 13},
+    "get_training_program": {},
     "get_activity_splits": {"activity_id": 0},
 }
 
 
 @pytest.fixture
-def two_users(session, make_user, make_activity):
+def two_users(session, make_user, make_activity, monkeypatch):
+    monkeypatch.setattr(settings, "workout_checks_open", True)
     me = make_user()
     other = make_user(training_goal=SECRET, daily_calorie_target=2000)
 
@@ -62,6 +68,10 @@ def two_users(session, make_user, make_activity):
         user_id=other.id, metric=SECRET, mean=1234.5, std=1, samples=28,
         window_start=date.today(), window_end=date.today(),
     ))
+    session.add(TrainingProgram(
+        user_id=other.id, status="active", goal={"title": SECRET}, outline={"phases": []}, starting_point={}, template=[],
+        starts_on=date.today(), weeks=6,
+    ))
     session.commit()
     return me, other
 
@@ -69,7 +79,7 @@ def two_users(session, make_user, make_activity):
 def test_every_read_tool_is_covered():
     # A new read tool added to TOOLS without being added here would escape
     # the isolation check entirely - this makes that a failing test instead.
-    read_tools = {t["name"] for t in TOOLS if t["name"].startswith("get_")}
+    read_tools = {t["name"] for t in TOOLS + PROGRAM_TOOLS if t["name"].startswith("get_")}
     assert read_tools == set(READ_TOOLS)
 
 
