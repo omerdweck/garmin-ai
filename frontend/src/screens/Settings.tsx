@@ -18,6 +18,7 @@ import {
   type Settings as SettingsData,
   type SettingsAction,
 } from "../api";
+import { failureText } from "../errors";
 import { AvatarSettings } from "../components/AvatarSettings";
 import { Icon } from "../components/icons";
 import { plain } from "../format";
@@ -51,7 +52,7 @@ const VALUE_LABELS: Record<string, string> = {
   running: "ריצה", cycling: "אופניים", swimming: "שחייה", strength: "כוח", walking: "הליכה",
   hiking: "טיול רגלי", hiit: "HIIT", yoga: "יוגה", mobility: "מוביליטי", other: "אחר",
   beginner: "מתחיל", intermediate: "בינוני", advanced: "מתקדם",
-  sun: "ראשון", mon: "שני", tue: "שלישי", wed: "רביעי", thu: "חמישי", fri: "שישי", sat: "שבת",
+  sunday: "ראשון", monday: "שני", tuesday: "שלישי", wednesday: "רביעי", thursday: "חמישי", friday: "שישי", saturday: "שבת",
 };
 
 function show(value: unknown): string {
@@ -74,7 +75,7 @@ export function Settings({ name, email, onLoggedOut, onDeleted, onLogout, onTele
 
   const fail = (err: unknown) => {
     if (err instanceof LoggedOutError) return onLoggedOut();
-    setNotice("לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב.");
+    setNotice(failureText(err, "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב."));
   };
 
   useEffect(() => {

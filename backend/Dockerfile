@@ -13,6 +13,12 @@ COPY app ./app
 COPY alembic.ini .
 COPY alembic ./alembic
 
+# Nothing here needs root, and the code stays root's: a break-in can't
+# rewrite the app it broke into. The home directory is for libraries that
+# insist on one.
+RUN useradd --uid 10001 --create-home app
+USER app
+
 # Development default. The production compose file overrides `command`,
 # since a file watcher restarting the app mid-deploy is an outage, not a
 # feature.

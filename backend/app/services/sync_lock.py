@@ -20,7 +20,7 @@ from typing import Optional
 import redis
 from redis.exceptions import LockError
 
-from app.core.config import settings
+from app.core.redis_client import connect
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ _client: Optional[redis.Redis] = None
 def _redis() -> redis.Redis:
     global _client
     if _client is None:
-        _client = redis.Redis(host=settings.redis_host, port=settings.redis_port, db=0)
+        _client = connect()
     return _client
 
 
@@ -43,8 +43,8 @@ def user_sync_lock(user_id: int, timeout_seconds: int):
 
 
 # How long the coach lock may live if its holder dies without releasing it.
-# Must outlast the slowest real turn: up to MAX_TOOL_ROUNDS + 1 Claude calls
-# of up to 120 seconds each is 22 minutes. A normal turn holds it 10-30 s.
+# Far beyond the slowest real turn, which ends itself after about five minutes
+# (TURN_SECONDS in core/claude_client.py). A normal turn holds it 10-30 s.
 COACH_LOCK_TIMEOUT_SECONDS = 25 * 60
 
 

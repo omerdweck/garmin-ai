@@ -39,8 +39,9 @@ class SettingsUpdate(BaseModel):
     daily_summary_hour: Optional[int] = Field(default=None, ge=0, le=23)
     weekly_summary_day: Optional[int] = Field(default=None, ge=0, le=6)
     weekly_summary_hour: Optional[int] = Field(default=None, ge=0, le=23)
-    notify_post_workout: Optional[bool] = None
-    notify_anomalies: Optional[bool] = None
+    # On or off, never null: the defaults are only "not sent" (see exclude_unset below).
+    notify_post_workout: bool = True
+    notify_anomalies: bool = True
     # Minutes; null resets to the default (8 hours).
     sleep_target_minutes: Optional[int] = Field(
         default=None, ge=MIN_SLEEP_TARGET_MINUTES, le=MAX_SLEEP_TARGET_MINUTES

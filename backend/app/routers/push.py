@@ -35,9 +35,13 @@ PUSH_HOSTS = (
 
 
 def allowed_endpoint(endpoint: str) -> bool:
-    parts = urlsplit(endpoint)
+    try:
+        parts = urlsplit(endpoint)
+        port = parts.port
+    except ValueError:  # a broken [address], or a port that is no port
+        return False
     host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or parts.port not in (None, 443) or parts.username or parts.password:
+    if parts.scheme != "https" or port not in (None, 443) or parts.username or parts.password:
         return False
     return any(host == h.lstrip(".") or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
 

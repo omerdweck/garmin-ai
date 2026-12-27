@@ -7,12 +7,16 @@ written to the security log with the admin who did it, and deleting needs
 the member's name typed back, since a tap is easier to misplace than a typed
 command. An admin can't be blocked or deleted from here: losing the only
 admin would lock the dashboard with no way back in.
+
+Every task that takes an admin_id checks it again (require_admin). The page's
+request was checked when it was queued; by the time it runs the flag may be
+gone, and a task that trusted its arguments would act for anybody.
 """
 
 from dataclasses import dataclass
 from typing import Optional
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.models.user import User
@@ -27,8 +31,17 @@ class ActionError(ValueError):
     """A message for the owner: shown as is."""
 
 
+def require_admin(session: Session, admin_id: int) -> None:
+    """ActionError unless this is, right now, an active admin."""
+    row = session.exec(select(User.is_admin, User.is_active).where(User.id == admin_id)).first()
+    if row is None or not (row.is_admin and row.is_active):
+        audit.record(session, audit.ADMIN_DENIED, user_id=admin_id if row else None, detail={"via": "worker"})
+        raise ActionError("הפעולה הזו פתוחה רק למנהל.")
+
+
 def set_limit(session: Session, admin_id: int, user_id: int, limit: Optional[int]) -> User:
     """limit=None goes back to the default; 0 blocks the coach (the data stays)."""
+    require_admin(session, admin_id)
     if limit is not None and not 0 <= limit <= MAX_LIMIT:
         raise ActionError(f"מכסה בין 0 ל־{MAX_LIMIT}.")
     user = session.get(User, user_id)
@@ -48,6 +61,7 @@ def set_limit(session: Session, admin_id: int, user_id: int, limit: Optional[int
 
 
 def delete_member(session: Session, admin_id: int, user_id: int, confirm: str) -> str:
+    require_admin(session, admin_id)
     user = session.get(User, user_id)
     if user is None:
         raise ActionError("המשתמש לא נמצא.")
@@ -70,6 +84,7 @@ class JoinDecision:
 
 
 def decide_join(session: Session, admin_id: int, chat_id: int, approved: bool) -> JoinDecision:
+    require_admin(session, admin_id)
     request = signup_control.get_request(session, chat_id)
     if request is None or request.status != signup_control.STATUS_PENDING:
         raise ActionError("הבקשה כבר טופלה.")
@@ -84,6 +99,7 @@ def decide_join(session: Session, admin_id: int, chat_id: int, approved: bool) -
 
 
 def decide_web(session: Session, admin_id: int, signup_id: int, approved: bool) -> web_auth.Decision:
+    require_admin(session, admin_id)
     decision = web_auth.decide_signup(session, signup_id, approved)
     if decision is None:
         raise ActionError("הבקשה כבר טופלה.")

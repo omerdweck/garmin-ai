@@ -8,6 +8,7 @@ import {
   type ChatMessage,
   type WorkoutCardItem,
 } from "../api";
+import { failureText } from "../errors";
 import "./chat.css";
 import "./onepage.css";
 import { Icon } from "../components/icons";
@@ -44,6 +45,8 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   const [more, setMore] = useState(false);
   const [cards, setCards] = useState<ChatCard[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
+  // The answer to `pending` as far as it is written.
+  const [live, setLive] = useState("");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -66,7 +69,8 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     [onLoggedOut],
   );
 
-  const reload = useCallback(async () => {
+  /** `also` changes the screen together with the new lines, in one step. */
+  const load = useCallback(async (also?: () => void) => {
     try {
       const [page, open] = await Promise.all([chat.history(), chat.cards()]);
       setMessages(page.messages);
@@ -76,7 +80,9 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     } catch (err) {
       fail(err);
     }
+    also?.();
   }, [fail]);
+  const reload = useCallback(() => load(), [load]);
 
   useEffect(() => {
     reload();
@@ -139,6 +145,17 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
     return () => cancelAnimationFrame(frame);
   }, [messages, pending, cards, about]);
 
+  // An answer that grows is followed, unless the member scrolled up to read.
+  const follow = useRef(true);
+  const showLive = (text: string) => {
+    const box = scroller();
+    follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    setLive(text);
+  };
+  useLayoutEffect(() => {
+    if (live && follow.current) scroller().scrollTop = scroller().scrollHeight;
+  }, [live]);
+
   // A notification brought the person here to ask about it.
   const ready = messages !== null;
   useEffect(() => {
@@ -170,21 +187,20 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
   async function ask(text: string, start: () => Promise<{ job: string }>, retryable = false) {
     const local: Pending = { id: crypto.randomUUID(), text, retryable };
     setPending(local);
+    setLive("");
     setSide(null);
     setNotice(null);
     try {
       const { job } = await start();
-      const result = await waitForJob(job);
+      const result = await waitForJob(job, undefined, showLive);
       if (!result.ok) {
         setPending({ ...local, failed: result.message ?? "משהו השתבש." });
         return;
       }
-      setPending(null);
-      await reload();
+      await load(() => setPending(null)); // the stored answer takes the place of the live one
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      const busy = err instanceof Error && err.message.endsWith(": 429");
-      setPending({ ...local, failed: busy ? "יותר מדי הודעות ברצף. אפשר לנסות שוב בעוד דקה." : "ההודעה לא נשלחה. אפשר לנסות שוב." });
+      setPending({ ...local, failed: failureText(err, "ההודעה לא נשלחה. אפשר לנסות שוב.") });
     }
   }
 
@@ -236,6 +252,9 @@ export function Chat({ onLoggedOut, quote, onQuoteDone }: { onLoggedOut(): void;
                   {pending.retryable ? "לנסות שוב" : "סגירה"}
                 </button>
               </div>
+            ) : live ? (
+              // Not read out piece by piece: the finished answer is.
+              <div className="bubble coach" aria-live="off" aria-busy="true"><Who /><Rich text={live} /></div>
             ) : (
               <div className="bubble coach typing" aria-label="המאמן כותב">
                 <span /><span /><span />
@@ -350,7 +369,7 @@ function ProposalCard({ card, onDone, onLoggedOut, onOpen, onEdit }: {
       if (res.ok) setTimeout(onDone, 2500);
     } catch (err) {
       if (err instanceof LoggedOutError) return onLoggedOut();
-      setResult({ ok: false, text: "הפעולה לא נשלחה. אפשר לנסות שוב." });
+      setResult({ ok: false, text: failureText(err, "הפעולה לא נשלחה. אפשר לנסות שוב.") });
     } finally {
       setBusy(null);
     }

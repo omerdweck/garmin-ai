@@ -51,6 +51,11 @@ from app.services import activity_page, app_sync, dashboard_stats, gender, healt
 
 router = APIRouter(prefix="/api", tags=["miniapp"])
 
+# For one member, over all their screens and devices. A screen opens with about
+# ten requests and a waiting job asks about once a second, so ordinary use
+# stays under a fifth of this; a script in a loop does not.
+REQUESTS_PER_MINUTE = 600
+
 # auto_error=False: a missing header should be our 401, not FastAPI's 403.
 _bearer = HTTPBearer(auto_error=False)
 
@@ -112,6 +117,8 @@ def get_miniapp_user_id(
     is_active = session.exec(select(User.is_active).where(User.id == user_id)).first()
     if not is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="not an active user")
+    if not rate_limit.hit(f"api:{user_id}", REQUESTS_PER_MINUTE, window_seconds=60):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="יותר מדי בקשות. נסה שוב בעוד דקה.")
     activity_counter.record_user(user_id, "miniapp" if credentials is not None else "web")
     return user_id
 

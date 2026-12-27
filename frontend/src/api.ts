@@ -20,6 +20,7 @@
  * logged in.
  */
 
+import { failureText } from "./errors";
 import type { Gender } from "./gender";
 import { tg } from "./telegram";
 
@@ -56,11 +57,20 @@ export async function authenticate(): Promise<AuthResult> {
   return { first_name: body.first_name, garmin_linked: body.garmin_linked, gender: body.gender };
 }
 
+/**
+ * One tab at a time. Two tabs sending the same refresh token look to the
+ * server like a stolen one, and it ends the session. The next tab waits, and
+ * then sends the new cookie. Old browsers have no locks, and just send.
+ */
+async function takeTurns(send: () => Promise<Response>): Promise<Response> {
+  return navigator.locks ? await navigator.locks.request("web-refresh", send) : send();
+}
+
 /** Several requests can hit a 401 at once: they share one refresh, since each refresh retires the token before it. */
 let refreshing: Promise<boolean> | null = null;
 
 function refreshWebSession(): Promise<boolean> {
-  refreshing ??= fetch("/api/web/auth/refresh", { method: "POST", headers: SAME_SITE })
+  refreshing ??= takeTurns(() => fetch("/api/web/auth/refresh", { method: "POST", headers: SAME_SITE }))
     .then((res) => res.ok)
     .catch(() => false)
     .finally(() => (refreshing = null));
@@ -270,11 +280,14 @@ export const chat = {
   act: (action: CardAction, extra: { workout_id?: number; day?: string; proposal_id?: string } = {}) =>
     apiPost<{ job: string }>("/api/chat/card", { action, ...extra }),
   job: (id: string) =>
-    apiGet<{ state: "pending" } | { state: "done"; result: JobResult }>(`/api/chat/job/${id}`),
+    apiGet<{ state: "pending"; text?: string } | { state: "done"; result: JobResult }>(`/api/chat/job/${id}`),
 };
 
-/** Asks until the worker answers. Gives up after `timeoutMs` with a line the chat can show. */
-export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<JobResult> {
+/**
+ * Asks until the worker answers. Gives up after `timeoutMs` with a line the chat can show.
+ * `onText` gets the coach's answer so far while it is written (empty: nothing to show yet).
+ */
+export async function waitForJob(id: string, timeoutMs = 5 * 60_000, onText?: (text: string) => void): Promise<JobResult> {
   const until = Date.now() + timeoutMs;
   let delay = 900;
   while (Date.now() < until) {
@@ -283,6 +296,8 @@ export async function waitForJob(id: string, timeoutMs = 5 * 60_000): Promise<Jo
     try {
       const res = await chat.job(id);
       if (res.state === "done") return res.result;
+      onText?.(res.text ?? "");
+      if (res.text) delay = 400; // being written now: keep up with it
     } catch (err) {
       if (err instanceof LoggedOutError) throw err;
       // A blip on the way (the phone changed networks): keep asking.
@@ -368,11 +383,14 @@ export const settingsApi = {
     apiPost<{ job: string }>("/api/settings/action", { action, note_id }),
   /** Throws ApiError with "password" or "confirm" when the API refuses. */
   deleteAccount: async (password: string, confirm: string) => {
-    const res = await fetch("/api/settings/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...SAME_SITE },
-      body: JSON.stringify({ password, confirm }),
-    });
+    const send = () =>
+      fetch("/api/settings/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...SAME_SITE },
+        body: JSON.stringify({ password, confirm }),
+      });
+    let res = await send();
+    if (res.status === 401 && (await refreshWebSession())) res = await send();
     if (res.status === 401) throw new LoggedOutError();
     if (!res.ok) {
       const detail = (await res.json().catch(() => ({}))).detail;
@@ -480,7 +498,7 @@ export async function planner(action: PlannerAction, params: Record<string, unkn
     return await waitForJob(job, 90_000);
   } catch (err) {
     if (err instanceof LoggedOutError) throw err;
-    return { ok: false, message: "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב." };
+    return { ok: false, message: failureText(err, "לא הצלחתי לשמור. כדאי לבדוק את החיבור ולנסות שוב.") };
   }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiGet, LoggedOutError, waitForJob } from "../api";
+import { failureText } from "../errors";
 import type { Segment } from "../components/marks";
 import { onRefresh } from "./useApi";
 
@@ -71,7 +72,7 @@ export function useHealthDay(offset: number) {
         setState(result.ok && result.day ? { day: result.day, loading: false } : { error: result.message ?? "הנתונים לא נטענו.", loading: false });
       } catch (err) {
         if (err instanceof LoggedOutError) throw err;
-        if (live) setState({ error: err instanceof Error && err.message ? err.message : "הנתונים לא נטענו.", loading: false });
+        if (live) setState({ error: failureText(err, "הנתונים לא נטענו."), loading: false });
       }
     })();
     return () => { live = false; };

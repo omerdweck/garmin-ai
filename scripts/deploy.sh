@@ -15,6 +15,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -f docker-compose.prod.yml"
 
+echo "==> checking that .env has what the new version needs"
+# Before the pull: a variable missing after it would also break the nightly
+# backup and the health check, which read the same compose file.
+git fetch -q
+git show "@{upstream}:docker-compose.prod.yml" | docker compose -f - --project-directory . config -q
+
 echo "==> pulling"
 git pull --ff-only
 
@@ -38,7 +44,7 @@ echo "==> verifying what is ACTUALLY running"
 EXPECTED=$(git rev-parse --short HEAD)
 FAILED=0
 
-for svc in bot worker worker_coach api webapp; do
+for svc in bot worker worker_coach worker_chat api webapp; do
     # Import the app inside the container: a container that starts but cannot
     # import its own modules is a broken deploy that `ps` still calls healthy.
     if $COMPOSE exec -T "$svc" python -c "import app.models, app.core.claude_client" >/dev/null 2>&1; then

@@ -46,6 +46,22 @@ services:
     # this number, is what limits how much of it happens.
     command: celery -A app.celery_app worker -Q coach -n coach@%h --loglevel=info --concurrency=${CELERY_COACH_CONCURRENCY:-2}
 
+  worker_chat:
+    restart: unless-stopped
+    build: ./backend
+    volumes:
+      - ./backend:/code
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - redis
+    # Questions to the coach from the website. One process and many threads:
+    # a turn is nearly all waiting on Claude, so sixteen people cost about
+    # the memory of one. Summaries have their own worker above, so they
+    # never hold up somebody who is looking at the screen.
+    command: celery -A app.celery_app worker -Q chat -n chat@%h --loglevel=info --pool=threads --concurrency=${CELERY_CHAT_CONCURRENCY:-16}
+
   beat:
     restart: unless-stopped
     build: ./backend
@@ -56,7 +72,7 @@ services:
     depends_on:
       - db
       - redis
-    command: celery -A app.celery_app beat --loglevel=info
+    command: celery -A app.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
 
   bot:
     restart: unless-stopped
@@ -128,6 +144,7 @@ services:
   tests:
     profiles: ["test"]
     build: ./backend
+    user: root  # to pip install the test tools, in a container thrown away right after
     volumes:
       - ./backend:/code
     environment:

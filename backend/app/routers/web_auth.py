@@ -18,11 +18,12 @@ process neither waits on SMTP nor needs to import the worker's code.
 """
 
 import logging
-from typing import Optional
+import unicodedata
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from sqlmodel import Session, select
 
 from app.celery_app import celery_app
@@ -48,6 +49,20 @@ def _client_ip(request: Request) -> str:
     # uvicorn runs with --proxy-headers behind Caddy, so this is the visitor's
     # address, not Caddy's. The port is never exposed directly.
     return request.client.host if request.client else "unknown"
+
+
+def _client_network(request: Request) -> str:
+    """The visitor as the limits count them (rate_limit.network); the log keeps the full address."""
+    return rate_limit.network(_client_ip(request))
+
+
+# Login attempts for one address of ours. web_login_attempts_per_email (5) is
+# for one visitor: counted for everyone together, a stranger failing on
+# purpose would keep the owner out. This is for all visitors together, so
+# guessing from many places still ends - at most 30 x 96 = 2,880 a day,
+# against passwords of ten characters or more. Reaching it takes six
+# networks at once, and then a passkey still lets the owner in.
+LOGIN_CEILING_PER_EMAIL = 30
 
 
 def _limit(key: str, limit: int) -> None:
@@ -97,27 +112,47 @@ def _clear_session_cookies(response: Response) -> None:
 
 # --- requests ------------------------------------------------------------------
 
+def _storable(value: Any) -> Any:
+    """
+    JSON may carry half of a surrogate pair. Cleaned before pydantic looks:
+    its refusal would quote the text, which can't be sent back, and that is a 500.
+    """
+    return value.encode("utf-8", "replace").decode() if isinstance(value, str) else value
+
+
+def _clean_name(value: str) -> str:
+    """A name goes to Postgres, emails and Telegram messages: no control characters in it."""
+    name = "".join(c for c in value if unicodedata.category(c) != "Cc").strip()
+    if not name:
+        raise ValueError("a name is needed")
+    return name
+
+
+Text = Annotated[str, BeforeValidator(_storable)]
+DisplayName = Annotated[Text, AfterValidator(_clean_name)]
+
+
 class RegisterRequest(BaseModel):
     email: NormalizedEmail
-    password: str = Field(max_length=200)
-    display_name: str = Field(min_length=1, max_length=60)
+    password: Text = Field(max_length=200)
+    display_name: DisplayName = Field(min_length=1, max_length=60)
     accept_terms: bool
 
 
 class TokenRequest(BaseModel):
-    token: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
 
 
 class LoginRequest(BaseModel):
     email: NormalizedEmail
-    password: str = Field(max_length=200)
+    password: Text = Field(max_length=200)
 
 
 class LinkRequest(BaseModel):
-    token: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
     email: NormalizedEmail
-    password: str = Field(max_length=200)
-    display_name: str = Field(min_length=1, max_length=60)
+    password: Text = Field(max_length=200)
+    display_name: DisplayName = Field(min_length=1, max_length=60)
 
 
 class TelegramLinkResponse(BaseModel):
@@ -129,8 +164,8 @@ class ForgotRequest(BaseModel):
 
 
 class ResetRequest(BaseModel):
-    token: str = Field(max_length=200)
-    password: str = Field(max_length=200)
+    token: Text = Field(max_length=200)
+    password: Text = Field(max_length=200)
 
 
 class StatusResponse(BaseModel):
@@ -160,7 +195,7 @@ def register(body: RegisterRequest, request: Request, session: Session = Depends
     already a member or already waiting: the difference is told only to the
     inbox, so this form cannot be used to find out who is registered.
     """
-    _limit(f"signup-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _limit(f"signup-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     # Every attempt sends an email to the address typed in, so without a cap
     # per address this form could flood a stranger's inbox from many IPs.
     _limit(f"signup-email:{body.email}", settings.web_login_attempts_per_email)
@@ -179,7 +214,7 @@ def register(body: RegisterRequest, request: Request, session: Session = Depends
 
 @router.post("/verify", response_model=StatusResponse)
 def verify(body: TokenRequest, request: Request, session: Session = Depends(get_session)) -> StatusResponse:
-    _limit(f"token-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _limit(f"token-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     signup = web_auth.verify_email(session, body.token)
     if signup is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid or expired link")
@@ -216,7 +251,7 @@ LINK_REFUSALS = {
 @router.post("/link", response_model=StatusResponse, status_code=status.HTTP_202_ACCEPTED)
 def link_telegram_account(body: LinkRequest, request: Request, session: Session = Depends(get_session)) -> StatusResponse:
     """The form opened from the bot's /website link (services/web_auth.start_link)."""
-    _limit(f"token-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _limit(f"token-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     _check_password(body.password)
     outcome = web_auth.start_link(session, body.token, body.email, body.password, body.display_name)
     if outcome.status != web_auth.LINK_OK:
@@ -249,8 +284,10 @@ def login(
     body: LoginRequest, request: Request, response: Response, session: Session = Depends(get_session)
 ) -> StatusResponse:
     ip = _client_ip(request)
-    _limit(f"login-ip:{ip}", settings.web_login_attempts_per_ip)
-    _limit(f"login-email:{body.email}", settings.web_login_attempts_per_email)
+    typos = f"login-email:{body.email}:{_client_network(request)}"
+    _limit(f"login-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
+    _limit(typos, settings.web_login_attempts_per_email)
+    _limit(f"login-email:{body.email}", LOGIN_CEILING_PER_EMAIL)
 
     outcome, user_id = web_auth.log_in(session, body.email, body.password)
     if outcome == web_auth.LOGIN_PENDING:
@@ -263,7 +300,7 @@ def login(
 
     # The owner's own typos stop counting once they get in. The per-address
     # count stays: it is about where attempts come from, not who succeeds.
-    rate_limit.clear(f"login-email:{body.email}")
+    rate_limit.clear(typos)
     web_session, refresh_token = web_auth.start_session(session, user_id, request.headers.get("user-agent"))
     _set_session_cookies(response, user_id, web_session.id, refresh_token)
     logger.info("Website login: user %s, session %s", user_id, web_session.id)
@@ -313,19 +350,34 @@ def logout(request: Request, response: Response, session: Session = Depends(get_
 # --- password reset ------------------------------------------------------------
 
 @router.post("/password/forgot", response_model=StatusResponse, status_code=status.HTTP_202_ACCEPTED)
-def forgot_password(body: ForgotRequest, request: Request, session: Session = Depends(get_session)) -> StatusResponse:
-    """The same answer for every address, for the same reason as register."""
-    _limit(f"forgot-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+def forgot_password(
+    body: ForgotRequest, request: Request, later: BackgroundTasks, session: Session = Depends(get_session)
+) -> StatusResponse:
+    """
+    The same answer for every address, for the same reason as register - and
+    in the same time: only a member's address has anything to write and send,
+    so that waits until the answer has gone.
+    """
+    _limit(f"forgot-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     _limit(f"forgot-email:{body.email}", settings.web_login_attempts_per_email)
-    token = web_auth.request_reset(session, body.email)
-    if token:
-        _send_email(web_emails.reset_password(body.email, token))
+    later.add_task(_send_reset_link, session.get_bind(), body.email)
     return StatusResponse(status="check_email")
+
+
+def _send_reset_link(bind, email: str) -> None:
+    """After the response, when the request's own session is already closed."""
+    try:
+        with Session(bind) as session:
+            token = web_auth.request_reset(session, email)
+        if token:
+            _send_email(web_emails.reset_password(email, token))
+    except Exception:
+        logger.exception("Could not send a password reset link")
 
 
 @router.post("/password/reset", response_model=StatusResponse)
 def reset_password(body: ResetRequest, request: Request, session: Session = Depends(get_session)) -> StatusResponse:
-    _limit(f"token-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _limit(f"token-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     _check_password(body.password)
     user_id = web_auth.reset_password(session, body.token, body.password)
     if user_id is None:
@@ -343,7 +395,7 @@ def reset_password(body: ResetRequest, request: Request, session: Session = Depe
 
 
 class PasskeyFinish(BaseModel):
-    flow: str = Field(max_length=64)
+    flow: Text = Field(max_length=64)
     # The browser's PublicKeyCredential as JSON; py_webauthn checks every field.
     credential: dict
 
@@ -404,7 +456,7 @@ def passkey_delete(
 
 @router.post("/passkeys/login/start", response_model=PasskeyStart)
 def passkey_login_start(request: Request) -> PasskeyStart:
-    _limit(f"login-ip:{_client_ip(request)}", settings.web_login_attempts_per_ip)
+    _limit(f"login-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     flow, options = passkeys.login_options()
     return PasskeyStart(flow=flow, options=options)
 
@@ -414,6 +466,8 @@ def passkey_login_finish(
     body: PasskeyFinish, request: Request, response: Response, session: Session = Depends(get_session)
 ) -> StatusResponse:
     ip = _client_ip(request)
+    # Its own count: a login is a start and a finish, and sharing one would halve it.
+    _limit(f"passkey-finish-ip:{_client_network(request)}", settings.web_login_attempts_per_ip)
     try:
         user_id = passkeys.log_in(session, body.flow, body.credential)
     except passkeys.PasskeyError as exc:

@@ -1,0 +1,59 @@
+# Known vulnerabilities in our packages, and secrets anywhere in the history.
+#
+# Separate from CI on purpose: a vulnerability published tonight turns this
+# red without any change of ours, and must not block an urgent deploy
+# (deploy.yml waits only for the two CI jobs). Also weekly, for the same reason.
+name: Security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      # Resolves what a fresh build would install, indirect packages included.
+      - name: Python packages
+        run: |
+          pip install -q pip-audit==2.10.1
+          pip-audit -r backend/requirements-dev.txt
+
+      - name: npm packages
+        if: always()
+        working-directory: frontend
+        run: npm audit
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the whole history: a deleted secret is still public
+
+      # --redact: these logs are public too. Pinned by digest.
+      - name: Scan every commit
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --config /repo/.gitleaks.toml --log-opts="--all" --redact=100 --no-banner

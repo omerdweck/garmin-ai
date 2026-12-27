@@ -93,7 +93,9 @@ def _our_tasks():
 def test_every_task_has_a_time_limit():
     # A Garmin or Claude call that never returns must not hold a worker forever.
     missing = [name for name, task in _our_tasks().items() if not task.time_limit or not task.soft_time_limit]
-    assert missing == []
+    # The website's question runs on threads, where Celery can't stop a task: it
+    # watches the clock itself (TURN_SECONDS, tested in test_live_answer.py).
+    assert missing == ["app.tasks.web_coach_turn_task"]
 
 
 def test_only_idempotent_sync_tasks_are_acked_late():

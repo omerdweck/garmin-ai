@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
-from sqlmodel import Session, col, delete, select
+from sqlmodel import Session, col, delete, func, select
 
+from app.models.audit_event import AuditEvent
 from app.models.incident import CRITICAL, WARNING, Incident
 from app.models.push_subscription import PushSubscription
 from app.models.server_sample import ServerSample
 from app.models.user import User
+from app.services import audit
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,15 @@ REMIND_HOURS = 12
 SAMPLE_DAYS = 90
 RESOLVED_KEEP_DAYS = 180
 TEXT_LIMIT = 500
+
+# What in the security log is worth the owner's phone. One visitor is stopped
+# after a few tries, so people mistyping never add up to the first number;
+# the second needs requests written by hand, since only an admin's page has
+# the button. Six hours: long enough that an attack that comes and goes is
+# one incident, not a message each time.
+SUSPICIOUS_WINDOW = timedelta(hours=6)
+FAILED_LOGINS = 30
+DENIED_ADMIN = 5
 
 
 @dataclass(frozen=True)
@@ -91,6 +102,42 @@ def sync(
         except Exception:  # noqa: BLE001 - the dashboard has it either way
             logger.warning("Could not push an incident to the admins", exc_info=True)
     return pushed
+
+
+def suspicious_activity(session: Session, now: Optional[datetime] = None) -> list[Problem]:
+    """A burst of failed logins, or someone who keeps trying the admin's routes, in the security log."""
+    since = _naive(now) - SUSPICIOUS_WINDOW
+    problems = []
+
+    failed = (AuditEvent.event == audit.LOGIN_FAILED, AuditEvent.at >= since)
+    count, places = session.exec(select(func.count(), func.count(func.distinct(AuditEvent.ip))).where(*failed)).one()
+    if count >= FAILED_LOGINS:
+        aimed = session.exec(
+            select(AuditEvent.user_id, func.count())
+            .where(*failed, col(AuditEvent.user_id).is_not(None))
+            .group_by(AuditEvent.user_id)
+            .order_by(func.count().desc())
+            .limit(5)
+        ).all()
+        at = f" מול חשבונות: {', '.join(f'#{user_id} ({n})' for user_id, n in aimed)}." if aimed else ""
+        problems.append(Problem(
+            "failed_logins", f"⛔ {count} כניסות כושלות לאתר ב־6 השעות האחרונות, מ־{places} כתובות.{at}", CRITICAL
+        ))
+
+    for user_id, n in session.exec(
+        select(AuditEvent.user_id, func.count())
+        .where(AuditEvent.event == audit.ADMIN_DENIED, AuditEvent.at >= since)
+        .group_by(AuditEvent.user_id)
+        .having(func.count() >= DENIED_ADMIN)
+        .order_by(AuditEvent.user_id)
+    ):
+        whose = f"משתמש #{user_id}" if user_id is not None else "מישהו לא מזוהה"
+        problems.append(Problem(
+            f"admin_denied:{user_id or 0}",
+            f"⛔ {whose} ניסה לגשת לניהול {n} פעמים ב־6 השעות האחרונות, ונחסם.",
+            CRITICAL,
+        ))
+    return problems
 
 
 def admin_ids(session: Session) -> list[int]:

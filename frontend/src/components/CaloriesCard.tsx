@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { planner, type CalorieDay, type PlannerAction } from "../api";
 import { refreshAll, useApi } from "../hooks/useApi";
+import { wholeNumber } from "../errors";
 import { g } from "../gender";
 import { Icon } from "./icons";
 import { Card } from "./ui";
@@ -29,6 +30,14 @@ export function CaloriesCard() {
     return result.ok;
   };
 
+  /** A number the member typed. Not a number: said here, never sent - an empty target means "stop tracking". */
+  const runTyped: RunTyped = async (action, typed) => {
+    const calories = wholeNumber(typed);
+    if (calories !== null) return run(action, { calories });
+    setNotice({ text: "צריך להקליד מספר שלם, למשל 500.", bad: true });
+    return false;
+  };
+
   // The screen above already says that loading failed.
   if (!data && error) return null;
   if (!data) return <div className="skeleton" style={{ height: 180, borderRadius: 22 }} />;
@@ -36,14 +45,15 @@ export function CaloriesCard() {
   return (
     <Card id="today-calories" title="קלוריות" icon="food" className="cal-card">
       {notice && <p className={`pl-notice${notice.bad ? " bad" : ""}`} role="status" style={{ marginBottom: 10 }}>{notice.text}</p>}
-      {data.tracking ? <Tracking data={data} busy={busy} run={run} /> : <Start busy={busy} run={run} />}
+      {data.tracking ? <Tracking data={data} busy={busy} run={run} runTyped={runTyped} /> : <Start busy={busy} runTyped={runTyped} />}
     </Card>
   );
 }
 
 type Run = (action: PlannerAction, params?: Record<string, unknown>) => Promise<boolean>;
+type RunTyped = (action: PlannerAction, typed: string) => Promise<boolean>;
 
-function Start({ busy, run }: { busy: boolean; run: Run }) {
+function Start({ busy, runTyped }: { busy: boolean; runTyped: RunTyped }) {
   const [target, setTarget] = useState("2000");
   return (
     <div className="pl-form">
@@ -52,14 +62,14 @@ function Start({ busy, run }: { busy: boolean; run: Run }) {
         יעד יומי (קלוריות)
         <span className="pl-inline">
           <input className="pl-input" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} />
-          <button className="pl-btn primary" disabled={busy} onClick={() => run("cal_target", { calories: Number(target) })}>התחלה</button>
+          <button className="pl-btn primary" disabled={busy} onClick={() => runTyped("cal_target", target)}>התחלה</button>
         </span>
       </label>
     </div>
   );
 }
 
-function Tracking({ data, busy, run }: { data: Extract<CalorieDay, { tracking: true }>; busy: boolean; run: Run }) {
+function Tracking({ data, busy, run, runTyped }: { data: Extract<CalorieDay, { tracking: true }>; busy: boolean; run: Run; runTyped: RunTyped }) {
   const [meal, setMeal] = useState("");
   const [burn, setBurn] = useState("");
   const [settings, setSettings] = useState(false);
@@ -99,7 +109,7 @@ function Tracking({ data, busy, run }: { data: Extract<CalorieDay, { tracking: t
         </span>
         <span className="pl-inline">
           <input className="pl-input" inputMode="numeric" aria-label="קלוריות" placeholder="מספר אחר" value={meal} onChange={(e) => setMeal(e.target.value)} />
-          <button className="pl-btn primary" disabled={busy || !meal.trim()} onClick={() => addMeal(Number(meal))}>הוספה</button>
+          <button className="pl-btn primary" disabled={busy || !meal.trim()} onClick={() => runTyped("cal_add", meal).then((ok) => ok && setMeal(""))}>הוספה</button>
         </span>
       </div>
 
@@ -128,7 +138,7 @@ function Tracking({ data, busy, run }: { data: Extract<CalorieDay, { tracking: t
         <h3>שריפה של היום</h3>
         <span className="pl-inline">
           <input className="pl-input" inputMode="numeric" aria-label="שריפה" placeholder="להזין מספר" value={burn} onChange={(e) => setBurn(e.target.value)} />
-          <button className="pl-btn" disabled={busy || !burn.trim()} onClick={() => run("cal_burn", { calories: Number(burn) }).then((ok) => ok && setBurn(""))}>שמירה</button>
+          <button className="pl-btn" disabled={busy || !burn.trim()} onClick={() => runTyped("cal_burn", burn).then((ok) => ok && setBurn(""))}>שמירה</button>
         </span>
         {data.weekly_average != null && (
           <button className="pl-btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => run("cal_burn_average")}>
@@ -141,13 +151,13 @@ function Tracking({ data, busy, run }: { data: Extract<CalorieDay, { tracking: t
         <button className="pl-btn small" style={{ alignSelf: "flex-start" }} onClick={() => setSettings(!settings)} aria-expanded={settings}>
           <Icon name="gear" size={16} />הגדרות מעקב
         </button>
-        {settings && <TrackingSettings data={data} busy={busy} run={run} />}
+        {settings && <TrackingSettings data={data} busy={busy} run={run} runTyped={runTyped} />}
       </div>
     </div>
   );
 }
 
-function TrackingSettings({ data, busy, run }: { data: Extract<CalorieDay, { tracking: true }>; busy: boolean; run: Run }) {
+function TrackingSettings({ data, busy, run, runTyped }: { data: Extract<CalorieDay, { tracking: true }>; busy: boolean; run: Run; runTyped: RunTyped }) {
   const [target, setTarget] = useState(String(data.target));
   const [stopping, setStopping] = useState(false);
   const toggle = (h: number) => {
@@ -160,7 +170,7 @@ function TrackingSettings({ data, busy, run }: { data: Extract<CalorieDay, { tra
         יעד יומי
         <span className="pl-inline">
           <input className="pl-input" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} />
-          <button className="pl-btn" disabled={busy} onClick={() => run("cal_target", { calories: Number(target) })}>שמירה</button>
+          <button className="pl-btn" disabled={busy} onClick={() => runTyped("cal_target", target)}>שמירה</button>
         </span>
       </label>
       <div className="pl-field" role="group" aria-label="תזכורות">

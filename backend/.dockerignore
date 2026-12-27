@@ -1,0 +1,11 @@
+# The Dockerfile copies only app/, alembic/ and two files; this keeps the rest
+# (and anything secret that lands here by mistake) out of the build as well.
+.env*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.venv
+celerybeat-schedule*
+tests
+tools

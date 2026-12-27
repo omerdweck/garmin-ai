@@ -7,7 +7,8 @@ The coach chat on the website.
   POST /api/chat/card           a card's button               -> {job}
   GET  /api/chat/builder        the workout builder's choices
   POST /api/chat/build          build a workout with the coach -> {job}
-  GET  /api/chat/job/{job}      {state: "pending"} or {state: "done", result}
+  GET  /api/chat/job/{job}      {state: "pending", text} or {state: "done", result};
+                                text is the answer so far, while it is written
 
 Asking and acting are queued to the worker, which holds the Anthropic key and
 the Garmin tokens; this public process holds neither (see services/web_chat).
@@ -30,7 +31,7 @@ from app.core import clock
 from app.core.web_cookies import require_same_site
 from app.db.session import get_session
 from app.routers.miniapp import get_miniapp_user_id
-from app.services import rate_limit, web_chat, workout_builder
+from app.services import live_answer, rate_limit, web_chat, workout_builder
 from app.services.sync_lock import _redis
 from app.services.workout_view import SPORT_LABELS
 
@@ -134,7 +135,7 @@ def job(job_id: str, user_id: int = Depends(get_miniapp_user_id)) -> dict:
         # The tasks turn every expected failure into a result; this is a crash
         # or a time limit, and the member only needs to know to try again.
         return {"state": "done", "result": {"ok": False, "message": "משהו השתבש אצלי 😕 נסה שוב בעוד רגע."}}
-    return {"state": "pending"}
+    return {"state": "pending", "text": live_answer.read(job_id)}
 
 
 # --- the workout builder ------------------------------------------------------

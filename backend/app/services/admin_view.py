@@ -124,8 +124,8 @@ def format_pending_requests(session: Session) -> str:
     lines = [_rtl("🙋 *בקשות ממתינות*"), ""]
     for r in requests:
         handle = f"@{r.telegram_username}" if r.telegram_username else "אין שם משתמש"
-        lines.append(_rtl(f"*{r.display_name or 'לא צוין'}* · {handle}"))
-        lines.append(_rtl(f"   מזהה: `{r.telegram_chat_id}` · {r.requested_at.strftime('%d/%m %H:%M')}"))
+        lines.append(_rtl(f"`{_code_safe(r.display_name or 'לא צוין')}` · `{_code_safe(handle)}`"))
+        lines.append(_rtl(f"   מזהה: `{r.telegram_chat_id}` · {clock.utc_to_local(r.requested_at).strftime('%d/%m %H:%M')}"))
     if requests:
         lines += ["", _rtl("`/admin approve <chat_id>` · `/admin reject <chat_id>`")]
 
@@ -135,7 +135,7 @@ def format_pending_requests(session: Session) -> str:
             # Inside a code span: the name and address are the requester's own
             # text, and Markdown characters in them must not change the message.
             lines.append(_rtl(f"`{_code_safe(s.display_name)}` · `{_code_safe(s.email)}`"))
-            lines.append(_rtl(f"   מזהה בקשה: `{s.id}` · {s.requested_at.strftime('%d/%m %H:%M')}"))
+            lines.append(_rtl(f"   מזהה בקשה: `{s.id}` · {clock.utc_to_local(s.requested_at).strftime('%d/%m %H:%M')}"))
         lines += ["", _rtl("`/admin webapprove <id>` · `/admin webreject <id>`")]
 
     lines += ["", _rtl("⚠️ השם והיוזר נבחרים על ידי המבקש - אשר רק אם אתה מזהה.")]

@@ -28,6 +28,7 @@ from app.services.signup_control import (
 )
 # Aliased: activity_view exports a type_label too, and a bare import of both
 # silently left whichever came last in force.
+from app.bot.common import _reply
 from app.bot.web_signups import queue_email
 from app.services import web_emails
 from app.services.web_auth import decide_signup
@@ -156,7 +157,8 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "`/admin delete <id>` - מחיקה מלאה"
             )
 
-    await update.message.reply_text(text, parse_mode="Markdown")
+    # Names and usernames are other people's text: one stray _ must not lose the list.
+    await _reply(update, text)
 
     for target, approved in pending_notifications:
         try:

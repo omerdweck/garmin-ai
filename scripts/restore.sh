@@ -11,8 +11,16 @@
 # moment you need it is the moment you are least careful.
 #
 # To load it afterwards, on the server:
-#   gunzip -c garmin_ai-<stamp>.sql | docker compose -f docker-compose.prod.yml \
+#   gunzip -c garmin_ai-<stamp>.sql.gz | docker compose -f docker-compose.prod.yml \
 #       exec -T db psql -U garmin_app -d garmin_ai
+#
+# On a NEW server, first create the website's roles: a dump holds what they
+# may do, but not the roles themselves. Without them the data loads, and every
+# permission is lost with an error that is easy to miss. In psql, before
+# loading, with WEB_DB_PASSWORD from .env:
+#   CREATE ROLE miniapp_ro NOLOGIN;
+#   CREATE ROLE web_rw LOGIN PASSWORD '<WEB_DB_PASSWORD>';
+#   GRANT miniapp_ro TO web_rw;
 
 set -euo pipefail
 

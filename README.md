@@ -338,7 +338,11 @@ Deploy with the script, never with a bare `docker compose up -d`:
 ./scripts/deploy.sh
 ```
 
-It pulls, builds, migrates, **force-recreates**, and then verifies what is
+Containers there run without root, with a memory limit each, and Caddy shares
+a network with the web process only. Redis needs `REDIS_PASSWORD` in `.env`;
+without it the deploy stops before changing anything.
+
+It checks `.env`, pulls, builds, migrates, **force-recreates**, and then verifies what is
 actually running. That last part is not ceremony: plain `up -d` repeatedly
 reported every service as "Started" while the containers kept running the
 previous image, so a deploy that changed nothing looked identical to one that
@@ -490,7 +494,9 @@ your responsibility.
   post-workout message then waits for the next scheduled sync.
 - **AI work has its own queue.** Summaries and coach messages run on the
   `coach` queue in a separate `worker_coach` container; syncs never wait
-  behind them. `AI_MONTHLY_BUDGET_USD` caps that work for the whole system.
+  behind them. A question asked on the website goes to a third queue,
+  `chat`, whose `worker_chat` container answers many people at once on
+  threads. `AI_MONTHLY_BUDGET_USD` caps that work for the whole system.
 - **Time: Israel for the calendar, UTC for bookkeeping.** "Today", reminder
   and summary hours, and a workout's `start_time` (Garmin's local wall
   clock) are Israel time. `created_at`, `last_sync_at` and every other

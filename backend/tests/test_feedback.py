@@ -123,9 +123,10 @@ def test_status_changes_and_the_inbox_report(admin_db):
     from app import tasks
 
     me = _user(admin_db, display_name="דנה")
+    boss = _user(admin_db, is_admin=True)
     first = feedback.submit(admin_db, me.id, "bot", "bug", "אחד")
     feedback.submit(admin_db, me.id, "web", "idea", "שתיים", "coach")
-    assert tasks.feedback_status_task(1, first.id, "read") == {"ok": True}
+    assert tasks.feedback_status_task(boss.id, first.id, "read") == {"ok": True}
 
     report = admin_reports.build(admin_db, "feedback", 30, now=datetime.now(timezone.utc))
     assert report["counts"] == {"new": 1, "read": 1, "done": 0}

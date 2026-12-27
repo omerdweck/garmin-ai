@@ -19,6 +19,7 @@ guarantees in the same order:
 """
 
 import logging
+from typing import Callable, Optional
 
 from sqlmodel import Session
 
@@ -41,7 +42,9 @@ class CoachBusy(Exception):
     """The same user's previous question is still being answered."""
 
 
-def run_coach_turn(user_id: int, text: str, channel: str = CHANNEL_TELEGRAM) -> tuple[str, set[str]]:
+def run_coach_turn(
+    user_id: int, text: str, channel: str = CHANNEL_TELEGRAM, on_text: Optional[Callable[[str], None]] = None
+) -> tuple[str, set[str]]:
     """
     Blocking - call it from a worker thread or a Celery task, never from the
     event loop. Raises CoachBusy, QuotaExceeded, or the Claude errors that
@@ -61,6 +64,6 @@ def run_coach_turn(user_id: int, text: str, channel: str = CHANNEL_TELEGRAM) -> 
             # Before the call, not after: a ceiling enforced afterwards has
             # already spent the money it exists to protect.
             check_quota(session, user)
-            return chat_with_coach(session, user, text, channel=channel)
+            return chat_with_coach(session, user, text, channel=channel, on_text=on_text)
     finally:
         release(lock)

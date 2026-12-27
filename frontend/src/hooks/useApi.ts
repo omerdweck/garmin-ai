@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { apiGet } from "../api";
+import { apiGet, LoggedOutError } from "../api";
 
 /**
  * Two parts of a screen asking for the same path at the same moment (the
@@ -62,7 +62,11 @@ export function useApi<T>(path: string, keep = false): { data: T | null; error: 
     setState({ path, data: null, error: false });
     shared<T>(path)
       .then((data) => alive && setState({ path, data, error: false }))
-      .catch(() => alive && setState({ path, data: null, error: true }));
+      .catch((err) => {
+        if (!alive) return;
+        setState({ path, data: null, error: true });
+        if (err instanceof LoggedOutError) throw err; // App.tsx shows the login screen
+      });
     return () => {
       alive = false;
     };

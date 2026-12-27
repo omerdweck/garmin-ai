@@ -92,6 +92,20 @@ function useSession(): [Session, () => void, () => void] {
       .catch((err) => setSession({ state: err instanceof NotMemberError ? "not-member" : "error" }));
   }, [loadWeb]);
 
+  // The session can end while a screen is open. Whatever request finds out,
+  // and nobody caught it, brings the login screen instead of a form that
+  // says "saving" for good.
+  useEffect(() => {
+    if (tg) return;
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (!(e.reason instanceof LoggedOutError)) return;
+      e.preventDefault();
+      setSession({ state: "web-auth", start: { kind: "login" } });
+    };
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => window.removeEventListener("unhandledrejection", onRejection);
+  }, []);
+
   return [session, loadWeb, logOut];
 }
 
