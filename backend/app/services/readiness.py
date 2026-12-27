@@ -52,7 +52,7 @@ RHR_MAX_AGE_DAYS = 2
 # Five hours short over a week - most of a night lost.
 SLEEP_DEBT_FLAG_MINUTES = 5 * 60
 # Last night this far under target counts on its own.
-SHORT_NIGHT_MARGIN_MINUTES = 90
+SHORT_NIGHT_MARGIN_MINUTES = 60 + 30
 # Fitness rising faster than this in a week is the classic injury pattern:
 # more than 10% of where it stood, and at least a few points so that a
 # beginner going from 3 to 5 is not "ramping dangerously".
