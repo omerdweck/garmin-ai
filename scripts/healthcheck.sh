@@ -98,7 +98,15 @@ problems() {
 
     local beat
     beat=$(compose exec -T redis redis-cli --raw get health:heartbeat </dev/null 2>/dev/null | tr -dc '0-9')
-    if [ -z "$beat" ] || [ $(( (now - beat) / 60 )) -ge "$HEARTBEAT_MAX_MINUTES" ]; then
+    # A deploy starts Redis empty. Until the app's next check there is no
+    # heartbeat, so count from when Redis started; no start time counts as late.
+    if [ -z "$beat" ]; then
+        local started
+        started=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q redis </dev/null)" 2>/dev/null)
+        beat=0
+        [ -n "$started" ] && beat=$(date -d "$started" +%s)
+    fi
+    if [ $(( (now - beat) / 60 )) -ge "$HEARTBEAT_MAX_MINUTES" ]; then
         echo "heartbeat|critical|🚨 בדיקת הבריאות של האפליקציה לא רצה מעל ${HEARTBEAT_MAX_MINUTES} דקות: ה־ worker או ה־ beat תקועים."
     fi
 
