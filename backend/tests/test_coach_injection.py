@@ -44,7 +44,7 @@ WRITE_CALLS = {
 READ_ONLY = {
     "get_recent_daily_metrics", "get_recent_activities", "get_training_goal", "get_training_plans",
     "get_personal_records", "get_calorie_status", "get_meal_plan", "get_athlete_profile",
-    "get_health_alerts", "get_readiness_today", "get_training_schedule", "get_activity_splits",
+    "get_health_alerts", "get_readiness_today", "get_training_schedule", "get_waiting_proposals", "get_activity_splits",
     "search_exercises",
 }
 

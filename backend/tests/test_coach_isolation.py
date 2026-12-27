@@ -36,6 +36,7 @@ READ_TOOLS = {
     "get_health_alerts": {},
     "get_readiness_today": {},
     "get_training_schedule": {},
+    "get_waiting_proposals": {},
     "get_activity_splits": {"activity_id": 0},
 }
 

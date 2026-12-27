@@ -55,7 +55,7 @@ from app.services.anomalies import health_overview
 from app.services import readiness
 from app.services.workout_schema import parse_workout, search_exercises, tool_input_schema
 from app.services.workout_view import describe as describe_workout
-from app.services import workout_log
+from app.services import coach_memory, workout_log
 from app.services.schedule import schedule_as_dict
 from app.services.workouts import can_send_to_watch, save_week, save_workout, scheduled_between, user_ftp
 from app.services import gender, goal_race
@@ -618,6 +618,14 @@ TOOLS = [
             "type": "object",
             "properties": {"week_offset": {"type": "integer", "minimum": -4, "maximum": 2}},
         },
+    },
+    {
+        "name": "get_waiting_proposals",
+        "description": (
+            "Workouts you proposed that the athlete has not approved, in full. They are not part of the plan. "
+            "Call it only when the athlete refers to a proposal, for instance to correct it."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "correct_workout_match",
@@ -1236,6 +1244,9 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
     if name == "search_exercises":
         return json.dumps({"exercises": search_exercises(str((tool_input or {}).get("query", "")))}, ensure_ascii=False)
 
+    if name == "get_waiting_proposals":
+        return json.dumps(coach_memory.waiting_proposals(session, user.id), ensure_ascii=False, default=str)
+
     if name == "get_readiness_today":
         return json.dumps(readiness.snapshot(session, user.id, clock.today()), ensure_ascii=False)
 
@@ -1385,9 +1396,14 @@ def chat_with_coach(
     # It differs per user and changes over time; inside the cached block it
     # would make every user's prefix unique and every edit a cache miss.
     profile_block = profile_prompt_block(session, user.id)
+    memory = coach_memory.memory_block_safely(session, user.id)
     system.append({"type": "text", "text": "\n\n".join(
-        part for part in (gender.coach_line(gender.of(session, user.id)), profile_block) if part
+        part for part in (gender.coach_line(gender.of(session, user.id)), profile_block, memory) if part
     )})
+    if memory:
+        # A cache point of its own: it changes between turns, but every tool
+        # round of this one sends it again.
+        system[-1]["cache_control"] = {"type": "ephemeral"}
 
     def ask(**extra):
         left = TURN_SECONDS - (time.monotonic() - started)
