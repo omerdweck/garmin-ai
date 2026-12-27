@@ -1,24 +1,24 @@
-fastapi==0.136.3
+fastapi==0.168.4
 # FastAPI accepts any recent Starlette; pinned, or a rebuild could change it.
-starlette==1.9.0
-uvicorn[standard]==0.30.6
-sqlmodel==0.0.22
-psycopg2-binary==2.9.9
+starlette==1.11.2
+uvicorn[standard]==0.58.0
+sqlmodel==0.0.51
+psycopg2-binary==2.9.13
 redis==5.0.8
-pydantic-settings==2.5.2
+pydantic-settings==2.16.4
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 PyJWT==2.15.1
-email-validator==2.2.0
-alembic==1.13.3
-garminconnect==0.3.11
+email-validator==2.4.0
+alembic==1.20.1
+garminconnect==0.3.23
 cryptography==50.0.0
 # Web Push (phone notifications from the website): encryption and VAPID signing.
 pywebpush==2.5.0
-celery==5.6.3
+celery==5.7.0
 # Celery's transport layer. Pinned: kombu 5.7 needs redis-py 6.4+, and redis is pinned to 5.0.8 above.
-kombu==5.6.2
+kombu==5.7.0
 python-telegram-bot==22.8
 anthropic==1.2.0
 # Passkeys on the website (WebAuthn): registration and login signature checks.
-webauthn==3.0.1
+webauthn==3.1.0

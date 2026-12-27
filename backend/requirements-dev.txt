@@ -1,7 +1,7 @@
 # Tools for development and CI only - never installed on the server.
 # The production image installs requirements.txt alone.
 -r requirements.txt
-pytest==9.0.3
+pytest==9.2.0
 pytest-testmon==2.4.2
 pytest-xdist==3.9.0
-ruff==0.6.9
+ruff==0.17.8
