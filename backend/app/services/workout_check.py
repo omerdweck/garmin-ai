@@ -280,7 +280,9 @@ def check(workout: Workout, done: Performed, ftp: Optional[int] = None) -> dict:
             compared = [(s, _against(s, whole, sport, done.zones, ftp)) for s in targeted]
         elif aligned is None:
             notes.append("laps_do_not_fit" if laps else "no_laps")
-            same = len({s.target.model_dump_json() for s in steps if s.kind != "rest"}) == 1
+            # With rests in it, the average of the whole workout is not the
+            # pace of the efforts, and comparing it would invent a failure.
+            same = len({(s.kind == "rest", s.target.model_dump_json()) for s in steps}) == 1
             if targeted and same:
                 compared = [(targeted[0], _against(targeted[0], whole, sport, done.zones, ftp))]
             elif targeted:

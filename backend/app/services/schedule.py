@@ -84,10 +84,19 @@ def week_schedule(session: Session, user_id: int, week_offset: int = 0) -> list[
 
     planned = scheduled_between(session, user_id, first, last)
     fulfilled = _fulfilled(session, user_id, planned)
+    # Workouts from before the log, or not evaluated yet: for them the old
+    # rule still answers - the same sport on the same day.
+    logged = workout_log.results_for(session, user_id, [a.id for a in activities]) if fulfilled is not None else {}
+    unlogged = [a for a in activities if a.id not in logged]
     for workout in planned:
         day = days[workout.scheduled_for]
         day.fulfilled = fulfilled
         if fulfilled is not None:
+            if workout.id not in fulfilled:
+                same = next((a for a in unlogged if a in day.done and activity_family(a.activity_type) == workout.sport), None)
+                if same is not None:
+                    unlogged.remove(same)
+                    fulfilled[workout.id] = same
             # Until the week is over there is still time to do it.
             state = DONE if workout.id in fulfilled else MISSED if last < today else PLANNED
             day.planned.append((workout, state))
@@ -121,7 +130,9 @@ def schedule_as_dict(session: Session, user_id: int, week_offset: int = 0) -> di
         """Planned and performed side by side; "extra" is a workout that wasn't in the plan."""
         if not detailed:
             return {}
-        told = workout_log.comparison(results.get(activity.id))
+        if activity.id not in results:
+            return {"activity_id": activity.id}  # not evaluated: neither matched nor an extra
+        told = workout_log.comparison(results[activity.id])
         return {"activity_id": activity.id, "against_plan": told or "extra"}
 
     def plan(workout: StoredWorkout) -> dict:

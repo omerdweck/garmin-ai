@@ -195,7 +195,8 @@ def compose_post_workout(session: Session, user: User, event: CoachEvent) -> Opt
         verdict = format_result(result, activity, has_plan=upcoming is not None)
         if verdict:
             parts.append(verdict)
-        facts["against_plan"] = workout_log.comparison(result) or "extra"
+        if result is not None:
+            facts["against_plan"] = workout_log.comparison(result) or "extra"
         if upcoming is not None:
             workout = parse_workout(upcoming.spec)[0]
             facts["next_workout"] = {

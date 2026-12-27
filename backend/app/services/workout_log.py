@@ -219,18 +219,32 @@ def evaluate_safely(session: Session, activity: Activity) -> Optional[WorkoutRes
 
 
 def evaluate_pending(session: Session, user_id: int) -> None:
-    """Every recent workout without a result yet, oldest first."""
-    rows = session.exec(
+    """
+    Every recent workout without a result yet, oldest first - and the extras
+    again: the plan one of them fits may have been freed since, when another
+    workout was deleted or corrected. Never raises: a sync that succeeded must
+    not fail because of the log.
+    """
+    try:
+        rows = _pending(session, user_id)
+    except Exception:
+        session.rollback()
+        logger.exception("Finding workouts to evaluate for user %s failed", user_id)
+        return
+    for activity in rows:
+        evaluate_safely(session, activity)
+
+
+def _pending(session: Session, user_id: int) -> list[Activity]:
+    return session.exec(
         select(Activity)
         .outerjoin(WorkoutResult, col(WorkoutResult.activity_id) == col(Activity.id))
         .where(
             Activity.user_id == user_id, Activity.start_time >= clock.now_local_naive() - CATCH_UP,
-            col(WorkoutResult.id).is_(None),
+            or_(col(WorkoutResult.id).is_(None), WorkoutResult.method == EXTRA),
         )
         .order_by(col(Activity.start_time))
     ).all()
-    for activity in rows:
-        evaluate_safely(session, activity)
 
 
 def set_match(session: Session, user_id: int, activity_id: int, workout_id: Optional[int]) -> Optional[WorkoutResult]:
@@ -275,6 +289,21 @@ def results_for(session: Session, user_id: int, activity_ids: list[int]) -> dict
         )
     ).all()
     return {r.activity_id: r for r in rows}
+
+
+def still_to_do(session: Session, user_id: int, rows: list) -> list:
+    """
+    Planned workouts (anything with an `id`) without the ones already done,
+    perhaps a day early. All of them where the log is closed.
+    """
+    if not rows or not checks_open_for(session, user_id):
+        return list(rows)
+    done = set(session.exec(
+        select(WorkoutResult.workout_id).where(
+            WorkoutResult.user_id == user_id, col(WorkoutResult.workout_id).in_([r.id for r in rows])
+        )
+    ).all())
+    return [r for r in rows if r.id not in done]
 
 
 def performed_as_dict(activity: Activity) -> dict:

@@ -219,3 +219,24 @@ def test_who_sees_the_results(monkeypatch):
     assert workout_log.checks_open(5) and not workout_log.checks_open(6) and not workout_log.checks_open(None)
     monkeypatch.setattr(workout_log.settings, "workout_checks_open", True)
     assert workout_log.checks_open(6)
+
+
+def test_a_freed_plan_goes_to_the_other_recording(session, make_user, plan, ran, at):
+    me = make_user()
+    row = plan(me, 5)
+    first, second = ran(me, 5, hour=8), ran(me, 5, hour=9)
+    workout_log.evaluate(session, first)
+    assert workout_log.evaluate(session, second).method == "extra"
+    session.delete(first)
+    session.commit()
+    at(MON, 20)
+    workout_log.evaluate_pending(session, me.id)
+    assert workout_log.results_for(session, me.id, [second.id])[second.id].workout_id == row.id
+
+
+def test_a_failing_log_never_reaches_the_sync(session, make_user, ran):
+    me = make_user()
+    run = ran(me)
+    with patch.object(workout_log, "_pending", side_effect=RuntimeError("lock timeout")):
+        workout_log.evaluate_pending(session, me.id)
+    assert run.id  # the session is still usable

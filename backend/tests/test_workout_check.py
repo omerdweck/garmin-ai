@@ -241,3 +241,12 @@ def test_missing_data_never_crashes_and_nothing_measured_is_unknown(sport, done)
     result = check(parsed, done)
     if done == Performed():
         assert result["verdict"] == "unknown"
+
+
+def test_an_average_with_the_rests_in_it_is_not_held_against_the_pace():
+    # 10 x 100 m exactly on 1:47 per 100 m, but no laps: only totals are known.
+    swim = workout("swimming", [
+        {"kind": "repeat", "times": 10, "steps": [step(meters=100, type="pace", low=1050, high=1090), step("rest", seconds=20)]},
+    ], pool_length_m=25)
+    result = check(swim, Performed(meters=1000, seconds=1070 + 200))
+    assert result["verdict"] == "unknown" and of(result, "pace")["status"] == "unknown"

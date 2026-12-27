@@ -107,23 +107,16 @@ def upcoming_sessions(session: Session, user_id: int, days: int = 3) -> list[dic
 
 def _dated_sessions(session: Session, user_id: int, first, last) -> list[dict]:
     """Workouts approved for a real day, without the ones already done."""
-    from app.models.workout_result import WorkoutResult
     from app.services.workout_changes import size_of
-    from app.services.workout_log import checks_open_for
+    from app.services.workout_log import checks_open_for, still_to_do
     from app.services.workouts import scheduled_between
 
     if not checks_open_for(session, user_id):
         return []
-    rows = scheduled_between(session, user_id, first, last)
-    done = set(session.exec(
-        select(WorkoutResult.workout_id).where(
-            WorkoutResult.user_id == user_id, col(WorkoutResult.workout_id).in_([w.id for w in rows])
-        )
-    ).all())
     return [
         {"date": w.scheduled_for.isoformat(), "day_he": DAY_NAMES_HE[week_index(w.scheduled_for)],
          "discipline": w.sport, "title": w.name, "details": size_of(w.spec), "is_rest": False}
-        for w in rows if w.id not in done
+        for w in still_to_do(session, user_id, scheduled_between(session, user_id, first, last))
     ]
 
 

@@ -1531,7 +1531,8 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
             # Dated workouts the athlete kept (in the bot or on the watch).
             "workouts": [
                 {"sport": w.sport, "name": w.name, "on_watch": w.status == "sent"}
-                for w in scheduled_between(session, user.id, today_date + timedelta(days=1), today_date + timedelta(days=1))
+                for w in workout_log.still_to_do(session, user.id, scheduled_between(
+                    session, user.id, today_date + timedelta(days=1), today_date + timedelta(days=1)))
             ],
         },
     }

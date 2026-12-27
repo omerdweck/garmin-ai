@@ -10,10 +10,11 @@ import app.tasks as tasks
 from app.core import clock
 from app.core.claude_client import _execute_tool
 from app.models.coach_event import KIND_POST_WORKOUT
-from app.services import post_workout, web_planner, workout_log, workouts
+from app.services import dashboard_stats, post_workout, web_planner, workout_log, workouts
 from app.services.activity_detail import DETAIL_VERSION
 from app.services.anomaly_message import upcoming_sessions
 from app.services.coach_events import record_event
+from app.services.plan_view import format_upcoming_week
 from app.services.schedule import schedule_as_dict, week_schedule
 from app.services.weekly_report import build_weekly_facts, format_weekly_facts
 from app.services.workout_garmin import to_garmin
@@ -236,3 +237,27 @@ def test_a_swim_pace_is_shown_per_100_and_sent_as_a_note():
     # A running pace by mistake.
     assert parse_workout({"sport": "swimming", "name": "S", "pool_length_m": 25, "steps": [
         {"kind": "interval", "end": "distance", "meters": 400, "target": {"type": "pace", "low": 105, "high": 110}}]})[0] is None
+
+
+# --- workouts the log knows nothing about, and ones done early --------------------------------
+
+def test_a_week_from_before_the_log_is_not_all_missed(session, owner, plan, make_activity, at):
+    plan(owner, 5, day=MON)
+    plan(owner, 8, day=TUE)
+    run = make_activity(owner, start_time=datetime(2026, 12, 21, 8), raw_json={})  # never evaluated
+    at(SAT + timedelta(days=15))
+    week = week_schedule(session, owner.id, -3)
+    assert {w.name: s for d in week for w, s in d.planned} == {"5K": "done", "8K": "missed"}
+    done = [a for d in schedule_as_dict(session, owner.id, -3)["days"] for a in d["done"]]
+    assert [a["activity_id"] for a in done] == [run.id] and "against_plan" not in done[0]
+
+
+def test_a_workout_done_early_is_not_offered_again(session, owner, make_user, plan, ran, at):
+    plan(owner, 5, day=TUE)
+    plan(owner, 9, day=WED)
+    ran(owner, 5, day=MON)
+    at(TUE)
+    home = dashboard_stats.today(session, owner.id, TUE)
+    assert home["workouts"] == [] and home["next_workout"]["name"] == "9K"
+    week = format_upcoming_week(session, owner.id)
+    assert "5K" not in week and "9K" in week
