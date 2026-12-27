@@ -10,7 +10,7 @@ from typing import Optional
 from sqlmodel import Session, col, select
 
 from app.models.workout import STATUS_PLANNED, STATUS_SENT, StoredWorkout
-from app.models.workout_change import APPROVED, BY_USER, CREATED, DELETED, EDITED, MOVED, REPLACED, VIA_BOT, WorkoutChange
+from app.models.workout_change import APPROVED, BY_COACH, BY_USER, CREATED, DELETED, EDITED, MOVED, REPLACED, VIA_BOT, WorkoutChange
 from app.services.workout_schema import ExerciseBlock, Repeat, estimated_seconds, parse_workout
 
 APPROVED_STATUSES = (STATUS_PLANNED, STATUS_SENT)
@@ -137,6 +137,8 @@ def origin_of(session: Session, row: StoredWorkout) -> dict:
         ).first()
         with_coach = with_coach or current is not None
 
+    # An accepted Saturday proposal changes the workout itself.
+    with_coach = with_coach or any(c.kind in (EDITED, MOVED) and c.actor == BY_COACH for c in history)
     proposal = next((c.after for c in history if c.kind == CREATED), None)
     changed = difference(proposal, snapshot(row)) if proposal else []
     by_athlete = any(

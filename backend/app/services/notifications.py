@@ -131,6 +131,12 @@ def record(
     return bool(result.rowcount)
 
 
+def was_recorded(session: Session, user_id: int, source_key: str) -> bool:
+    return session.exec(
+        select(Notification.id).where(Notification.user_id == user_id, Notification.source_key == source_key)
+    ).first() is not None
+
+
 def record_safely(
     session: Session, user_id: int, kind: str, text: str, source_key: str, link: Optional[dict] = None
 ) -> bool:

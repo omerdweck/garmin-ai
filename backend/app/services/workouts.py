@@ -32,7 +32,8 @@ from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.models.workout import STATUS_DRAFT, STATUS_PLANNED, STATUS_REMOVED, STATUS_SENT, StoredWorkout
 from app.models.workout_change import (
-    APPROVED, BY_COACH, CREATED, DELETED, EDITED, MOVED, REJECTED, REPLACED, SENT, VIA_BOT, VIA_CHAT, WorkoutChange,
+    APPROVED, BY_COACH, CREATED, DELETED, EDITED, MOVED, REJECTED, REPLACED, SENT, VIA_BOT, VIA_CHAT, VIA_PROGRAM,
+    WorkoutChange,
 )
 from app.services import workout_changes
 from app.services.workout_garmin import to_garmin
@@ -273,6 +274,8 @@ def take_over_from_old(session: Session, user_id: int, row: StoredWorkout) -> Op
             session, old, REPLACED, before, actor=BY_COACH, via=VIA_CHAT, reason=reason,
             after={**before, "status": STATUS_REMOVED}, replaced_by=row.id,
         )
+        # A program's key workout is still its key workout in a new version.
+        row.source = old.source
     session.commit()
     if old is None or old.user_id != user_id or old.status == STATUS_REMOVED:
         return None
@@ -368,6 +371,41 @@ def save_week(session: Session, user_id: int, workouts: list[Workout]) -> tuple[
     for row in rows:
         session.refresh(row)
     return proposal_id, rows
+
+
+def program_source(role: str) -> str:
+    """workout.source of a program's workout: what it is for in the week, whatever it is later called."""
+    return f"program:{role}"
+
+
+def save_approved_week(session: Session, user_id: int, week: list[tuple[str, Workout]], proposal_id: str) -> list[StoredWorkout]:
+    """
+    A week the athlete already said yes to: straight on the calendar, not a
+    proposal to go over. In the history it was proposed and approved at once,
+    so a later change is still seen as one.
+    """
+    rows = []
+    for role, workout in sorted(week, key=lambda w: w[1].date):
+        row = StoredWorkout(
+            user_id=user_id, sport=workout.sport, name=workout.name, proposal_id=proposal_id, source=program_source(role),
+            spec=workout.model_dump(mode="json", exclude_none=True), scheduled_for=workout.date, created_at=clock.now_utc(),
+        )
+        _add_proposed(session, row)
+        before = workout_changes.snapshot(row)
+        row.status = STATUS_PLANNED
+        workout_changes.record(session, row, APPROVED, before, via=VIA_PROGRAM)
+        session.add(row)
+        rows.append(row)
+    session.commit()
+    return rows
+
+
+def remove_from_program(session: Session, row: StoredWorkout) -> None:
+    """Without committing: its program ended or changed, so it is no longer planned."""
+    before = workout_changes.snapshot(row)
+    row.status = STATUS_REMOVED
+    workout_changes.record(session, row, DELETED, before, actor=BY_COACH, via=VIA_PROGRAM)
+    session.add(row)
 
 
 def proposal_rows(

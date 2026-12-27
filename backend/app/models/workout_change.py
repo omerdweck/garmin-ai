@@ -21,6 +21,8 @@ MOVED, EDITED, REPLACED, DELETED = "moved", "edited", "replaced", "deleted"
 
 BY_USER, BY_COACH = "user", "coach"
 VIA_WEB, VIA_BOT, VIA_CHAT = "web", "bot", "chat"
+# A regular week: approved with the program it belongs to, not one by one.
+VIA_PROGRAM = "program"
 
 
 class WorkoutChange(SQLModel, table=True):

@@ -37,6 +37,8 @@ from app.bot.web_link import on_join, on_no, on_undo, website_command
 from app.bot.web_signups import on_web_signup_decision
 from app.bot.onboarding import ASK_EMAIL, ASK_PASSWORD, AWAITING_TERMS, ask_password, cancel, do_link, on_join_decision, on_join_request, on_terms_response, start
 from app.bot.profile import on_profile_action, show_profile
+from app.bot.program import on_program_action
+from app.bot.review import on_review_action
 from app.bot.plans import on_plan_action, on_plan_cancel
 from app.bot.schedule import on_schedule_nav, on_week_review, show_schedule
 from app.bot.workouts import on_builder_step, on_workout_action
@@ -132,6 +134,8 @@ def build_application() -> Application:
     application.add_handler(CallbackQueryHandler(on_workout_action, pattern=r"^wk:"))
     application.add_handler(CallbackQueryHandler(on_week_review, pattern=r"^wkw:"))
     application.add_handler(CallbackQueryHandler(on_schedule_nav, pattern=r"^sch:"))
+    application.add_handler(CallbackQueryHandler(on_program_action, pattern=r"^prog:"))
+    application.add_handler(CallbackQueryHandler(on_review_action, pattern=r"^rev:"))
     application.add_handler(CallbackQueryHandler(on_builder_step, pattern=r"^wkb:"))
     application.add_handler(CallbackQueryHandler(on_settings_action, pattern=r"^settings:"))
     application.add_handler(CallbackQueryHandler(on_weekly_setting, pattern=r"^weekly:"))

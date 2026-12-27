@@ -34,6 +34,7 @@ from app.services import coach_turn
 from app.bot.calories import CALORIE_KEY
 from app.bot.common import CHAT_KEYBOARD, CHAT_MODE_KEY, MAIN_KEYBOARD, _find_user, _reply, _require_active
 from app.bot.manual_activity import MANUAL_KEY
+from app.bot.program import show_program_proposal
 from app.bot.schedule import show_week_proposal
 from app.bot.workouts import BUILDER_KEY, show_new_workouts, with_free_day
 from app.core import clock
@@ -255,6 +256,9 @@ async def run_coach_turn(update: Update, context: ContextTypes.DEFAULT_TYPE, tex
     # the model is free to word however it likes.
     if "build_workout" in tools_used:
         await show_new_workouts(update, chat_id, since=started)
+
+    if "propose_training_program" in tools_used:
+        await show_program_proposal(update, chat_id)
 
     if "build_week" in tools_used:
         await show_week_proposal(update, chat_id, since=started)

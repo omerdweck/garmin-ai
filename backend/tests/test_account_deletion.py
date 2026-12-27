@@ -16,6 +16,8 @@ from app.models.widget_key import WidgetKey
 from app.models.workout import StoredWorkout
 from app.models.workout_change import WorkoutChange
 from app.models.workout_result import WorkoutResult
+from app.models.program_review import ProgramReview
+from app.models.training_program import TrainingProgram
 from app.models.athlete_profile import AthleteProfile, CoachNote
 from app.models.calorie_entry import CalorieBurnOverride, CalorieEntry
 from app.models.chat_message import ChatMessage
@@ -58,6 +60,14 @@ def _fill_every_table(session, make_activity, user):
     session.add(WorkoutChange(user_id=user.id, workout_id=workout.id, kind="created", actor="coach", via="chat"))
     session.add(WorkoutResult(
         user_id=user.id, activity_id=activity.id, workout_id=workout.id, method="same_day", rules_version=1,
+    ))
+    program = TrainingProgram(
+        user_id=user.id, goal={}, outline={}, starting_point={}, template=[], starts_on=date.today(), weeks=6,
+    )
+    session.add(program)
+    session.flush()
+    session.add(ProgramReview(
+        user_id=user.id, program_id=program.id, week_start=date.today(), decision="continue", reason="steady", signals={}, text="x",
     ))
     session.add(MetricBaseline(
         user_id=user.id, metric="avg_hrv", mean=50, std=4, samples=28,

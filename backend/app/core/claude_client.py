@@ -55,7 +55,8 @@ from app.services.anomalies import health_overview
 from app.services import readiness
 from app.services.workout_schema import parse_workout, search_exercises, tool_input_schema
 from app.services.workout_view import describe as describe_workout
-from app.services import workout_log
+from app.core.program_tools import PROGRAM_PROMPT, PROGRAM_TOOLS
+from app.services import coach_memory, training_history, training_program, workout_log
 from app.services.schedule import schedule_as_dict
 from app.services.workouts import can_send_to_watch, save_week, save_workout, scheduled_between, user_ftp
 from app.services import gender, goal_race
@@ -618,6 +619,14 @@ TOOLS = [
             "type": "object",
             "properties": {"week_offset": {"type": "integer", "minimum": -4, "maximum": 2}},
         },
+    },
+    {
+        "name": "get_waiting_proposals",
+        "description": (
+            "Workouts you proposed that the athlete has not approved, in full. They are not part of the plan. "
+            "Call it only when the athlete refers to a proposal, for instance to correct it."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "correct_workout_match",
@@ -1236,6 +1245,12 @@ def _execute_tool(session: Session, user: User, name: str, tool_input: dict) -> 
     if name == "search_exercises":
         return json.dumps({"exercises": search_exercises(str((tool_input or {}).get("query", "")))}, ensure_ascii=False)
 
+    if name in {t["name"] for t in PROGRAM_TOOLS}:
+        return json.dumps(_program_tool(session, user, name, tool_input), ensure_ascii=False, default=str)
+
+    if name == "get_waiting_proposals":
+        return json.dumps(coach_memory.waiting_proposals(session, user.id), ensure_ascii=False, default=str)
+
     if name == "get_readiness_today":
         return json.dumps(readiness.snapshot(session, user.id, clock.today()), ensure_ascii=False)
 
@@ -1279,6 +1294,29 @@ def _load_history(session: Session, user_id: int) -> list[dict]:
     while history and history[0]["role"] == "assistant":
         history.pop(0)
     return history
+
+
+def _program_tool(session: Session, user: User, name: str, tool_input: dict) -> dict:
+    if not workout_log.checks_open(user.telegram_chat_id):
+        return {"error": "programs are not open to this athlete yet"}
+    if name == "get_training_history":
+        return training_history.history(
+            session, user.id, tool_input.get("by", "month"), tool_input.get("periods"), clock.today()
+        )
+    if name == "propose_training_program":
+        # Injected fields and the like are refused by the schema, not dropped.
+        try:
+            row = training_program.propose(session, user.id, tool_input)
+        except training_program.ProgramError as exc:
+            return {"saved": False, "errors": exc.errors[:20], "hint": "Nothing was saved. Fix these and call it again."}
+        return {
+            "saved": True, "status": "waiting_for_approval", "weeks": row.weeks, "starting_point": row.starting_point,
+            "athlete_sees": "The program below your reply, with one approval button.",
+        }
+    if name == "end_training_program":
+        return {"ended": training_program.end(session, user.id)}
+    found = {"active": training_program.active(session, user.id), "proposed": training_program.proposed(session, user.id)}
+    return {k: training_program.as_dict(v, clock.today()) if v else None for k, v in found.items()}
 
 
 MAX_DAYS_IN_WEEK_PROPOSAL = 13
@@ -1371,10 +1409,12 @@ def chat_with_coach(
     dated_message = f"[היום: {clock.day_name(now)}, {now.isoformat()}]\n{user_message}"
     messages: list[dict] = history + [{"role": "user", "content": dated_message}]
 
+    # Programs are open to some athletes first; the rest are sent what they always were.
+    programs = workout_log.checks_open(user.telegram_chat_id)
     system = [
         {
             "type": "text",
-            "text": COACH_SYSTEM_PROMPT,
+            "text": COACH_SYSTEM_PROMPT + (PROGRAM_PROMPT if programs else ""),
             # The system prompt + tool definitions are identical on every
             # request, so caching them turns the largest fixed part of the
             # input into a ~90% cheaper cache read.
@@ -1385,9 +1425,14 @@ def chat_with_coach(
     # It differs per user and changes over time; inside the cached block it
     # would make every user's prefix unique and every edit a cache miss.
     profile_block = profile_prompt_block(session, user.id)
+    memory = coach_memory.memory_block_safely(session, user.id)
     system.append({"type": "text", "text": "\n\n".join(
-        part for part in (gender.coach_line(gender.of(session, user.id)), profile_block) if part
+        part for part in (gender.coach_line(gender.of(session, user.id)), profile_block, memory) if part
     )})
+    if memory:
+        # A cache point of its own: it changes between turns, but every tool
+        # round of this one sends it again.
+        system[-1]["cache_control"] = {"type": "ephemeral"}
 
     def ask(**extra):
         left = TURN_SECONDS - (time.monotonic() - started)
@@ -1399,7 +1444,7 @@ def chat_with_coach(
             model=model_for("chat"),
             max_tokens=CHAT_MAX_TOKENS,
             system=system,
-            tools=TOOLS,
+            tools=TOOLS + PROGRAM_TOOLS if programs else TOOLS,
             messages=messages,
             output_config={"effort": "medium"},
             timeout=min(CLAUDE_TIMEOUT_SECONDS, max(LAST_CALL_SECONDS, left)),
@@ -1575,7 +1620,14 @@ def generate_daily_summary(session: Session, user: User) -> Optional[str]:
     return "".join(block.text for block in response.content if block.type == "text").strip() or None
 
 
-def generate_weekly_summary(session: Session, user: User) -> Optional[str]:
+# The week ahead is decided by the code and sent right after the summary: two voices would confuse.
+ON_PROGRAM_NOTE = (
+    "יש לו תוכנית פעילה, והשבוע הבא נשלח בנפרד מיד אחרי הסיכום. סכם רק את מה שהיה: אל תציע אימונים, "
+    "אל תציע לשנות או לעדכן את התוכנית, ואל תציע להשלים אימון שלא בוצע. ההתמקדות לשבוע הבא יכולה להיות שינה, התאוששות או אופן הביצוע.\n"
+)
+
+
+def generate_weekly_summary(session: Session, user: User, on_program: bool = False) -> Optional[str]:
     """
     The weekly message: a computed facts table plus a short read of it.
 
@@ -1618,7 +1670,8 @@ def generate_weekly_summary(session: Session, user: User) -> Optional[str]:
                 "role": "user",
                 "content": (
                     "הנה נתוני השבוע. כתוב את פסקת הסיכום.\n"
-                    f"המטרה של המשתמש: {user.training_goal or 'לא הוגדרה'}\n\n"
+                    f"המטרה של המשתמש: {user.training_goal or 'לא הוגדרה'}\n"
+                    f"{ON_PROGRAM_NOTE if on_program else ''}\n"
                     f"{json.dumps(facts, ensure_ascii=False)}"
                 ),
             }

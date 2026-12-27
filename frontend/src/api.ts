@@ -248,7 +248,8 @@ export type WorkoutCardItem = {
 
 /** created_at: when the coach proposed it (UTC, no zone, like a message's). */
 export type ChatCard = { key: string; created_at: string } & (
-  | { kind: "plan"; title: string; text: string }
+  /** `buttons` (the first is the main one) when it is not the old weekly template, with the id they act on. */
+  | { kind: "plan"; title: string; text: string; proposal_id?: string; buttons?: { action: CardAction; label: string }[] }
   | ({ kind: "workout"; days: CardDay[] } & WorkoutCardItem)
   | { kind: "week"; proposal_id: string; title: string; workouts: WorkoutCardItem[] }
 );
@@ -256,7 +257,8 @@ export type ChatCard = { key: string; created_at: string } & (
 export type CardAction =
   | "plan_approve" | "plan_discard"
   | "workout_save" | "workout_send" | "workout_discard"
-  | "week_all" | "week_keep" | "week_drop";
+  | "week_all" | "week_keep" | "week_drop"
+  | "program_approve" | "program_discard" | "review_accept" | "review_keep";
 
 /** This month's AI quota in tokens, estimated from its cost. `renews` is a date. */
 export type Quota = { blocked: boolean; limit: number; used: number; left: number; renews: string };
