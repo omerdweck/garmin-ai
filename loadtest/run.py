@@ -376,6 +376,7 @@ def scheduled(args) -> dict:
     say("08:00 sync of every member, 08:05 summary for every member")
     clean_slate(new_workout=True)
     before = sql("SELECT coalesce(max(id), 0) AS n FROM usage_event")[0]["n"]
+    linked = sql("SELECT count(*) AS n FROM garmin_account WHERE disconnected_at IS NULL")[0]["n"]
     out, marks = {}, {"sync": time.time()}
 
     def summaries() -> None:
@@ -383,12 +384,12 @@ def scheduled(args) -> dict:
         marks["summaries"] = time.time()
         sql("UPDATE \"user\" SET daily_summary_hour = extract(hour FROM now() AT TIME ZONE 'Asia/Jerusalem')")
         probe("run", "dispatch_daily_summaries")
-        out["summaries"] = follow(marks["summaries"], f"SELECT count(*) AS n FROM usage_event WHERE kind = 'daily_summary' AND id > {before}", args.members, "claude")
+        out["summaries"] = follow(marks["summaries"], f"SELECT count(*) AS n FROM usage_event WHERE kind = 'daily_summary' AND id > {before}", linked, "claude")
 
     second = threading.Thread(target=summaries)
     second.start()
     probe("run", "sync_all_linked_accounts")
-    out["morning sync"] = follow(marks["sync"], "SELECT count(*) AS n FROM garmin_account WHERE last_sync_at > now() - interval '2 hours'", args.members, "garmin")
+    out["morning sync"] = follow(marks["sync"], "SELECT count(*) AS n FROM garmin_account WHERE last_sync_at > now() - interval '2 hours'", linked, "garmin")
     second.join()
     out["summaries written before that member's sync"] = sql(
         "SELECT count(*) AS n FROM usage_event e JOIN garmin_account g USING (user_id) "
