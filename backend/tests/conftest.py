@@ -43,8 +43,11 @@ os.environ["ANTHROPIC_API_KEY"] = ""  # no test may reach the real API
 os.environ.pop("PGTZ", None)
 
 from datetime import datetime, timezone  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
@@ -67,10 +70,26 @@ if not settings.postgres_db.endswith("_test"):
 
 
 def _create_worker_database() -> None:
+    """This worker's own database, on a server that already has the app's roles.
+
+    Roles belong to the whole server, not to one database. On a new server the
+    workers would all run the migrations that create them at the same moment
+    and collide, so the first worker runs the chain while the others wait.
+    """
     server = create_engine(settings.database_url.rsplit("/", 1)[0] + "/postgres", isolation_level="AUTOCOMMIT")
     with server.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(1)"))  # released when the connection closes
         if not conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": settings.postgres_db}):
             conn.execute(text(f'CREATE DATABASE "{settings.postgres_db}" TEMPLATE template0'))
+        if not conn.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = 'web_rw'")):
+            backend = Path(__file__).resolve().parent.parent
+            config = Config(str(backend / "alembic.ini"))
+            config.set_main_option("script_location", str(backend / "alembic"))
+            command.upgrade(config, "head")
+            with engine.begin() as own:
+                own.execute(text("DROP SCHEMA public CASCADE"))
+                own.execute(text("CREATE SCHEMA public"))
+        conn.invalidate()  # really closes it, so the lock is not kept in the pool
     server.dispose()
 
 
