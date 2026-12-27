@@ -18,7 +18,7 @@ from sqlmodel import Session
 from app.celery_app import celery_app
 from app.core.garmin_client import GarminAuthError, GarminRateLimitError, login_to_garmin
 from app.core.web_cookies import require_same_site
-from app.db.session import get_session
+from app.db.session import get_session, release_place
 from app.routers.miniapp import get_miniapp_user_id
 from app.services import garmin_handoff, rate_limit
 from app.services.garmin_throttle import is_throttled, mark_throttled
@@ -72,6 +72,7 @@ def connect(
     # connection; give it back now, or a few people connecting at once hold
     # all of them and the site stops. The session borrows again when needed.
     session.close()
+    release_place(request)
     try:
         # Same normalising as the bot: phone keyboards capitalise the first letter.
         token_bundle = login_to_garmin(body.email.strip().lower(), body.password)

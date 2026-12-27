@@ -60,7 +60,7 @@ services:
   worker:
     <<: *backend
     environment: *backend-env
-    mem_limit: 600m
+    mem_limit: 800m  # peaked at 566 under load; a child is replaced past 200
     # Four processes on a 2-vCPU server, on purpose: the work is waiting on
     # Garmin and Claude over the network, not computing, so more processes
     # than cores keeps them busy. Celery's default (one per core) left a

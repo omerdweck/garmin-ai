@@ -129,8 +129,10 @@ def resume_garmin_session(token_bundle: str, refresh_guard: Optional[RefreshGuar
     the result. It is installed before login() because login() itself may
     refresh. services/garmin_session.py is the guard the app uses.
     """
+    refresh_errors: list[str] = []
     try:
         client = Garmin(retry_attempts=1)
+        _note_refresh_errors(client.client, refresh_errors)
         if refresh_guard is not None:
             inner = client.client
             original = inner._refresh_session
@@ -148,9 +150,42 @@ def resume_garmin_session(token_bundle: str, refresh_guard: Optional[RefreshGuar
         # "these credentials were actually rejected".
         raise GarminRateLimitError(str(exc)) from exc
     except GarminConnectAuthenticationError as exc:
+        if not _token_refused(exc, refresh_errors):
+            raise GarminRateLimitError(f"{exc}: {exc.__cause__ or 'no usable answer'}") from exc
         raise GarminAuthError(str(exc)) from exc
 
     return client
+
+
+def _note_refresh_errors(inner, errors: list[str]) -> None:
+    """The library swallows a failed refresh and carries on with the old token; keep why it failed."""
+    original = inner._refresh_di_token
+
+    def noted() -> None:
+        try:
+            original()
+        except Exception as exc:
+            errors.append(str(exc))
+            raise
+        errors.clear()
+
+    inner._refresh_di_token = noted
+
+
+def _token_refused(exc: GarminConnectAuthenticationError, refresh_errors: list[str]) -> bool:
+    """
+    Whether Garmin really refused the stored token - the caller deletes the
+    link on that. The library says "authentication" for any failure to read
+    the profile: a 429, a 500, a timeout, an odd answer.
+    """
+    if exc.__cause__ is None:
+        return "Invalid profile data" not in str(exc) and "Invalid user settings" not in str(exc)
+    if "API Error 401" not in str(exc.__cause__):
+        return False
+    # A 401 on an old token proves nothing if renewing it failed for a
+    # passing reason; the next sync tries both again.
+    refused = ("refresh failed: 400", "refresh failed: 401", "No DI refresh token")
+    return not refresh_errors or any(words in refresh_errors[-1] for words in refused)
 
 
 def session_tokens(session: Garmin) -> str:
@@ -357,6 +392,8 @@ def get_watch_last_upload(session: Garmin) -> Optional[datetime]:
         if not millis:
             return None
         return datetime.fromtimestamp(millis / 1000, tz=timezone.utc)
+    except GarminConnectTooManyRequestsError as exc:
+        raise GarminRateLimitError(str(exc)) from exc  # not about this value: everyone must stop asking
     except Exception:
         logger.debug("could not read last device upload time", exc_info=True)
         return None

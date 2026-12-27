@@ -11,6 +11,7 @@ from datetime import date as date_type
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
+from garminconnect.exceptions import GarminConnectTooManyRequestsError
 from sqlmodel import Session, select
 
 from app.core import clock
@@ -495,12 +496,14 @@ def sync_user_garmin_data(
         broken_records = sync_personal_records(
             session, user_id, get_personal_records(garmin_session)
         )
-    except GarminRateLimitError as exc:
+    except (GarminRateLimitError, GarminConnectTooManyRequestsError) as exc:
         # Transient - Garmin is throttling us right now, the stored
         # credentials are still fine. Keep the account, just record it.
         account.last_sync_error = str(exc)
         session.add(account)
         session.commit()
+        if isinstance(exc, GarminConnectTooManyRequestsError):
+            raise GarminRateLimitError(str(exc)) from exc
         raise
     except GarminAuthError as exc:
         # The stored token is definitively invalid (not throttling - Garmin

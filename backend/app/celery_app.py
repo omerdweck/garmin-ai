@@ -38,6 +38,10 @@ celery_app = Celery(
 # sits idle.
 celery_app.conf.worker_prefetch_multiplier = 1
 
+# The default is a day, and a health day's answer is ~20 KB. The page waits
+# five minutes at most for any job (frontend/src/api.ts).
+celery_app.conf.result_expires = 60 * 60
+
 # Two queues, two workers. Anything that waits on Claude (10-30s a call)
 # goes to "coach"; syncs and dispatchers stay on the default queue. Without
 # the split, a burst of summaries occupies every worker process and the

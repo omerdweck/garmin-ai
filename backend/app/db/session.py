@@ -5,6 +5,10 @@ a free one from the pool and return it when done. This is the standard
 pattern for working with a DB in any serious framework.
 """
 
+import asyncio
+
+from anyio import from_thread
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import text
 from sqlmodel import Session, create_engine
 
@@ -20,11 +24,53 @@ from app.core.config import settings
 engine = create_engine(
     settings.database_url,
     echo=False,
+    pool_size=15,
+    max_overflow=5,
     connect_args={"options": "-c timezone=UTC"},
 )
 
 
-def get_session():
+# Requests that may hold a connection at once, in one process; the rest wait
+# before taking anything. A request keeps its connection from the login check
+# to the answer and changes threads on the way, so with more requests than
+# connections + threads (15 + 40), those with a connection waited for a thread
+# and every thread waited for a connection: nobody moved for 30 seconds.
+# Never more than the pool has.
+AT_ONCE = 15
+WAIT_SECONDS = 30
+_places = asyncio.Semaphore(AT_ONCE)
+
+
+async def _place(request: Request):
+    try:
+        await asyncio.wait_for(_places.acquire(), WAIT_SECONDS)
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=503, detail="האתר עמוס כרגע. נסה שוב בעוד רגע.", headers={"Retry-After": "5"})
+    given_back = False
+
+    def give_back() -> None:
+        nonlocal given_back
+        if not given_back:
+            given_back = True
+            _places.release()
+
+    request.state.give_back_place = give_back
+    try:
+        yield
+    finally:
+        give_back()
+
+
+def release_place(request: Request) -> None:
+    """
+    For a route (a plain def) about to wait long for somebody else, after
+    closing its session: others may use the database meanwhile. What it
+    reads afterwards comes from the pool's few spare connections.
+    """
+    from_thread.run_sync(request.state.give_back_place)
+
+
+def get_session(_place: None = Depends(_place)):
     """
     FastAPI dependency: any endpoint that needs DB access requests this as
     a parameter, and FastAPI takes care of opening the session, handing it
