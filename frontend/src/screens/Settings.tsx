@@ -52,7 +52,7 @@ const VALUE_LABELS: Record<string, string> = {
   running: "ריצה", cycling: "אופניים", swimming: "שחייה", strength: "כוח", walking: "הליכה",
   hiking: "טיול רגלי", hiit: "HIIT", yoga: "יוגה", mobility: "מוביליטי", other: "אחר",
   beginner: "מתחיל", intermediate: "בינוני", advanced: "מתקדם",
-  sun: "ראשון", mon: "שני", tue: "שלישי", wed: "רביעי", thu: "חמישי", fri: "שישי", sat: "שבת",
+  sunday: "ראשון", monday: "שני", tuesday: "שלישי", wednesday: "רביעי", thursday: "חמישי", friday: "שישי", saturday: "שבת",
 };
 
 function show(value: unknown): string {

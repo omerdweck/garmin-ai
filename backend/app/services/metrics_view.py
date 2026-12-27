@@ -816,7 +816,7 @@ def format_status(session: Session, user: User) -> str:
     else:
         lines.append(_rtl("🔗 גרמין — *מחובר* ✅"))
         if account.last_sync_at:
-            lines.append(_rtl(f"🔄 סנכרון אחרון — {account.last_sync_at.strftime('%d/%m %H:%M')}"))
+            lines.append(_rtl(f"🔄 סנכרון אחרון — {clock.utc_to_local(account.last_sync_at).strftime('%d/%m %H:%M')}"))
         if account.last_sync_error:
             lines.append(_rtl("⚠️ הסנכרון האחרון נכשל - נסה שוב מאוחר יותר"))
 

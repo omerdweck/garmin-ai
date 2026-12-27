@@ -15,6 +15,7 @@ from typing import Optional
 from sqlalchemy import update
 from sqlmodel import Session, select
 
+from app.core import clock
 from app.models.garmin_account import GarminAccount
 from app.models.user import User
 from app.services import gender, push
@@ -56,7 +57,7 @@ def read(session: Session, user_id: int) -> dict:
         "garmin": {
             "linked": account is not None,
             "paused": bool(account and account.disconnected_at),
-            "last_sync_at": account.last_sync_at.isoformat() if account and account.last_sync_at else None,
+            "last_sync_at": clock.utc_to_local(account.last_sync_at).isoformat() if account and account.last_sync_at else None,
         },
     }
 

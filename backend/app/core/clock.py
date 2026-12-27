@@ -61,14 +61,19 @@ def today() -> date:
     return now_local().date()
 
 
+def utc_to_local(stamp: datetime) -> datetime:
+    """A stored bookkeeping timestamp as the time to show a person. The database hands them back naive, in UTC."""
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(LOCAL_TZ)
+
+
 def utc_to_local_date(stamp: datetime) -> date:
     """
     The Israeli calendar date of a stored UTC timestamp. Naive values are
     UTC by the convention above; they come back from the database that way.
     """
-    if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=timezone.utc)
-    return stamp.astimezone(LOCAL_TZ).date()
+    return utc_to_local(stamp).date()
 
 
 # Sunday first - the Israeli week. Python's weekday() is Monday=0.
