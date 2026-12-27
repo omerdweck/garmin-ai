@@ -75,7 +75,7 @@ test_frontend() { (cd "$ROOT/frontend" && npm run build && npm test); }
 case "${1:-}" in
     deps) deps ;;
     start) deps; services; echo "==> ready" ;;
-    test) deps; services; test_backend; test_frontend ;;
+    test) deps; services; test_backend -n 4 --dist loadfile; test_frontend ;;
     test-backend) shift; deps; services; test_backend "$@" ;;
     test-frontend) deps; test_frontend ;;
     web)

@@ -23,6 +23,13 @@ os.environ.setdefault("POSTGRES_DB", "garmin_test")
 os.environ.setdefault("REDIS_HOST", "localhost")
 os.environ.setdefault("REDIS_PORT", "6379")
 
+# Under `pytest -n 4` every worker is a separate process, and a test empties the
+# whole database: each worker gets a database and a Redis number of its own.
+WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")  # "gw0", "gw1", ... or not set
+if WORKER:
+    os.environ["POSTGRES_DB"] = f"garmin_{WORKER}_test"
+    os.environ["REDIS_DB"] = str(int(WORKER.removeprefix("gw")) + 1)
+
 # Dummy secrets. Real ones must never be needed to run the tests - a test
 # that only passes with the production key is a test nobody else can run.
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
@@ -38,6 +45,7 @@ os.environ.pop("PGTZ", None)
 from datetime import datetime, timezone  # noqa: E402
 
 import pytest  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
 import app.models  # noqa: E402,F401  - registers every table on the metadata
@@ -56,6 +64,18 @@ if not settings.postgres_db.endswith("_test"):
         f"Refusing to run tests against database '{settings.postgres_db}'. "
         "The test database name must end with '_test'."
     )
+
+
+def _create_worker_database() -> None:
+    server = create_engine(settings.database_url.rsplit("/", 1)[0] + "/postgres", isolation_level="AUTOCOMMIT")
+    with server.connect() as conn:
+        if not conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": settings.postgres_db}):
+            conn.execute(text(f'CREATE DATABASE "{settings.postgres_db}" TEMPLATE template0'))
+    server.dispose()
+
+
+if WORKER:
+    _create_worker_database()
 
 
 @pytest.fixture
